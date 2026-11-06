@@ -1,0 +1,1448 @@
+using System;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using NWPLC.PlcLib.Keyence;
+
+namespace NWPLC
+{
+    /// <summary>
+    /// Klien komunikasi Ethernet (TCP dan UDP) untuk PLC Keyence KV-Series (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
+    /// Mengimplementasikan protokol Keyence Host Link ASCII pada Port default 8501.
+    /// </summary>
+    public class NWKeyenceEthernet : PlcClientBase
+    {
+        private readonly object _syncLock = new object();
+        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private TcpClient? _tcpClient;
+        private NetworkStream? _networkStream;
+        private UdpClient? _udpClient;
+        private IPEndPoint? _remoteEndPoint;
+
+        /// <summary>
+        /// Alamat IP PLC Keyence (Default: "192.168.0.10").
+        /// </summary>
+        public string IpAddress { get; set; }
+
+        /// <summary>
+        /// Port komunikasi Keyence Host Link (Default: 8501).
+        /// </summary>
+        public int Port { get; set; }
+
+        /// <summary>
+        /// Menentukan apakah menggunakan mode UDP (Default: false / TCP).
+        /// </summary>
+        public bool IsUdp { get; set; }
+
+        /// <inheritdoc/>
+        public override bool IsConnected
+        {
+            get
+            {
+                if (IsUdp)
+                {
+                    if (_udpClient != null)
+                    {
+                        return true;
+                    }
+                    return false;
+                }
+                else
+                {
+                    if (_tcpClient == null)
+                    {
+                        return false;
+                    }
+                    if (_tcpClient.Client == null)
+                    {
+                        return false;
+                    }
+                    return _tcpClient.Connected;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Membuat instance baru <see cref="NWKeyenceEthernet"/> (AutoReconnect default: false, ByteOrder default: ABCD).
+        /// </summary>
+        public NWKeyenceEthernet(
+            string ipAddress = "192.168.0.10",
+            int port = 8501,
+            bool isUdp = false,
+            bool autoReconnect = false)
+        {
+            IpAddress = ipAddress;
+            Port = port;
+            IsUdp = isUdp;
+            AutoReconnect = autoReconnect;
+            ByteOrder = EndianFormat.ABCD;
+        }
+
+        #region Connect & Disconnect
+
+        /// <inheritdoc/>
+        public override PlcResult Connect()
+        {
+            lock (_syncLock)
+            {
+                return ConnectCore();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> ConnectAsync()
+        {
+            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await ConnectCoreAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _asyncLock.Release();
+            }
+        }
+
+        private PlcResult ConnectCore()
+        {
+            try
+            {
+                DisconnectCore();
+
+                if (IsUdp)
+                {
+                    IPAddress? ip;
+                    if (!IPAddress.TryParse(IpAddress, out ip))
+                    {
+                        return PlcResult.Fail("Invalid IP address: " + IpAddress, -101);
+                    }
+
+                    _remoteEndPoint = new IPEndPoint(ip, Port);
+                    UdpClient client = new UdpClient();
+                    client.Client.ReceiveTimeout = ReceiveTimeout;
+                    client.Client.SendTimeout = ReceiveTimeout;
+                    client.Connect(_remoteEndPoint);
+
+                    _udpClient = client;
+                    return PlcResult.Ok();
+                }
+                else
+                {
+                    TcpClient client = new TcpClient();
+                    IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
+                    bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
+
+                    if (!success)
+                    {
+                        client.Close();
+                        return PlcResult.Fail("Connection to Keyence PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                    }
+
+                    client.EndConnect(ar);
+                    client.ReceiveTimeout = ReceiveTimeout;
+                    client.SendTimeout = ReceiveTimeout;
+
+                    _tcpClient = client;
+                    _networkStream = client.GetStream();
+
+                    return PlcResult.Ok();
+                }
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail("Failed to connect to Keyence PLC: " + ex.Message, -102);
+            }
+        }
+
+        private async Task<PlcResult> ConnectCoreAsync()
+        {
+            try
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+
+                if (IsUdp)
+                {
+                    return ConnectCore();
+                }
+                else
+                {
+                    TcpClient client = new TcpClient();
+                    client.ReceiveTimeout = ReceiveTimeout;
+                    client.SendTimeout = ReceiveTimeout;
+
+#if NET6_0_OR_GREATER
+                    using (CancellationTokenSource cts = new CancellationTokenSource(ConnectTimeout))
+                    {
+                        await client.ConnectAsync(IpAddress, Port, cts.Token).ConfigureAwait(false);
+                    }
+#else
+                    Task connectTask = client.ConnectAsync(IpAddress, Port);
+                    Task completed = await Task.WhenAny(connectTask, Task.Delay(ConnectTimeout)).ConfigureAwait(false);
+                    if (completed != connectTask)
+                    {
+                        client.Close();
+                        return PlcResult.Fail("Connection to Keyence PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                    }
+                    await connectTask.ConfigureAwait(false);
+#endif
+                    _tcpClient = client;
+                    _networkStream = client.GetStream();
+
+                    return PlcResult.Ok();
+                }
+            }
+            catch (Exception ex)
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+                return PlcResult.Fail("Failed to connect to Keyence PLC: " + ex.Message, -102);
+            }
+        }
+
+        /// <inheritdoc/>
+        public override void Disconnect()
+        {
+            lock (_syncLock)
+            {
+                DisconnectCore();
+            }
+        }
+
+        private PlcResult DisconnectCore()
+        {
+            if (_networkStream != null)
+            {
+                try
+                {
+                    _networkStream.Dispose();
+                }
+                catch
+                {
+                }
+                _networkStream = null;
+            }
+
+            if (_tcpClient != null)
+            {
+                try
+                {
+                    _tcpClient.Close();
+                }
+                catch
+                {
+                }
+                _tcpClient = null;
+            }
+
+            if (_udpClient != null)
+            {
+                try
+                {
+                    _udpClient.Close();
+                }
+                catch
+                {
+                }
+                _udpClient = null;
+            }
+
+            _remoteEndPoint = null;
+            return PlcResult.Ok();
+        }
+
+        private Task<PlcResult> DisconnectCoreAsync()
+        {
+            return Task.FromResult(DisconnectCore());
+        }
+
+        #endregion
+
+        #region Command Pipeline
+
+        /// <summary>
+        /// Mengeksekusi perintah ASCII mentah Keyence Host Link secara synchronous.
+        /// </summary>
+        public PlcResult<string> ExecuteCommand(string command)
+        {
+            if (string.IsNullOrEmpty(command))
+            {
+                return PlcResult.Fail<string>("Command cannot be null or empty.");
+            }
+
+            if (!command.EndsWith("\r"))
+            {
+                command = command + "\r";
+            }
+
+            byte[] requestBytes = Encoding.ASCII.GetBytes(command);
+
+            lock (_syncLock)
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail<string>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                try
+                {
+                    if (IsUdp)
+                    {
+                        if (_udpClient == null || _remoteEndPoint == null)
+                        {
+                            return PlcResult.Fail<string>("UDP client is not initialized.");
+                        }
+
+                        _udpClient.Send(requestBytes, requestBytes.Length);
+
+                        IPEndPoint fromEp = new IPEndPoint(IPAddress.Any, 0);
+                        byte[] responseBytes = _udpClient.Receive(ref fromEp);
+
+                        if (responseBytes == null || responseBytes.Length == 0)
+                        {
+                            return PlcResult.Fail<string>("Received empty UDP response.");
+                        }
+
+                        string responseStr = Encoding.ASCII.GetString(responseBytes);
+                        return PlcResult<string>.Ok(responseStr);
+                    }
+                    else
+                    {
+                        if (_networkStream == null || !IsConnected)
+                        {
+                            return PlcResult.Fail<string>("Client is not connected to Keyence PLC.");
+                        }
+
+                        while (_networkStream.DataAvailable)
+                        {
+                            _networkStream.ReadByte();
+                        }
+
+                        _networkStream.Write(requestBytes, 0, requestBytes.Length);
+                        _networkStream.Flush();
+
+                        string responseStr = ReadLineFromStream(_networkStream, ReceiveTimeout);
+                        return PlcResult<string>.Ok(responseStr);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DisconnectCore();
+                    return PlcResult.Fail<string>("Communication error: " + ex.Message);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Mengeksekusi perintah ASCII mentah Keyence Host Link secara asynchronous.
+        /// </summary>
+        public async Task<PlcResult<string>> ExecuteCommandAsync(string command)
+        {
+            if (string.IsNullOrEmpty(command))
+            {
+                return PlcResult.Fail<string>("Command cannot be null or empty.");
+            }
+
+            if (!command.EndsWith("\r"))
+            {
+                command = command + "\r";
+            }
+
+            byte[] requestBytes = Encoding.ASCII.GetBytes(command);
+
+            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail<string>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                try
+                {
+                    if (IsUdp)
+                    {
+                        if (_udpClient == null || _remoteEndPoint == null)
+                        {
+                            return PlcResult.Fail<string>("UDP client is not initialized.");
+                        }
+
+#if NET6_0_OR_GREATER
+                        await _udpClient.SendAsync(requestBytes).ConfigureAwait(false);
+#else
+                        await _udpClient.SendAsync(requestBytes, requestBytes.Length).ConfigureAwait(false);
+#endif
+                        Task<UdpReceiveResult> receiveTask = _udpClient.ReceiveAsync();
+                        Task completed = await Task.WhenAny(receiveTask, Task.Delay(ReceiveTimeout)).ConfigureAwait(false);
+
+                        if (completed != receiveTask)
+                        {
+                            return PlcResult.Fail<string>("UDP communication timed out after " + ReceiveTimeout + " ms.");
+                        }
+
+                        UdpReceiveResult result = await receiveTask.ConfigureAwait(false);
+                        string responseStr = Encoding.ASCII.GetString(result.Buffer);
+                        return PlcResult<string>.Ok(responseStr);
+                    }
+                    else
+                    {
+                        if (_networkStream == null || !IsConnected)
+                        {
+                            return PlcResult.Fail<string>("Client is not connected to Keyence PLC.");
+                        }
+
+                        while (_networkStream.DataAvailable)
+                        {
+                            _networkStream.ReadByte();
+                        }
+
+                        await _networkStream.WriteAsync(requestBytes, 0, requestBytes.Length).ConfigureAwait(false);
+                        await _networkStream.FlushAsync().ConfigureAwait(false);
+
+                        string responseStr = await ReadLineFromStreamAsync(_networkStream, ReceiveTimeout).ConfigureAwait(false);
+                        return PlcResult<string>.Ok(responseStr);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await DisconnectCoreAsync().ConfigureAwait(false);
+                    return PlcResult.Fail<string>("Communication error: " + ex.Message);
+                }
+            }
+            finally
+            {
+                _asyncLock.Release();
+            }
+        }
+
+        private static string ReadLineFromStream(NetworkStream stream, int timeoutMs)
+        {
+            StringBuilder sb = new StringBuilder();
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+
+            while (DateTime.UtcNow < deadline)
+            {
+                if (stream.DataAvailable)
+                {
+                    int b = stream.ReadByte();
+                    if (b < 0)
+                    {
+                        break;
+                    }
+
+                    char c = (char)b;
+                    if (c == '\r' || c == '\n')
+                    {
+                        if (sb.Length > 0)
+                        {
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                    }
+                }
+                else
+                {
+                    Thread.Sleep(5);
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        private static async Task<string> ReadLineFromStreamAsync(NetworkStream stream, int timeoutMs)
+        {
+            StringBuilder sb = new StringBuilder();
+            byte[] singleBuffer = new byte[1];
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+
+            while (DateTime.UtcNow < deadline)
+            {
+                if (stream.DataAvailable)
+                {
+                    int read = await stream.ReadAsync(singleBuffer, 0, 1).ConfigureAwait(false);
+                    if (read <= 0)
+                    {
+                        break;
+                    }
+
+                    char c = (char)singleBuffer[0];
+                    if (c == '\r' || c == '\n')
+                    {
+                        if (sb.Length > 0)
+                        {
+                            break;
+                        }
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                    }
+                }
+                else
+                {
+                    await Task.Delay(5).ConfigureAwait(false);
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        #endregion
+
+        #region Keyence CPU Specific Operations
+
+        /// <summary>
+        /// Menanyakan nama model CPU PLC Keyence (misal "KV-5000").
+        /// </summary>
+        public PlcResult<string> GetCpuModel()
+        {
+            string cmd = KeyenceHostLinkProtocol.BuildQueryModelCommand();
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<string>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<string>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            if (tokens.Data.Length > 0)
+            {
+                return PlcResult<string>.Ok(tokens.Data[0]);
+            }
+
+            return PlcResult.Fail<string>("Empty model response received.");
+        }
+
+        /// <summary>
+        /// Menanyakan nama model CPU PLC Keyence secara asynchronous.
+        /// </summary>
+        public async Task<PlcResult<string>> GetCpuModelAsync()
+        {
+            string cmd = KeyenceHostLinkProtocol.BuildQueryModelCommand();
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<string>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<string>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            if (tokens.Data.Length > 0)
+            {
+                return PlcResult<string>.Ok(tokens.Data[0]);
+            }
+
+            return PlcResult.Fail<string>("Empty model response received.");
+        }
+
+        /// <summary>
+        /// Menanyakan mode operasi PLC Keyence saat ini (RUN atau PROGRAM).
+        /// </summary>
+        public PlcResult<KeyencePlcMode> GetPlcMode()
+        {
+            string cmd = KeyenceHostLinkProtocol.BuildQueryModeCommand();
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<KeyencePlcMode>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<KeyencePlcMode>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            if (tokens.Data.Length > 0)
+            {
+                if (tokens.Data[0] == "0")
+                {
+                    return PlcResult.Ok(KeyencePlcMode.Run);
+                }
+                else
+                {
+                    return PlcResult.Ok(KeyencePlcMode.Program);
+                }
+            }
+
+            return PlcResult.Fail<KeyencePlcMode>("Empty mode response received.");
+        }
+
+        /// <summary>
+        /// Menanyakan mode operasi PLC Keyence secara asynchronous.
+        /// </summary>
+        public async Task<PlcResult<KeyencePlcMode>> GetPlcModeAsync()
+        {
+            string cmd = KeyenceHostLinkProtocol.BuildQueryModeCommand();
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<KeyencePlcMode>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<KeyencePlcMode>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            if (tokens.Data.Length > 0)
+            {
+                if (tokens.Data[0] == "0")
+                {
+                    return PlcResult.Ok(KeyencePlcMode.Run);
+                }
+                else
+                {
+                    return PlcResult.Ok(KeyencePlcMode.Program);
+                }
+            }
+
+            return PlcResult.Fail<KeyencePlcMode>("Empty mode response received.");
+        }
+
+        /// <summary>
+        /// Mengubah mode operasi PLC Keyence (RUN atau PROGRAM).
+        /// </summary>
+        public PlcResult SetPlcMode(KeyencePlcMode mode)
+        {
+            string cmd = KeyenceHostLinkProtocol.BuildModeCommand(mode);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <summary>
+        /// Mengubah mode operasi PLC Keyence secara asynchronous.
+        /// </summary>
+        public async Task<PlcResult> SetPlcModeAsync(KeyencePlcMode mode)
+        {
+            string cmd = KeyenceHostLinkProtocol.BuildModeCommand(mode);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <summary>
+        /// Mengubah 1 bit relay menjadi ON (1) menggunakan perintah ST.
+        /// </summary>
+        public PlcResult SetBit(string address)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildSetBitCommand(parsed);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <summary>
+        /// Mengubah 1 bit relay menjadi ON secara asynchronous.
+        /// </summary>
+        public async Task<PlcResult> SetBitAsync(string address)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildSetBitCommand(parsed);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <summary>
+        /// Mengubah 1 bit relay menjadi OFF (0) menggunakan perintah RS.
+        /// </summary>
+        public PlcResult ResetBit(string address)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildResetBitCommand(parsed);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <summary>
+        /// Mengubah 1 bit relay menjadi OFF secara asynchronous.
+        /// </summary>
+        public async Task<PlcResult> ResetBitAsync(string address)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildResetBitCommand(parsed);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        #endregion
+
+        #region IPlcClient Primitive Overrides (ReadBool, WriteBool, ReadWords, WriteWords)
+
+        /// <inheritdoc/>
+        public override PlcResult<bool> ReadBool(string address, byte? slaveId = null)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                PlcResult<ushort[]> wordRes = ReadWords(parsed.DeviceCode, 1, slaveId);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool isBitSet = ((wordRes.Data[0] >> parsed.BitIndex) & 1) != 0;
+                return PlcResult.Ok(isBitSet);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, 1);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<bool>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            if (tokens.Data.Length > 0)
+            {
+                string valStr = tokens.Data[0];
+                bool val = (valStr == "1" || valStr.Equals("true", StringComparison.OrdinalIgnoreCase));
+                return PlcResult.Ok(val);
+            }
+
+            return PlcResult.Fail<bool>("Empty response received for bit read.");
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult<bool>> ReadBoolAsync(string address, byte? slaveId = null)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                PlcResult<ushort[]> wordRes = await ReadWordsAsync(parsed.DeviceCode, 1, slaveId).ConfigureAwait(false);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool isBitSet = ((wordRes.Data[0] >> parsed.BitIndex) & 1) != 0;
+                return PlcResult.Ok(isBitSet);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, 1);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<bool>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            if (tokens.Data.Length > 0)
+            {
+                string valStr = tokens.Data[0];
+                bool val = (valStr == "1" || valStr.Equals("true", StringComparison.OrdinalIgnoreCase));
+                return PlcResult.Ok(val);
+            }
+
+            return PlcResult.Fail<bool>("Empty response received for bit read.");
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult<bool[]> ReadBool(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                int totalBits = parsed.BitIndex + quantity;
+                ushort wordCount = (ushort)((totalBits + 15) / 16);
+                PlcResult<ushort[]> wordRes = ReadWords(parsed.DeviceCode, wordCount, slaveId);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool[]>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool[] bits = new bool[quantity];
+                for (int i = 0; i < quantity; i++)
+                {
+                    int linearBit = parsed.BitIndex + i;
+                    bits[i] = ((wordRes.Data[linearBit / 16] >> (linearBit % 16)) & 1) != 0;
+                }
+                return PlcResult.Ok(bits);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            bool[] results = new bool[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                if (i < tokens.Data.Length)
+                {
+                    results[i] = (tokens.Data[i] == "1");
+                }
+                else
+                {
+                    results[i] = false;
+                }
+            }
+
+            return PlcResult.Ok(results);
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult<bool[]>> ReadBoolAsync(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                int totalBits = parsed.BitIndex + quantity;
+                ushort wordCount = (ushort)((totalBits + 15) / 16);
+                PlcResult<ushort[]> wordRes = await ReadWordsAsync(parsed.DeviceCode, wordCount, slaveId).ConfigureAwait(false);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool[]>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool[] bits = new bool[quantity];
+                for (int i = 0; i < quantity; i++)
+                {
+                    int linearBit = parsed.BitIndex + i;
+                    bits[i] = ((wordRes.Data[linearBit / 16] >> (linearBit % 16)) & 1) != 0;
+                }
+                return PlcResult.Ok(bits);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            bool[] results = new bool[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                if (i < tokens.Data.Length)
+                {
+                    results[i] = (tokens.Data[i] == "1");
+                }
+                else
+                {
+                    results[i] = false;
+                }
+            }
+
+            return PlcResult.Ok(results);
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteBool(string address, bool value, byte? slaveId = null)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                PlcResult<ushort[]> readRes = ReadWords(parsed.DeviceCode, 1, slaveId);
+                if (!readRes.IsSuccess)
+                {
+                    return PlcResult.Fail("Failed to read base word before bit write: " + readRes.ErrorMessage, readRes.ErrorCode);
+                }
+
+                ushort current = readRes.Data[0];
+                if (value)
+                {
+                    current = (ushort)(current | (1 << parsed.BitIndex));
+                }
+                else
+                {
+                    current = (ushort)(current & ~(1 << parsed.BitIndex));
+                }
+
+                return WriteWords(parsed.DeviceCode, new ushort[] { current }, slaveId);
+            }
+
+            if (value)
+            {
+                return SetBit(address);
+            }
+            else
+            {
+                return ResetBit(address);
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> WriteBoolAsync(string address, bool value, byte? slaveId = null)
+        {
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                PlcResult<ushort[]> readRes = await ReadWordsAsync(parsed.DeviceCode, 1, slaveId).ConfigureAwait(false);
+                if (!readRes.IsSuccess)
+                {
+                    return PlcResult.Fail("Failed to read base word before bit write: " + readRes.ErrorMessage, readRes.ErrorCode);
+                }
+
+                ushort current = readRes.Data[0];
+                if (value)
+                {
+                    current = (ushort)(current | (1 << parsed.BitIndex));
+                }
+                else
+                {
+                    current = (ushort)(current & ~(1 << parsed.BitIndex));
+                }
+
+                return await WriteWordsAsync(parsed.DeviceCode, new ushort[] { current }, slaveId).ConfigureAwait(false);
+            }
+
+            if (value)
+            {
+                return await SetBitAsync(address).ConfigureAwait(false);
+            }
+            else
+            {
+                return await ResetBitAsync(address).ConfigureAwait(false);
+            }
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteBool(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                return base.WriteBool(address, values, slaveId);
+            }
+
+            string[] strValues = new string[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i])
+                {
+                    strValues[i] = "1";
+                }
+                else
+                {
+                    strValues[i] = "0";
+                }
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> WriteBoolAsync(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsed.BitIndex >= 0)
+            {
+                return await base.WriteBoolAsync(address, values, slaveId).ConfigureAwait(false);
+            }
+
+            string[] strValues = new string[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (values[i])
+                {
+                    strValues[i] = "1";
+                }
+                else
+                {
+                    strValues[i] = "0";
+                }
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, KeyenceDataFormat.WordUnsigned);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            ushort[] results = new ushort[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                if (i < tokens.Data.Length)
+                {
+                    ushort val;
+                    if (ushort.TryParse(tokens.Data[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out val))
+                    {
+                        results[i] = val;
+                    }
+                    else
+                    {
+                        return PlcResult.Fail<ushort[]>("Failed to parse Keyence unsigned word token: " + tokens.Data[i]);
+                    }
+                }
+            }
+
+            return PlcResult.Ok(results);
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, KeyenceDataFormat.WordUnsigned);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            ushort[] results = new ushort[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                if (i < tokens.Data.Length)
+                {
+                    ushort val;
+                    if (ushort.TryParse(tokens.Data[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out val))
+                    {
+                        results[i] = val;
+                    }
+                    else
+                    {
+                        return PlcResult.Fail<ushort[]>("Failed to parse Keyence unsigned word token: " + tokens.Data[i]);
+                    }
+                }
+            }
+
+            return PlcResult.Ok(results);
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteWords(string address, ushort[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            string[] strValues = new string[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                strValues[i] = values[i].ToString(CultureInfo.InvariantCulture);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues, KeyenceDataFormat.WordUnsigned);
+            PlcResult<string> rawRes = ExecuteCommand(cmd);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> WriteWordsAsync(string address, ushort[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            KeyenceAddress parsed;
+            try
+            {
+                parsed = KeyenceAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            string[] strValues = new string[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                strValues[i] = values[i].ToString(CultureInfo.InvariantCulture);
+            }
+
+            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues, KeyenceDataFormat.WordUnsigned);
+            PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            PlcResult<string[]> tokens = KeyenceHostLinkProtocol.ParseResponse(rawRes.Data);
+            if (!tokens.IsSuccess)
+            {
+                return PlcResult.Fail(tokens.ErrorMessage, tokens.ErrorCode);
+            }
+
+            return PlcResult.Ok();
+        }
+
+        #endregion
+
+        /// <inheritdoc/>
+        public override void Dispose()
+        {
+            Disconnect();
+            _asyncLock.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Klien komunikasi Keyence KV-Series PLC menggunakan protokol Host Link melalui TCP (Default Port: 8501).
+    /// </summary>
+    public class NWKeyenceTcp : NWKeyenceEthernet
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="NWKeyenceTcp"/>.
+        /// </summary>
+        public NWKeyenceTcp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
+            : base(ipAddress, port, isUdp: false, autoReconnect: autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Klien komunikasi Keyence KV-Series PLC menggunakan protokol Host Link melalui UDP (Default Port: 8501).
+    /// </summary>
+    public class NWKeyenceUdp : NWKeyenceEthernet
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="NWKeyenceUdp"/>.
+        /// </summary>
+        public NWKeyenceUdp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
+            : base(ipAddress, port, isUdp: true, autoReconnect: autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Kelas alias kompatibilitas mundur untuk <see cref="NWKeyenceEthernet"/>.
+    /// </summary>
+    public class KeyenceEthernet : NWKeyenceEthernet
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="KeyenceEthernet"/>.
+        /// </summary>
+        public KeyenceEthernet(string ipAddress = "192.168.0.10", int port = 8501, bool isUdp = false, bool autoReconnect = false)
+            : base(ipAddress, port, isUdp, autoReconnect)
+        {
+        }
+    }
+}

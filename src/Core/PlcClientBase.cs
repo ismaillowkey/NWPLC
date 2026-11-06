@@ -1,0 +1,1093 @@
+using System;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace NWPLC
+{
+    /// <summary>
+    /// Kelas dasar abstrak untuk seluruh klien PLC pada NWPLC.
+    /// Mengimplementasikan seluruh operasi baca dan tulis tipe data (Int16, UInt16, Int32, UInt32,
+    /// Int64, UInt64, Float, Double, String, Bytes) baik Single maupun Multiple (quantity),
+    /// Synchronous maupun Asynchronous di atas primitif ReadWords / WriteWords dan ReadBool / WriteBool.
+    /// </summary>
+    public abstract class PlcClientBase : IPlcClient
+    {
+        /// <summary>
+        /// Menunjukkan apakah koneksi ke PLC sedang aktif.
+        /// </summary>
+        public abstract bool IsConnected { get; }
+
+        /// <summary>
+        /// Alias untuk IsConnected demi kompatibilitas.
+        /// </summary>
+        public bool Connected
+        {
+            get
+            {
+                return IsConnected;
+            }
+        }
+
+        /// <summary>
+        /// Mengaktifkan atau menonaktifkan sambung ulang otomatis (Default: false).
+        /// Diset false secara default agar aman saat menggunakan gateway Modbus TCP-ke-RTU multi-slave
+        /// (jika 1 slave RS485 mati/timeout, koneksi TCP ke gateway tidak diputus/reconnect).
+        /// </summary>
+        public bool AutoReconnect { get; set; } = false;
+
+        /// <summary>
+        /// Batas waktu tunggu pembentukan koneksi dalam milidetik (Default: 3000 ms).
+        /// </summary>
+        public int ConnectTimeout { get; set; } = 3000;
+
+        /// <summary>
+        /// Batas waktu tunggu pengiriman dan penerimaan data dalam milidetik (Default: 3000 ms).
+        /// </summary>
+        public int ReceiveTimeout { get; set; } = 3000;
+
+        /// <summary>
+        /// Format urutan byte/word untuk tipe data 32-bit dan 64-bit.
+        /// </summary>
+        public virtual EndianFormat ByteOrder { get; set; } = EndianFormat.CDAB;
+
+        /// <summary>
+        /// Alias untuk ByteOrder demi kompatibilitas.
+        /// </summary>
+        public EndianFormat Endian
+        {
+            get
+            {
+                return ByteOrder;
+            }
+            set
+            {
+                ByteOrder = value;
+            }
+        }
+
+        /// <summary>
+        /// Slave ID / Unit ID / Station ID default perangkat target (Default: 1).
+        /// </summary>
+        public virtual byte SlaveId { get; set; } = 1;
+
+        /// <summary>
+        /// Alias untuk SlaveId (UnitId).
+        /// </summary>
+        public byte UnitId
+        {
+            get
+            {
+                return SlaveId;
+            }
+            set
+            {
+                SlaveId = value;
+            }
+        }
+
+        /// <summary>
+        /// Alias untuk SlaveId (StationId).
+        /// </summary>
+        public byte StationId
+        {
+            get
+            {
+                return SlaveId;
+            }
+            set
+            {
+                SlaveId = value;
+            }
+        }
+
+        /// <summary>
+        /// Mendapatkan EndianFormat efektif (menggunakan parameter opsional jika diisi, atau properti ByteOrder jika null).
+        /// </summary>
+        protected EndianFormat GetEffectiveByteOrder(EndianFormat? byteOrder)
+        {
+            if (byteOrder.HasValue == true)
+            {
+                return byteOrder.Value;
+            }
+            else
+            {
+                return ByteOrder;
+            }
+        }
+
+        /// <summary>
+        /// Mendapatkan Slave ID efektif (menggunakan parameter opsional method jika diisi, atau override dari address string, atau default SlaveId).
+        /// </summary>
+        protected byte GetEffectiveSlaveId(byte? methodSlaveId, byte? addressSlaveId = null)
+        {
+            if (methodSlaveId.HasValue == true)
+            {
+                return methodSlaveId.Value;
+            }
+            else if (addressSlaveId.HasValue == true)
+            {
+                return addressSlaveId.Value;
+            }
+            else
+            {
+                return SlaveId;
+            }
+        }
+
+        /// <summary>
+        /// Alias untuk <see cref="GetEffectiveSlaveId"/>.
+        /// </summary>
+        protected byte ResolveSlaveId(byte? methodSlaveId, byte? addressSlaveId = null)
+        {
+            return GetEffectiveSlaveId(methodSlaveId, addressSlaveId);
+        }
+
+        /// <summary>
+        /// Mengekstraksi prefix Slave ID / Station ID dari string alamat (mendukung format Weintek "2#4x1" atau "s=2;4x1").
+        /// </summary>
+        protected static string ExtractSlaveIdPrefix(string rawAddress, out byte? parsedSlaveId)
+        {
+            parsedSlaveId = null;
+            if (string.IsNullOrWhiteSpace(rawAddress))
+            {
+                return string.Empty;
+            }
+
+            string clean = rawAddress.Trim();
+
+            // Format "s=2;V100" atau "station=2;V100"
+            if (clean.StartsWith("s=", StringComparison.OrdinalIgnoreCase) ||
+                clean.StartsWith("station=", StringComparison.OrdinalIgnoreCase))
+            {
+                int semiIdx = clean.IndexOf(';');
+                if (semiIdx > 0)
+                {
+                    string prefixPart = clean.Substring(0, semiIdx);
+                    int eqIdx = prefixPart.IndexOf('=');
+                    if (eqIdx >= 0)
+                    {
+                        string numPart = prefixPart.Substring(eqIdx + 1).Trim();
+                        byte stn;
+                        if (byte.TryParse(numPart, out stn))
+                        {
+                            parsedSlaveId = stn;
+                            return clean.Substring(semiIdx + 1).Trim();
+                        }
+                    }
+                }
+            }
+
+            // Format Weintek "2#4x1" atau "2#D100"
+            int hashIdx = clean.IndexOf('#');
+            if (hashIdx > 0)
+            {
+                string stationPart = clean.Substring(0, hashIdx).Trim();
+                byte stn;
+                if (byte.TryParse(stationPart, out stn))
+                {
+                    parsedSlaveId = stn;
+                    return clean.Substring(hashIdx + 1).Trim();
+                }
+            }
+
+            return clean;
+        }
+
+        #region Abstract Primitives
+
+        public abstract PlcResult Connect();
+        public abstract Task<PlcResult> ConnectAsync();
+        public abstract void Disconnect();
+
+        public virtual Task DisconnectAsync()
+        {
+            Disconnect();
+            return Task.CompletedTask;
+        }
+
+        public virtual PlcResult<bool> ReadBool(string address, byte? slaveId = null)
+        {
+            PlcResult<bool[]> res = ReadBool(address, 1, slaveId);
+            if (!res.IsSuccess || res.Data == null || res.Data.Length == 0)
+            {
+                return PlcResult.Fail<bool>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<bool>> ReadBoolAsync(string address, byte? slaveId = null)
+        {
+            PlcResult<bool[]> res = await ReadBoolAsync(address, 1, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess || res.Data == null || res.Data.Length == 0)
+            {
+                return PlcResult.Fail<bool>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public abstract PlcResult<bool[]> ReadBool(string address, ushort quantity, byte? slaveId = null);
+        public abstract Task<PlcResult<bool[]>> ReadBoolAsync(string address, ushort quantity, byte? slaveId = null);
+
+        public abstract PlcResult WriteBool(string address, bool value, byte? slaveId = null);
+        public abstract Task<PlcResult> WriteBoolAsync(string address, bool value, byte? slaveId = null);
+
+        public virtual PlcResult WriteBool(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Boolean values array cannot be null or empty.");
+            }
+            if (values.Length == 1)
+            {
+                return WriteBool(address, values[0], slaveId);
+            }
+            return PlcResult.Fail("Batch WriteBool is not supported for address: " + address);
+        }
+
+        public virtual async Task<PlcResult> WriteBoolAsync(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Boolean values array cannot be null or empty.");
+            }
+            if (values.Length == 1)
+            {
+                return await WriteBoolAsync(address, values[0], slaveId).ConfigureAwait(false);
+            }
+            return PlcResult.Fail("Batch WriteBoolAsync is not supported for address: " + address);
+        }
+
+        public abstract PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null);
+        public abstract Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null);
+
+        public abstract PlcResult WriteWords(string address, ushort[] values, byte? slaveId = null);
+        public abstract Task<PlcResult> WriteWordsAsync(string address, ushort[] values, byte? slaveId = null);
+
+        #endregion
+
+        #region 16-Bit Integer (Int16 & UInt16) Implementations
+
+        public virtual PlcResult<short> ReadInt16(string address, byte? slaveId = null)
+        {
+            PlcResult<ushort[]> res = ReadWords(address, 1, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<short>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok((short)res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<short>> ReadInt16Async(string address, byte? slaveId = null)
+        {
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, 1, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<short>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok((short)res.Data[0]);
+        }
+
+        public virtual PlcResult<short[]> ReadInt16(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new short[0]);
+            }
+
+            PlcResult<ushort[]> res = ReadWords(address, quantity, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<short[]>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(ByteTransformHelper.WordsToInt16Array(res.Data));
+        }
+
+        public virtual async Task<PlcResult<short[]>> ReadInt16Async(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new short[0]);
+            }
+
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, quantity, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<short[]>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(ByteTransformHelper.WordsToInt16Array(res.Data));
+        }
+
+        public virtual PlcResult WriteInt16(string address, short value, byte? slaveId = null)
+        {
+            return WriteWords(address, new ushort[] { (ushort)value }, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteInt16Async(string address, short value, byte? slaveId = null)
+        {
+            return WriteWordsAsync(address, new ushort[] { (ushort)value }, slaveId);
+        }
+
+        public virtual PlcResult WriteInt16(string address, short[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+            ushort[] words = ByteTransformHelper.Int16ArrayToWords(values);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteInt16Async(string address, short[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+            ushort[] words = ByteTransformHelper.Int16ArrayToWords(values);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        public virtual PlcResult<ushort> ReadUInt16(string address, byte? slaveId = null)
+        {
+            PlcResult<ushort[]> res = ReadWords(address, 1, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<ushort>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<ushort>> ReadUInt16Async(string address, byte? slaveId = null)
+        {
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, 1, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<ushort>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<ushort[]> ReadUInt16(string address, ushort quantity, byte? slaveId = null)
+        {
+            return ReadWords(address, quantity, slaveId);
+        }
+
+        public virtual Task<PlcResult<ushort[]>> ReadUInt16Async(string address, ushort quantity, byte? slaveId = null)
+        {
+            return ReadWordsAsync(address, quantity, slaveId);
+        }
+
+        public virtual PlcResult WriteUInt16(string address, ushort value, byte? slaveId = null)
+        {
+            return WriteWords(address, new ushort[] { value }, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteUInt16Async(string address, ushort value, byte? slaveId = null)
+        {
+            return WriteWordsAsync(address, new ushort[] { value }, slaveId);
+        }
+
+        public virtual PlcResult WriteUInt16(string address, ushort[] values, byte? slaveId = null)
+        {
+            return WriteWords(address, values, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteUInt16Async(string address, ushort[] values, byte? slaveId = null)
+        {
+            return WriteWordsAsync(address, values, slaveId);
+        }
+
+        #endregion
+
+        #region 32-Bit Integer (Int32 & UInt32) Implementations
+
+        public virtual PlcResult<int> ReadInt32(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<int[]> res = ReadInt32(address, 1, slaveId, byteOrder);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<int>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<int>> ReadInt32Async(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<int[]> res = await ReadInt32Async(address, 1, slaveId, byteOrder).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<int>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<int[]> ReadInt32(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new int[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 2);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<int[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            int[] values = ByteTransformHelper.WordsToInt32Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual async Task<PlcResult<int[]>> ReadInt32Async(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new int[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 2);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<int[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            int[] values = ByteTransformHelper.WordsToInt32Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual PlcResult WriteInt32(string address, int value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteInt32(address, new int[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual Task<PlcResult> WriteInt32Async(string address, int value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteInt32Async(address, new int[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual PlcResult WriteInt32(string address, int[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.Int32ArrayToWords(values, fmt);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteInt32Async(string address, int[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.Int32ArrayToWords(values, fmt);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        public virtual PlcResult<uint> ReadUInt32(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<uint[]> res = ReadUInt32(address, 1, slaveId, byteOrder);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<uint>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<uint>> ReadUInt32Async(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<uint[]> res = await ReadUInt32Async(address, 1, slaveId, byteOrder).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<uint>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<uint[]> ReadUInt32(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new uint[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 2);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<uint[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            uint[] values = ByteTransformHelper.WordsToUInt32Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual async Task<PlcResult<uint[]>> ReadUInt32Async(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new uint[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 2);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<uint[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            uint[] values = ByteTransformHelper.WordsToUInt32Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual PlcResult WriteUInt32(string address, uint value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteUInt32(address, new uint[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual Task<PlcResult> WriteUInt32Async(string address, uint value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteUInt32Async(address, new uint[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual PlcResult WriteUInt32(string address, uint[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.UInt32ArrayToWords(values, fmt);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteUInt32Async(string address, uint[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.UInt32ArrayToWords(values, fmt);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        #endregion
+
+        #region 64-Bit Integer (Int64 & UInt64) Implementations
+
+        public virtual PlcResult<long> ReadInt64(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<long[]> res = ReadInt64(address, 1, slaveId, byteOrder);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<long>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<long>> ReadInt64Async(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<long[]> res = await ReadInt64Async(address, 1, slaveId, byteOrder).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<long>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<long[]> ReadInt64(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new long[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 4);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<long[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            long[] values = ByteTransformHelper.WordsToInt64Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual async Task<PlcResult<long[]>> ReadInt64Async(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new long[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 4);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<long[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            long[] values = ByteTransformHelper.WordsToInt64Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual PlcResult WriteInt64(string address, long value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteInt64(address, new long[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual Task<PlcResult> WriteInt64Async(string address, long value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteInt64Async(address, new long[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual PlcResult WriteInt64(string address, long[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.Int64ArrayToWords(values, fmt);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteInt64Async(string address, long[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.Int64ArrayToWords(values, fmt);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        public virtual PlcResult<ulong> ReadUInt64(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<ulong[]> res = ReadUInt64(address, 1, slaveId, byteOrder);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<ulong>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<ulong>> ReadUInt64Async(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<ulong[]> res = await ReadUInt64Async(address, 1, slaveId, byteOrder).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<ulong>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<ulong[]> ReadUInt64(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new ulong[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 4);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<ulong[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ulong[] values = ByteTransformHelper.WordsToUInt64Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual async Task<PlcResult<ulong[]>> ReadUInt64Async(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new ulong[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 4);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<ulong[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ulong[] values = ByteTransformHelper.WordsToUInt64Array(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual PlcResult WriteUInt64(string address, ulong value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteUInt64(address, new ulong[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual Task<PlcResult> WriteUInt64Async(string address, ulong value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteUInt64Async(address, new ulong[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual PlcResult WriteUInt64(string address, ulong[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.UInt64ArrayToWords(values, fmt);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteUInt64Async(string address, ulong[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.UInt64ArrayToWords(values, fmt);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        #endregion
+
+        #region Floating-Point (Float & Double) Implementations
+
+        public virtual PlcResult<float> ReadFloat(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<float[]> res = ReadFloat(address, 1, slaveId, byteOrder);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<float>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<float>> ReadFloatAsync(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<float[]> res = await ReadFloatAsync(address, 1, slaveId, byteOrder).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<float>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<float[]> ReadFloat(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new float[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 2);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<float[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            float[] values = ByteTransformHelper.WordsToFloatArray(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual async Task<PlcResult<float[]>> ReadFloatAsync(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new float[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 2);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<float[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            float[] values = ByteTransformHelper.WordsToFloatArray(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual PlcResult WriteFloat(string address, float value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteFloat(address, new float[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual Task<PlcResult> WriteFloatAsync(string address, float value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteFloatAsync(address, new float[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual PlcResult WriteFloat(string address, float[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.FloatArrayToWords(values, fmt);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteFloatAsync(string address, float[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.FloatArrayToWords(values, fmt);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        public virtual PlcResult<double> ReadDouble(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<double[]> res = ReadDouble(address, 1, slaveId, byteOrder);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<double>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual async Task<PlcResult<double>> ReadDoubleAsync(string address, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            PlcResult<double[]> res = await ReadDoubleAsync(address, 1, slaveId, byteOrder).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<double>(res.ErrorMessage, res.ErrorCode);
+            }
+            return PlcResult.Ok(res.Data[0]);
+        }
+
+        public virtual PlcResult<double[]> ReadDouble(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new double[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 4);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<double[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            double[] values = ByteTransformHelper.WordsToDoubleArray(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual async Task<PlcResult<double[]>> ReadDoubleAsync(string address, ushort quantity, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Ok(new double[0]);
+            }
+
+            ushort wordCount = (ushort)(quantity * 4);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<double[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            double[] values = ByteTransformHelper.WordsToDoubleArray(res.Data, fmt);
+            return PlcResult.Ok(values);
+        }
+
+        public virtual PlcResult WriteDouble(string address, double value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteDouble(address, new double[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual Task<PlcResult> WriteDoubleAsync(string address, double value, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            return WriteDoubleAsync(address, new double[] { value }, slaveId, byteOrder);
+        }
+
+        public virtual PlcResult WriteDouble(string address, double[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.DoubleArrayToWords(values, fmt);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteDoubleAsync(string address, double[] values, byte? slaveId = null, EndianFormat? byteOrder = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Values array cannot be null or empty."));
+            }
+
+            EndianFormat fmt = GetEffectiveByteOrder(byteOrder);
+            ushort[] words = ByteTransformHelper.DoubleArrayToWords(values, fmt);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        #endregion
+
+        #region String & Raw Bytes Implementations
+
+        public virtual PlcResult<string> ReadString(string address, ushort length, byte? slaveId = null, Encoding? encoding = null)
+        {
+            if (length == 0)
+            {
+                return PlcResult<string>.Ok(string.Empty);
+            }
+
+            PlcResult<ushort[]> res = ReadWords(address, length, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<string>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            string text = ByteTransformHelper.WordsToString(res.Data, encoding);
+            return PlcResult<string>.Ok(text);
+        }
+
+        public virtual async Task<PlcResult<string>> ReadStringAsync(string address, ushort length, byte? slaveId = null, Encoding? encoding = null)
+        {
+            if (length == 0)
+            {
+                return PlcResult<string>.Ok(string.Empty);
+            }
+
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, length, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<string>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            string text = ByteTransformHelper.WordsToString(res.Data, encoding);
+            return PlcResult<string>.Ok(text);
+        }
+
+        public virtual PlcResult WriteString(string address, string value, byte? slaveId = null, Encoding? encoding = null)
+        {
+            ushort[] words = ByteTransformHelper.StringToWords(value, encoding);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteStringAsync(string address, string value, byte? slaveId = null, Encoding? encoding = null)
+        {
+            ushort[] words = ByteTransformHelper.StringToWords(value, encoding);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        public virtual PlcResult<byte[]> ReadBytes(string address, ushort byteCount, byte? slaveId = null)
+        {
+            if (byteCount == 0)
+            {
+                return PlcResult.Ok(new byte[0]);
+            }
+
+            ushort wordCount = (ushort)((byteCount + 1) / 2);
+            PlcResult<ushort[]> res = ReadWords(address, wordCount, slaveId);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<byte[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            byte[] raw = ByteTransformHelper.WordsToRawBytes(res.Data);
+            if (raw.Length == byteCount)
+            {
+                return PlcResult.Ok(raw);
+            }
+
+            byte[] trimmed = new byte[byteCount];
+            Array.Copy(raw, 0, trimmed, 0, byteCount);
+            return PlcResult.Ok(trimmed);
+        }
+
+        public virtual async Task<PlcResult<byte[]>> ReadBytesAsync(string address, ushort byteCount, byte? slaveId = null)
+        {
+            if (byteCount == 0)
+            {
+                return PlcResult.Ok(new byte[0]);
+            }
+
+            ushort wordCount = (ushort)((byteCount + 1) / 2);
+            PlcResult<ushort[]> res = await ReadWordsAsync(address, wordCount, slaveId).ConfigureAwait(false);
+            if (!res.IsSuccess)
+            {
+                return PlcResult.Fail<byte[]>(res.ErrorMessage, res.ErrorCode);
+            }
+
+            byte[] raw = ByteTransformHelper.WordsToRawBytes(res.Data);
+            if (raw.Length == byteCount)
+            {
+                return PlcResult.Ok(raw);
+            }
+
+            byte[] trimmed = new byte[byteCount];
+            Array.Copy(raw, 0, trimmed, 0, byteCount);
+            return PlcResult.Ok(trimmed);
+        }
+
+        public virtual PlcResult WriteBytes(string address, byte[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Byte array cannot be null or empty.");
+            }
+
+            ushort[] words = ByteTransformHelper.RawBytesToWords(values);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteBytesAsync(string address, byte[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Byte array cannot be null or empty."));
+            }
+
+            ushort[] words = ByteTransformHelper.RawBytesToWords(values);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        #endregion
+
+        public virtual void Dispose()
+        {
+            Disconnect();
+        }
+    }
+}

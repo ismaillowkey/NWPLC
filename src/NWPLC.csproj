@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net47;net472;netstandard2.0;net6.0;net8.0;net10.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <Authors>Ismail Lowkey</Authors>
+    <Company>NW</Company>
+    <Product>NWPLC</Product>
+    <Description>Unified Industrial PLC &amp; Modbus Communication Library for C# (.NET). Supports Modbus TCP (Multi-Slave RS485 Gateway), Omron (FINS TCP/UDP, HostLink Serial, Direct USB), Haiwell (TCP/UDP/Serial RTU), Keyence (HostLink TCP/UDP), IDEC (FC6A/MicroSmart/Micro), and Schneider Modicon (M221/M241/M251) with a single unified interface (IPlcClient), Result Pattern (IsSuccess, Data, ErrorMessage), Batch/Multiple Read, Sync/Async, and Deadlock-Free AutoReconnect.</Description>
+    <PackageTags>plc;modbus;omron;haiwell;keyence;idec;schneider;scada;automation;iot;fins;hostlink</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>

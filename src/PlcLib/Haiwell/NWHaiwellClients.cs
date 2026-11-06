@@ -1,0 +1,1808 @@
+using System;
+using System.IO.Ports;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using NWPLC.PlcLib.Haiwell;
+
+namespace NWPLC
+{
+    /// <summary>
+    /// Kelas dasar abstrak untuk komunikasi Haiwell PLC (Modbus TCP, Modbus UDP, dan Modbus RTU Serial).
+    /// </summary>
+    public abstract class NWHaiwellBase : PlcClientBase
+    {
+        /// <summary>
+        /// Objek kunci sinkronisasi untuk operasi synchronous.
+        /// </summary>
+        protected readonly object SyncLock = new object();
+
+        /// <summary>
+        /// Semaphore sinkronisasi untuk operasi asynchronous.
+        /// </summary>
+        protected readonly SemaphoreSlim AsyncLock = new SemaphoreSlim(1, 1);
+
+        private int _transactionIdCounter = 0;
+
+        /// <summary>
+        /// Media transport yang digunakan oleh klien ini (TCP, UDP, atau Serial RTU).
+        /// </summary>
+        public abstract HaiwellTransportType TransportType { get; }
+
+        /// <summary>
+        /// Menginisialisasi nilai default Haiwell PLC sesuai driver Weintek (Endian = CDAB, AutoReconnect = false).
+        /// </summary>
+        protected NWHaiwellBase()
+        {
+            ByteOrder = EndianFormat.CDAB;
+            AutoReconnect = false;
+            SlaveId = 1;
+        }
+
+        /// <summary>
+        /// Menghasilkan Transaction ID 16-bit secara berurutan dan thread-safe.
+        /// </summary>
+        protected ushort NextTransactionId()
+        {
+            int next = Interlocked.Increment(ref _transactionIdCounter);
+            return (ushort)(next & 0x7FFF);
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult Connect()
+        {
+            lock (SyncLock)
+            {
+                if (IsConnected)
+                {
+                    return PlcResult.Ok();
+                }
+                return ConnectCore();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> ConnectAsync()
+        {
+            await AsyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (IsConnected)
+                {
+                    return PlcResult.Ok();
+                }
+                return await ConnectCoreAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                AsyncLock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override void Disconnect()
+        {
+            lock (SyncLock)
+            {
+                DisconnectCore();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task DisconnectAsync()
+        {
+            await AsyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                AsyncLock.Release();
+            }
+        }
+
+        /// <summary>
+        /// Membuka koneksi pada transport spesifik secara synchronous.
+        /// </summary>
+        protected abstract PlcResult ConnectCore();
+
+        /// <summary>
+        /// Membuka koneksi pada transport spesifik secara asynchronous.
+        /// </summary>
+        protected abstract Task<PlcResult> ConnectCoreAsync();
+
+        /// <summary>
+        /// Menutup koneksi pada transport spesifik secara synchronous.
+        /// </summary>
+        protected abstract PlcResult DisconnectCore();
+
+        /// <summary>
+        /// Menutup koneksi pada transport spesifik secara asynchronous.
+        /// </summary>
+        protected abstract Task<PlcResult> DisconnectCoreAsync();
+
+        /// <summary>
+        /// Mengirim frame permintaan dan menerima PDU balasan secara synchronous.
+        /// </summary>
+        protected abstract PlcResult<byte[]> SendAndReceive(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode);
+
+        /// <summary>
+        /// Mengirim frame permintaan dan menerima PDU balasan secara asynchronous.
+        /// </summary>
+        protected abstract Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode);
+
+        private byte ResolveEffectiveStation(HaiwellAddress parsedAddr, byte? explicitSlaveId)
+        {
+            if (explicitSlaveId.HasValue)
+            {
+                return explicitSlaveId.Value;
+            }
+
+            if (parsedAddr.StationIdOverride.HasValue)
+            {
+                return parsedAddr.StationIdOverride.Value;
+            }
+
+            return SlaveId;
+        }
+
+        #region Raw Read / Write Payload
+
+        /// <summary>
+        /// Membaca byte payload mentah dari register/coil Haiwell PLC.
+        /// </summary>
+        public PlcResult<byte[]> Read(string address, ushort length, byte? slaveId = null)
+        {
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<byte[]>("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            lock (SyncLock)
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                byte[] requestFrame = HaiwellModbusProtocol.BuildReadRequest(
+                    TransportType,
+                    txId,
+                    station,
+                    parsedAddr.ReadFunctionCode,
+                    parsedAddr.ModbusAddress,
+                    length);
+
+                PlcResult<byte[]> pduResult = SendAndReceive(requestFrame, txId, station, parsedAddr.ReadFunctionCode);
+                if (!pduResult.IsSuccess && AutoReconnect && !IsConnected)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (reconn.IsSuccess)
+                    {
+                        txId = NextTransactionId();
+                        requestFrame = HaiwellModbusProtocol.BuildReadRequest(
+                            TransportType,
+                            txId,
+                            station,
+                            parsedAddr.ReadFunctionCode,
+                            parsedAddr.ModbusAddress,
+                            length);
+                        pduResult = SendAndReceive(requestFrame, txId, station, parsedAddr.ReadFunctionCode);
+                    }
+                }
+
+                if (!pduResult.IsSuccess)
+                {
+                    return pduResult;
+                }
+
+                byte[] pdu = pduResult.Data;
+                if (pdu.Length < 2)
+                {
+                    return PlcResult.Fail<byte[]>("Modbus response PDU is too short.");
+                }
+
+                byte byteCount = pdu[1];
+                if (pdu.Length < 2 + byteCount)
+                {
+                    return PlcResult.Fail<byte[]>("Modbus response data is truncated.");
+                }
+
+                byte[] payload = new byte[byteCount];
+                Array.Copy(pdu, 2, payload, 0, byteCount);
+
+                return PlcResult.Ok(payload);
+            }
+        }
+
+        /// <summary>
+        /// Membaca byte payload mentah secara asynchronous dari register/coil Haiwell PLC.
+        /// </summary>
+        public async Task<PlcResult<byte[]>> ReadAsync(string address, ushort length, byte? slaveId = null)
+        {
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<byte[]>("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            await AsyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                byte[] requestFrame = HaiwellModbusProtocol.BuildReadRequest(
+                    TransportType,
+                    txId,
+                    station,
+                    parsedAddr.ReadFunctionCode,
+                    parsedAddr.ModbusAddress,
+                    length);
+
+                PlcResult<byte[]> pduResult = await SendAndReceiveAsync(requestFrame, txId, station, parsedAddr.ReadFunctionCode).ConfigureAwait(false);
+                if (!pduResult.IsSuccess && AutoReconnect && !IsConnected)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (reconn.IsSuccess)
+                    {
+                        txId = NextTransactionId();
+                        requestFrame = HaiwellModbusProtocol.BuildReadRequest(
+                            TransportType,
+                            txId,
+                            station,
+                            parsedAddr.ReadFunctionCode,
+                            parsedAddr.ModbusAddress,
+                            length);
+                        pduResult = await SendAndReceiveAsync(requestFrame, txId, station, parsedAddr.ReadFunctionCode).ConfigureAwait(false);
+                    }
+                }
+
+                if (!pduResult.IsSuccess)
+                {
+                    return pduResult;
+                }
+
+                byte[] pdu = pduResult.Data;
+                if (pdu.Length < 2)
+                {
+                    return PlcResult.Fail<byte[]>("Modbus response PDU is too short.");
+                }
+
+                byte byteCount = pdu[1];
+                if (pdu.Length < 2 + byteCount)
+                {
+                    return PlcResult.Fail<byte[]>("Modbus response data is truncated.");
+                }
+
+                byte[] payload = new byte[byteCount];
+                Array.Copy(pdu, 2, payload, 0, byteCount);
+
+                return PlcResult.Ok(payload);
+            }
+            finally
+            {
+                AsyncLock.Release();
+            }
+        }
+
+        #endregion
+
+        #region IPlcClient Primitive Overrides (ReadBool, WriteBool, ReadWords, WriteWords)
+
+        /// <inheritdoc/>
+        public override PlcResult<bool> ReadBool(string address, byte? slaveId = null)
+        {
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                string wordAddr = parsedAddr.DeviceType.ToString() + parsedAddr.DeviceIndex.ToString();
+                PlcResult<ushort[]> wordRes = ReadWords(wordAddr, 1, station);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool isSet = ((wordRes.Data[0] >> parsedAddr.BitIndex) & 1) != 0;
+                return PlcResult.Ok(isSet);
+            }
+
+            PlcResult<byte[]> rawRes = Read(address, 1, station);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            byte[] bytes = rawRes.Data;
+            if (bytes == null || bytes.Length == 0)
+            {
+                return PlcResult.Fail<bool>("Empty payload received.");
+            }
+
+            bool val = (bytes[0] & 1) != 0;
+            return PlcResult.Ok(val);
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult<bool>> ReadBoolAsync(string address, byte? slaveId = null)
+        {
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                string wordAddr = parsedAddr.DeviceType.ToString() + parsedAddr.DeviceIndex.ToString();
+                PlcResult<ushort[]> wordRes = await ReadWordsAsync(wordAddr, 1, station).ConfigureAwait(false);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool isSet = ((wordRes.Data[0] >> parsedAddr.BitIndex) & 1) != 0;
+                return PlcResult.Ok(isSet);
+            }
+
+            PlcResult<byte[]> rawRes = await ReadAsync(address, 1, station).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            byte[] bytes = rawRes.Data;
+            if (bytes == null || bytes.Length == 0)
+            {
+                return PlcResult.Fail<bool>("Empty payload received.");
+            }
+
+            bool val = (bytes[0] & 1) != 0;
+            return PlcResult.Ok(val);
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult<bool[]> ReadBool(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+            }
+
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                int totalBits = parsedAddr.BitIndex + quantity;
+                ushort wordCount = (ushort)((totalBits + 15) / 16);
+                string wordAddr = parsedAddr.DeviceType.ToString() + parsedAddr.DeviceIndex.ToString();
+
+                PlcResult<ushort[]> wordRes = ReadWords(wordAddr, wordCount, station);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool[]>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool[] bitResults = new bool[quantity];
+                for (int i = 0; i < quantity; i++)
+                {
+                    int linearBit = parsedAddr.BitIndex + i;
+                    int wIdx = linearBit / 16;
+                    int bIdx = linearBit % 16;
+                    bitResults[i] = ((wordRes.Data[wIdx] >> bIdx) & 1) != 0;
+                }
+                return PlcResult.Ok(bitResults);
+            }
+
+            PlcResult<byte[]> rawRes = Read(address, quantity, station);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            byte[] bytes = rawRes.Data;
+            bool[] results = new bool[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                int byteIdx = i / 8;
+                int bitIdx = i % 8;
+                if (byteIdx < bytes.Length)
+                {
+                    results[i] = ((bytes[byteIdx] >> bitIdx) & 1) != 0;
+                }
+                else
+                {
+                    results[i] = false;
+                }
+            }
+
+            return PlcResult.Ok(results);
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult<bool[]>> ReadBoolAsync(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+            }
+
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                int totalBits = parsedAddr.BitIndex + quantity;
+                ushort wordCount = (ushort)((totalBits + 15) / 16);
+                string wordAddr = parsedAddr.DeviceType.ToString() + parsedAddr.DeviceIndex.ToString();
+
+                PlcResult<ushort[]> wordRes = await ReadWordsAsync(wordAddr, wordCount, station).ConfigureAwait(false);
+                if (!wordRes.IsSuccess)
+                {
+                    return PlcResult.Fail<bool[]>(wordRes.ErrorMessage, wordRes.ErrorCode);
+                }
+
+                bool[] bitResults = new bool[quantity];
+                for (int i = 0; i < quantity; i++)
+                {
+                    int linearBit = parsedAddr.BitIndex + i;
+                    int wIdx = linearBit / 16;
+                    int bIdx = linearBit % 16;
+                    bitResults[i] = ((wordRes.Data[wIdx] >> bIdx) & 1) != 0;
+                }
+                return PlcResult.Ok(bitResults);
+            }
+
+            PlcResult<byte[]> rawRes = await ReadAsync(address, quantity, station).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            byte[] bytes = rawRes.Data;
+            bool[] results = new bool[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                int byteIdx = i / 8;
+                int bitIdx = i % 8;
+                if (byteIdx < bytes.Length)
+                {
+                    results[i] = ((bytes[byteIdx] >> bitIdx) & 1) != 0;
+                }
+                else
+                {
+                    results[i] = false;
+                }
+            }
+
+            return PlcResult.Ok(results);
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteBool(string address, bool value, byte? slaveId = null)
+        {
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
+            {
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                string wordAddr = parsedAddr.DeviceType.ToString() + parsedAddr.DeviceIndex.ToString();
+                PlcResult<ushort[]> readWord = ReadWords(wordAddr, 1, station);
+                if (!readWord.IsSuccess)
+                {
+                    return PlcResult.Fail("Failed to read base word before writing bit: " + readWord.ErrorMessage, readWord.ErrorCode);
+                }
+
+                ushort current = readWord.Data[0];
+                if (value)
+                {
+                    current = (ushort)(current | (1 << parsedAddr.BitIndex));
+                }
+                else
+                {
+                    current = (ushort)(current & ~(1 << parsedAddr.BitIndex));
+                }
+
+                return WriteWords(wordAddr, new ushort[] { current }, station);
+            }
+
+            lock (SyncLock)
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteSingleCoilRequest(
+                    TransportType,
+                    txId,
+                    station,
+                    parsedAddr.ModbusAddress,
+                    value);
+
+                PlcResult<byte[]> pduResult = SendAndReceive(requestFrame, txId, station, 0x05);
+                if (!pduResult.IsSuccess)
+                {
+                    return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
+                }
+
+                return PlcResult.Ok();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> WriteBoolAsync(string address, bool value, byte? slaveId = null)
+        {
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
+            {
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                string wordAddr = parsedAddr.DeviceType.ToString() + parsedAddr.DeviceIndex.ToString();
+                PlcResult<ushort[]> readWord = await ReadWordsAsync(wordAddr, 1, station).ConfigureAwait(false);
+                if (!readWord.IsSuccess)
+                {
+                    return PlcResult.Fail("Failed to read base word before writing bit: " + readWord.ErrorMessage, readWord.ErrorCode);
+                }
+
+                ushort current = readWord.Data[0];
+                if (value)
+                {
+                    current = (ushort)(current | (1 << parsedAddr.BitIndex));
+                }
+                else
+                {
+                    current = (ushort)(current & ~(1 << parsedAddr.BitIndex));
+                }
+
+                return await WriteWordsAsync(wordAddr, new ushort[] { current }, station).ConfigureAwait(false);
+            }
+
+            await AsyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteSingleCoilRequest(
+                    TransportType,
+                    txId,
+                    station,
+                    parsedAddr.ModbusAddress,
+                    value);
+
+                PlcResult<byte[]> pduResult = await SendAndReceiveAsync(requestFrame, txId, station, 0x05).ConfigureAwait(false);
+                if (!pduResult.IsSuccess)
+                {
+                    return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
+                }
+
+                return PlcResult.Ok();
+            }
+            finally
+            {
+                AsyncLock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteBool(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
+            {
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+            }
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                return base.WriteBool(address, values, slaveId);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            lock (SyncLock)
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteMultipleCoilsRequest(
+                    TransportType,
+                    txId,
+                    station,
+                    parsedAddr.ModbusAddress,
+                    values);
+
+                PlcResult<byte[]> pduResult = SendAndReceive(requestFrame, txId, station, 0x0F);
+                if (!pduResult.IsSuccess)
+                {
+                    return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
+                }
+
+                return PlcResult.Ok();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> WriteBoolAsync(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
+            {
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+            }
+
+            if (parsedAddr.BitIndex >= 0)
+            {
+                return await base.WriteBoolAsync(address, values, slaveId).ConfigureAwait(false);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            await AsyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteMultipleCoilsRequest(
+                    TransportType,
+                    txId,
+                    station,
+                    parsedAddr.ModbusAddress,
+                    values);
+
+                PlcResult<byte[]> pduResult = await SendAndReceiveAsync(requestFrame, txId, station, 0x0F).ConfigureAwait(false);
+                if (!pduResult.IsSuccess)
+                {
+                    return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
+                }
+
+                return PlcResult.Ok();
+            }
+            finally
+            {
+                AsyncLock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+            }
+
+            PlcResult<byte[]> rawRes = Read(address, quantity, slaveId);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            byte[] data = rawRes.Data;
+            if (data == null || data.Length < quantity * 2)
+            {
+                return PlcResult.Fail<ushort[]>("Insufficient word bytes returned from Haiwell PLC.");
+            }
+
+            ushort[] words = new ushort[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                words[i] = (ushort)((data[i * 2] << 8) | data[(i * 2) + 1]);
+            }
+
+            return PlcResult.Ok(words);
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+            }
+
+            PlcResult<byte[]> rawRes = await ReadAsync(address, quantity, slaveId).ConfigureAwait(false);
+            if (!rawRes.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+            }
+
+            byte[] data = rawRes.Data;
+            if (data == null || data.Length < quantity * 2)
+            {
+                return PlcResult.Fail<ushort[]>("Insufficient word bytes returned from Haiwell PLC.");
+            }
+
+            ushort[] words = new ushort[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                words[i] = (ushort)((data[i * 2] << 8) | data[(i * 2) + 1]);
+            }
+
+            return PlcResult.Ok(words);
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteWords(string address, ushort[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            lock (SyncLock)
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                if (values.Length == 1)
+                {
+                    byte[] reqSingle = HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
+                        TransportType,
+                        txId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        values[0]);
+
+                    PlcResult<byte[]> singleRes = SendAndReceive(reqSingle, txId, station, 0x06);
+                    if (!singleRes.IsSuccess)
+                    {
+                        return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
+                    }
+
+                    return PlcResult.Ok();
+                }
+                else
+                {
+                    byte[] rawBytes = new byte[values.Length * 2];
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        rawBytes[i * 2] = (byte)(values[i] >> 8);
+                        rawBytes[(i * 2) + 1] = (byte)(values[i] & 0xFF);
+                    }
+
+                    byte[] reqMulti = HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
+                        TransportType,
+                        txId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        rawBytes);
+
+                    PlcResult<byte[]> multiRes = SendAndReceive(reqMulti, txId, station, 0x10);
+                    if (!multiRes.IsSuccess)
+                    {
+                        return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
+                    }
+
+                    return PlcResult.Ok();
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public override async Task<PlcResult> WriteWordsAsync(string address, ushort[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            HaiwellAddress parsedAddr;
+            try
+            {
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail("Invalid address: " + ex.Message);
+            }
+
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
+
+            await AsyncLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                    }
+                }
+
+                ushort txId = NextTransactionId();
+                if (values.Length == 1)
+                {
+                    byte[] reqSingle = HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
+                        TransportType,
+                        txId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        values[0]);
+
+                    PlcResult<byte[]> singleRes = await SendAndReceiveAsync(reqSingle, txId, station, 0x06).ConfigureAwait(false);
+                    if (!singleRes.IsSuccess)
+                    {
+                        return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
+                    }
+
+                    return PlcResult.Ok();
+                }
+                else
+                {
+                    byte[] rawBytes = new byte[values.Length * 2];
+                    for (int i = 0; i < values.Length; i++)
+                    {
+                        rawBytes[i * 2] = (byte)(values[i] >> 8);
+                        rawBytes[(i * 2) + 1] = (byte)(values[i] & 0xFF);
+                    }
+
+                    byte[] reqMulti = HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
+                        TransportType,
+                        txId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        rawBytes);
+
+                    PlcResult<byte[]> multiRes = await SendAndReceiveAsync(reqMulti, txId, station, 0x10).ConfigureAwait(false);
+                    if (!multiRes.IsSuccess)
+                    {
+                        return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
+                    }
+
+                    return PlcResult.Ok();
+                }
+            }
+            finally
+            {
+                AsyncLock.Release();
+            }
+        }
+
+        #endregion
+
+        /// <inheritdoc/>
+        public override void Dispose()
+        {
+            Disconnect();
+            AsyncLock.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Klien komunikasi Ethernet (TCP dan UDP) untuk Haiwell PLC (Cloud, AT, BT, HT, FT Series).
+    /// </summary>
+    public class NWHaiwellEthernet : NWHaiwellBase
+    {
+        private TcpClient? _tcpClient;
+        private NetworkStream? _networkStream;
+        private UdpClient? _udpClient;
+        private IPEndPoint? _remoteEndPoint;
+
+        /// <summary>
+        /// Alamat IP Haiwell PLC (Default: "192.168.1.111").
+        /// </summary>
+        public string IpAddress { get; set; }
+
+        /// <summary>
+        /// Port komunikasi Ethernet (Default: 502).
+        /// </summary>
+        public int Port { get; set; }
+
+        /// <summary>
+        /// Apakah menggunakan mode UDP (Default: false / TCP).
+        /// </summary>
+        public bool IsUdp { get; set; }
+
+        /// <inheritdoc/>
+        public override HaiwellTransportType TransportType
+        {
+            get
+            {
+                if (IsUdp)
+                {
+                    return HaiwellTransportType.Udp;
+                }
+                else
+                {
+                    return HaiwellTransportType.Tcp;
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        public override bool IsConnected
+        {
+            get
+            {
+                if (IsUdp)
+                {
+                    if (_udpClient != null)
+                    {
+                        return true;
+                    }
+                    return false;
+                }
+                else
+                {
+                    if (_tcpClient == null)
+                    {
+                        return false;
+                    }
+                    if (_tcpClient.Client == null)
+                    {
+                        return false;
+                    }
+                    return _tcpClient.Connected;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Membuat instance baru <see cref="NWHaiwellEthernet"/>.
+        /// </summary>
+        public NWHaiwellEthernet(
+            string ipAddress = "192.168.1.111",
+            int port = 502,
+            byte stationId = 1,
+            bool isUdp = false,
+            bool autoReconnect = false)
+        {
+            IpAddress = ipAddress;
+            Port = port;
+            SlaveId = stationId;
+            IsUdp = isUdp;
+            AutoReconnect = autoReconnect;
+        }
+
+        /// <inheritdoc/>
+        protected override PlcResult ConnectCore()
+        {
+            try
+            {
+                DisconnectCore();
+
+                if (IsUdp)
+                {
+                    IPAddress? ip;
+                    if (!IPAddress.TryParse(IpAddress, out ip))
+                    {
+                        return PlcResult.Fail("Invalid IP address: " + IpAddress, -101);
+                    }
+
+                    _remoteEndPoint = new IPEndPoint(ip, Port);
+                    UdpClient client = new UdpClient();
+                    client.Client.ReceiveTimeout = ReceiveTimeout;
+                    client.Client.SendTimeout = ReceiveTimeout;
+                    client.Connect(_remoteEndPoint);
+
+                    _udpClient = client;
+                    return PlcResult.Ok();
+                }
+                else
+                {
+                    TcpClient client = new TcpClient();
+                    IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
+                    bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
+
+                    if (!success)
+                    {
+                        client.Close();
+                        return PlcResult.Fail("Connection to Haiwell PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                    }
+
+                    client.EndConnect(ar);
+                    client.ReceiveTimeout = ReceiveTimeout;
+                    client.SendTimeout = ReceiveTimeout;
+
+                    _tcpClient = client;
+                    _networkStream = client.GetStream();
+
+                    return PlcResult.Ok();
+                }
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail("Failed to connect to Haiwell PLC at " + IpAddress + ":" + Port + ": " + ex.Message, -102);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override async Task<PlcResult> ConnectCoreAsync()
+        {
+            try
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+
+                if (IsUdp)
+                {
+                    return ConnectCore();
+                }
+                else
+                {
+                    TcpClient client = new TcpClient();
+                    client.ReceiveTimeout = ReceiveTimeout;
+                    client.SendTimeout = ReceiveTimeout;
+
+#if NET6_0_OR_GREATER
+                    using (CancellationTokenSource cts = new CancellationTokenSource(ConnectTimeout))
+                    {
+                        await client.ConnectAsync(IpAddress, Port, cts.Token).ConfigureAwait(false);
+                    }
+#else
+                    Task connectTask = client.ConnectAsync(IpAddress, Port);
+                    Task completed = await Task.WhenAny(connectTask, Task.Delay(ConnectTimeout)).ConfigureAwait(false);
+                    if (completed != connectTask)
+                    {
+                        client.Close();
+                        return PlcResult.Fail("Connection to Haiwell PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                    }
+                    await connectTask.ConfigureAwait(false);
+#endif
+                    _tcpClient = client;
+                    _networkStream = client.GetStream();
+
+                    return PlcResult.Ok();
+                }
+            }
+            catch (Exception ex)
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+                return PlcResult.Fail("Failed to connect to Haiwell PLC at " + IpAddress + ":" + Port + ": " + ex.Message, -102);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override PlcResult DisconnectCore()
+        {
+            if (_networkStream != null)
+            {
+                try
+                {
+                    _networkStream.Dispose();
+                }
+                catch
+                {
+                }
+                _networkStream = null;
+            }
+
+            if (_tcpClient != null)
+            {
+                try
+                {
+                    _tcpClient.Close();
+                }
+                catch
+                {
+                }
+                _tcpClient = null;
+            }
+
+            if (_udpClient != null)
+            {
+                try
+                {
+                    _udpClient.Close();
+                }
+                catch
+                {
+                }
+                _udpClient = null;
+            }
+
+            _remoteEndPoint = null;
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        protected override Task<PlcResult> DisconnectCoreAsync()
+        {
+            return Task.FromResult(DisconnectCore());
+        }
+
+        /// <inheritdoc/>
+        protected override PlcResult<byte[]> SendAndReceive(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode)
+        {
+            if (IsUdp)
+            {
+                if (_udpClient == null || _remoteEndPoint == null)
+                {
+                    return PlcResult.Fail<byte[]>("UDP client is not initialized.", -103);
+                }
+
+                try
+                {
+                    _udpClient.Send(requestFrame, requestFrame.Length);
+
+                    IPEndPoint fromEp = new IPEndPoint(IPAddress.Any, 0);
+                    byte[] responseBytes = _udpClient.Receive(ref fromEp);
+
+                    if (responseBytes == null || responseBytes.Length == 0)
+                    {
+                        return PlcResult.Fail<byte[]>("Received empty UDP response.", -104);
+                    }
+
+                    return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Udp, responseBytes, responseBytes.Length, transactionId, stationId, expectedFunctionCode);
+                }
+                catch (SocketException sex)
+                {
+                    if (sex.SocketErrorCode == SocketError.TimedOut)
+                    {
+                        return PlcResult.Fail<byte[]>("UDP communication timed out after " + ReceiveTimeout + " ms.", -105);
+                    }
+                    DisconnectCore();
+                    return PlcResult.Fail<byte[]>("Socket error: " + sex.Message, (int)sex.SocketErrorCode);
+                }
+                catch (Exception ex)
+                {
+                    DisconnectCore();
+                    return PlcResult.Fail<byte[]>("UDP communication error: " + ex.Message, -106);
+                }
+            }
+            else
+            {
+                if (_networkStream == null || !IsConnected)
+                {
+                    return PlcResult.Fail<byte[]>("Client is not connected to Haiwell PLC.", -103);
+                }
+
+                try
+                {
+                    while (_networkStream.DataAvailable)
+                    {
+                        _networkStream.ReadByte();
+                    }
+
+                    _networkStream.Write(requestFrame, 0, requestFrame.Length);
+                    _networkStream.Flush();
+
+                    byte[] headerBuffer = new byte[7];
+                    int headerRead = ReadExactBytes(_networkStream, headerBuffer, 0, 7);
+                    if (headerRead < 7)
+                    {
+                        DisconnectCore();
+                        return PlcResult.Fail<byte[]>("Failed to read MBAP header from Haiwell PLC. Connection dropped.", -104);
+                    }
+
+                    ushort mbapLength = (ushort)((headerBuffer[4] << 8) | headerBuffer[5]);
+                    if (mbapLength <= 1)
+                    {
+                        return PlcResult.Fail<byte[]>("Invalid MBAP length reported: " + mbapLength, -105);
+                    }
+
+                    int remainingPduLength = mbapLength - 1;
+                    byte[] fullBuffer = new byte[7 + remainingPduLength];
+                    Array.Copy(headerBuffer, 0, fullBuffer, 0, 7);
+
+                    int pduRead = ReadExactBytes(_networkStream, fullBuffer, 7, remainingPduLength);
+                    if (pduRead < remainingPduLength)
+                    {
+                        DisconnectCore();
+                        return PlcResult.Fail<byte[]>("Truncated PDU received from Haiwell PLC.", -106);
+                    }
+
+                    return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Tcp, fullBuffer, fullBuffer.Length, transactionId, stationId, expectedFunctionCode);
+                }
+                catch (Exception ex)
+                {
+                    DisconnectCore();
+                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, -107);
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode)
+        {
+            if (IsUdp)
+            {
+                if (_udpClient == null || _remoteEndPoint == null)
+                {
+                    return PlcResult.Fail<byte[]>("UDP client is not initialized.", -103);
+                }
+
+                try
+                {
+#if NET6_0_OR_GREATER
+                    await _udpClient.SendAsync(requestFrame).ConfigureAwait(false);
+#else
+                    await _udpClient.SendAsync(requestFrame, requestFrame.Length).ConfigureAwait(false);
+#endif
+                    Task<UdpReceiveResult> receiveTask = _udpClient.ReceiveAsync();
+                    Task completed = await Task.WhenAny(receiveTask, Task.Delay(ReceiveTimeout)).ConfigureAwait(false);
+
+                    if (completed != receiveTask)
+                    {
+                        return PlcResult.Fail<byte[]>("UDP communication timed out after " + ReceiveTimeout + " ms.", -105);
+                    }
+
+                    UdpReceiveResult result = await receiveTask.ConfigureAwait(false);
+                    byte[] responseBytes = result.Buffer;
+
+                    if (responseBytes == null || responseBytes.Length == 0)
+                    {
+                        return PlcResult.Fail<byte[]>("Received empty UDP response.", -104);
+                    }
+
+                    return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Udp, responseBytes, responseBytes.Length, transactionId, stationId, expectedFunctionCode);
+                }
+                catch (Exception ex)
+                {
+                    await DisconnectCoreAsync().ConfigureAwait(false);
+                    return PlcResult.Fail<byte[]>("UDP communication error: " + ex.Message, -106);
+                }
+            }
+            else
+            {
+                if (_networkStream == null || !IsConnected)
+                {
+                    return PlcResult.Fail<byte[]>("Client is not connected to Haiwell PLC.", -103);
+                }
+
+                try
+                {
+                    while (_networkStream.DataAvailable)
+                    {
+                        _networkStream.ReadByte();
+                    }
+
+                    await _networkStream.WriteAsync(requestFrame, 0, requestFrame.Length).ConfigureAwait(false);
+                    await _networkStream.FlushAsync().ConfigureAwait(false);
+
+                    byte[] headerBuffer = new byte[7];
+                    int headerRead = await ReadExactBytesAsync(_networkStream, headerBuffer, 0, 7).ConfigureAwait(false);
+                    if (headerRead < 7)
+                    {
+                        await DisconnectCoreAsync().ConfigureAwait(false);
+                        return PlcResult.Fail<byte[]>("Failed to read MBAP header from Haiwell PLC. Connection dropped.", -104);
+                    }
+
+                    ushort mbapLength = (ushort)((headerBuffer[4] << 8) | headerBuffer[5]);
+                    if (mbapLength <= 1)
+                    {
+                        return PlcResult.Fail<byte[]>("Invalid MBAP length reported: " + mbapLength, -105);
+                    }
+
+                    int remainingPduLength = mbapLength - 1;
+                    byte[] fullBuffer = new byte[7 + remainingPduLength];
+                    Array.Copy(headerBuffer, 0, fullBuffer, 0, 7);
+
+                    int pduRead = await ReadExactBytesAsync(_networkStream, fullBuffer, 7, remainingPduLength).ConfigureAwait(false);
+                    if (pduRead < remainingPduLength)
+                    {
+                        await DisconnectCoreAsync().ConfigureAwait(false);
+                        return PlcResult.Fail<byte[]>("Truncated PDU received from Haiwell PLC.", -106);
+                    }
+
+                    return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Tcp, fullBuffer, fullBuffer.Length, transactionId, stationId, expectedFunctionCode);
+                }
+                catch (Exception ex)
+                {
+                    await DisconnectCoreAsync().ConfigureAwait(false);
+                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, -107);
+                }
+            }
+        }
+
+        private static int ReadExactBytes(NetworkStream stream, byte[] buffer, int offset, int count)
+        {
+            int total = 0;
+            while (total < count)
+            {
+                int read = stream.Read(buffer, offset + total, count - total);
+                if (read <= 0)
+                {
+                    break;
+                }
+                total += read;
+            }
+            return total;
+        }
+
+        private static async Task<int> ReadExactBytesAsync(NetworkStream stream, byte[] buffer, int offset, int count)
+        {
+            int total = 0;
+            while (total < count)
+            {
+                int read = await stream.ReadAsync(buffer, offset + total, count - total).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+                total += read;
+            }
+            return total;
+        }
+    }
+
+    /// <summary>
+    /// Klien komunikasi Haiwell PLC menggunakan protokol Modbus TCP melalui Ethernet (Default Port: 502).
+    /// </summary>
+    public class NWHaiwellTcp : NWHaiwellEthernet
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="NWHaiwellTcp"/>.
+        /// </summary>
+        public NWHaiwellTcp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
+            : base(ipAddress, port, stationId, isUdp: false, autoReconnect: autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Klien komunikasi Haiwell PLC menggunakan protokol Modbus UDP melalui Ethernet (Default Port: 502).
+    /// </summary>
+    public class NWHaiwellUdp : NWHaiwellEthernet
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="NWHaiwellUdp"/>.
+        /// </summary>
+        public NWHaiwellUdp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
+            : base(ipAddress, port, stationId, isUdp: true, autoReconnect: autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Klien komunikasi Serial RS-232 / RS-485 untuk Haiwell PLC menggunakan Modbus RTU (Default: 19200, 8, None, 2).
+    /// </summary>
+    public class NWHaiwellSerial : NWHaiwellBase
+    {
+        private SerialPort? _serialPort;
+
+        /// <summary>
+        /// Nama port serial COM (contoh: "COM1", "COM3").
+        /// </summary>
+        public string PortName { get; set; }
+
+        /// <summary>
+        /// Kecepatan Baud Rate serial (Default: 19200).
+        /// </summary>
+        public int BaudRate { get; set; }
+
+        /// <summary>
+        /// Skema Parity (Default: Parity.None).
+        /// </summary>
+        public Parity Parity { get; set; }
+
+        /// <summary>
+        /// Jumlah Data Bits (Default: 8).
+        /// </summary>
+        public int DataBits { get; set; }
+
+        /// <summary>
+        /// Jumlah Stop Bits (Default: StopBits.Two).
+        /// </summary>
+        public StopBits StopBits { get; set; }
+
+        /// <inheritdoc/>
+        public override HaiwellTransportType TransportType
+        {
+            get
+            {
+                return HaiwellTransportType.SerialRtu;
+            }
+        }
+
+        /// <inheritdoc/>
+        public override bool IsConnected
+        {
+            get
+            {
+                if (_serialPort == null)
+                {
+                    return false;
+                }
+                return _serialPort.IsOpen;
+            }
+        }
+
+        /// <summary>
+        /// Membuat instance baru <see cref="NWHaiwellSerial"/>.
+        /// </summary>
+        public NWHaiwellSerial(
+            string portName = "COM1",
+            int baudRate = 19200,
+            byte stationId = 1,
+            Parity parity = Parity.None,
+            int dataBits = 8,
+            StopBits stopBits = StopBits.Two,
+            bool autoReconnect = false)
+        {
+            PortName = portName;
+            BaudRate = baudRate;
+            SlaveId = stationId;
+            Parity = parity;
+            DataBits = dataBits;
+            StopBits = stopBits;
+            AutoReconnect = autoReconnect;
+        }
+
+        /// <inheritdoc/>
+        protected override PlcResult ConnectCore()
+        {
+            try
+            {
+                DisconnectCore();
+
+                SerialPort port = new SerialPort(PortName, BaudRate, Parity, DataBits, StopBits);
+                port.ReadTimeout = ReceiveTimeout;
+                port.WriteTimeout = ReceiveTimeout;
+                port.Open();
+
+                _serialPort = port;
+                return PlcResult.Ok();
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, -101);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override Task<PlcResult> ConnectCoreAsync()
+        {
+            return Task.Run(() => ConnectCore());
+        }
+
+        /// <inheritdoc/>
+        protected override PlcResult DisconnectCore()
+        {
+            if (_serialPort != null)
+            {
+                try
+                {
+                    if (_serialPort.IsOpen)
+                    {
+                        _serialPort.Close();
+                    }
+                    _serialPort.Dispose();
+                }
+                catch
+                {
+                }
+                _serialPort = null;
+            }
+
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        protected override Task<PlcResult> DisconnectCoreAsync()
+        {
+            return Task.FromResult(DisconnectCore());
+        }
+
+        /// <inheritdoc/>
+        protected override PlcResult<byte[]> SendAndReceive(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode)
+        {
+            if (_serialPort == null || !_serialPort.IsOpen)
+            {
+                return PlcResult.Fail<byte[]>("Serial port " + PortName + " is not open.", -103);
+            }
+
+            try
+            {
+                _serialPort.DiscardInBuffer();
+                _serialPort.DiscardOutBuffer();
+
+                _serialPort.Write(requestFrame, 0, requestFrame.Length);
+
+                byte[] header = new byte[2];
+                int hRead = ReadExactSerialBytes(_serialPort, header, 0, 2);
+                if (hRead < 2)
+                {
+                    return PlcResult.Fail<byte[]>("Timeout or insufficient response header from serial port.", -104);
+                }
+
+                byte respStation = header[0];
+                byte respFunction = header[1];
+
+                byte[] fullResponse;
+
+                if (respFunction == (byte)(expectedFunctionCode + 0x80))
+                {
+                    byte[] rest = new byte[3];
+                    int rRead = ReadExactSerialBytes(_serialPort, rest, 0, 3);
+                    if (rRead < 3)
+                    {
+                        return PlcResult.Fail<byte[]>("Truncated exception frame from serial port.", -105);
+                    }
+
+                    fullResponse = new byte[5];
+                    fullResponse[0] = respStation;
+                    fullResponse[1] = respFunction;
+                    Array.Copy(rest, 0, fullResponse, 2, 3);
+                }
+                else if (expectedFunctionCode <= 0x04)
+                {
+                    int byteCountByte = _serialPort.ReadByte();
+                    if (byteCountByte < 0)
+                    {
+                        return PlcResult.Fail<byte[]>("Timeout reading byte count from serial port.", -106);
+                    }
+                    byte byteCount = (byte)byteCountByte;
+
+                    int remainingBytes = byteCount + 2;
+                    byte[] dataAndCrc = new byte[remainingBytes];
+                    int dRead = ReadExactSerialBytes(_serialPort, dataAndCrc, 0, remainingBytes);
+                    if (dRead < remainingBytes)
+                    {
+                        return PlcResult.Fail<byte[]>("Truncated payload from serial port.", -107);
+                    }
+
+                    fullResponse = new byte[3 + remainingBytes];
+                    fullResponse[0] = respStation;
+                    fullResponse[1] = respFunction;
+                    fullResponse[2] = byteCount;
+                    Array.Copy(dataAndCrc, 0, fullResponse, 3, remainingBytes);
+                }
+                else
+                {
+                    byte[] rest = new byte[6];
+                    int rRead = ReadExactSerialBytes(_serialPort, rest, 0, 6);
+                    if (rRead < 6)
+                    {
+                        return PlcResult.Fail<byte[]>("Truncated write confirmation frame from serial port.", -108);
+                    }
+
+                    fullResponse = new byte[8];
+                    fullResponse[0] = respStation;
+                    fullResponse[1] = respFunction;
+                    Array.Copy(rest, 0, fullResponse, 2, 6);
+                }
+
+                return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.SerialRtu, fullResponse, fullResponse.Length, transactionId, stationId, expectedFunctionCode);
+            }
+            catch (TimeoutException)
+            {
+                return PlcResult.Fail<byte[]>("Serial communication timed out after " + ReceiveTimeout + " ms.", -109);
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail<byte[]>("Serial communication error: " + ex.Message, -110);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode)
+        {
+            return Task.Run(() => SendAndReceive(requestFrame, transactionId, stationId, expectedFunctionCode));
+        }
+
+        private static int ReadExactSerialBytes(SerialPort port, byte[] buffer, int offset, int count)
+        {
+            int total = 0;
+            while (total < count)
+            {
+                int read = port.Read(buffer, offset + total, count - total);
+                if (read <= 0)
+                {
+                    break;
+                }
+                total += read;
+            }
+            return total;
+        }
+    }
+
+    /// <summary>
+    /// Kelas alias kompatibilitas mundur untuk <see cref="NWHaiwellTcp"/>.
+    /// </summary>
+    public class HaiwellTcp : NWHaiwellTcp
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="HaiwellTcp"/>.
+        /// </summary>
+        public HaiwellTcp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
+            : base(ipAddress, port, stationId, autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Kelas alias kompatibilitas mundur untuk <see cref="NWHaiwellUdp"/>.
+    /// </summary>
+    public class HaiwellUdp : NWHaiwellUdp
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="HaiwellUdp"/>.
+        /// </summary>
+        public HaiwellUdp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
+            : base(ipAddress, port, stationId, autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Kelas alias kompatibilitas mundur untuk <see cref="NWHaiwellSerial"/>.
+    /// </summary>
+    public class HaiwellSerial : NWHaiwellSerial
+    {
+        /// <summary>
+        /// Membuat instance baru <see cref="HaiwellSerial"/>.
+        /// </summary>
+        public HaiwellSerial(
+            string portName = "COM1",
+            int baudRate = 19200,
+            byte stationId = 1,
+            Parity parity = Parity.None,
+            int dataBits = 8,
+            StopBits stopBits = StopBits.Two,
+            bool autoReconnect = false)
+            : base(portName, baudRate, stationId, parity, dataBits, stopBits, autoReconnect)
+        {
+        }
+    }
+}

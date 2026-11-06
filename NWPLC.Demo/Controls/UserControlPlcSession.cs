@@ -1,0 +1,1823 @@
+using System;
+using System.Drawing;
+using System.IO.Ports;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using NWPLC.PlcLib.Haiwell;
+using NWPLC.PlcLib.Idec;
+using NWPLC.PlcLib.Keyence;
+using NWPLC.PlcLib.Modbus;
+using NWPLC.PlcLib.Omron;
+using NWPLC.PlcLib.Schneider;
+
+namespace NWPLC.Demo.Controls
+{
+    /// <summary>
+    /// Represents a single PLC protocol tab session inside the NWPLC Test Tool.
+    /// Builds a dedicated, protocol-specific connection header on top,
+    /// the <see cref="UserControlReadWriteOp"/> workspace in the middle,
+    /// and the 4-tab "How To &amp; Protocol Reference" panel at the bottom.
+    /// </summary>
+    public class UserControlPlcSession : UserControl
+    {
+        private readonly string _protocolKey;
+        private IPlcClient? _plcClient;
+
+        // Top Protocol Header Controls
+        private Panel _pnlBanner = null!;
+        private Label _lblBannerInfo = null!;
+        private Panel _pnlConnection = null!;
+
+        // Protocol-Specific Input Controls (created only when applicable to _protocolKey)
+        private TextBox? _txtIp;
+        private TextBox? _txtPort;
+        private TextBox? _txtConnTime;
+        private TextBox? _txtRecvTime;
+        private TextBox? _txtStation;
+        private TextBox? _txtDestNode;
+        private TextBox? _txtSourceNode;
+        private ComboBox? _cmbDataFormat;
+        private ComboBox? _cmbOmronModel;
+        private ComboBox? _cmbIdecMode;
+        private CheckBox? _chkAutoReconnect;
+        private CheckBox? _chkAddressFromZero;
+
+        // Serial Controls
+        private ComboBox? _cmbComPort;
+        private ComboBox? _cmbBaudRate;
+        private ComboBox? _cmbDataBits;
+        private ComboBox? _cmbParity;
+        private ComboBox? _cmbStopBits;
+
+        // USB Controls
+        private TextBox? _txtUsbPath;
+
+        // Connect / Disconnect Buttons
+        private Button _btnConnect = null!;
+        private Button _btnDisconnect = null!;
+
+        // Read/Write Workspace
+        private UserControlReadWriteOp _rwControl = null!;
+
+        // Bottom "How To" TabControl (1. Connect, 2. Read, 3. Write, 4. Address List)
+        private Panel _pnlHowToContainer = null!;
+        private TabControl _tabHowTo = null!;
+        private TextBox _txtHowToConnect = null!;
+        private TextBox _txtHowToRead = null!;
+        private TextBox _txtHowToWrite = null!;
+        private DataGridView _dgvAddressList = null!;
+
+        public UserControlPlcSession(string protocolKey)
+        {
+            _protocolKey = protocolKey;
+            InitializeComponentLayout();
+            ConfigureProtocolWorkspace();
+            PopulateHowToTabs();
+        }
+
+        public bool IsPlcConnected
+        {
+            get
+            {
+                if (_plcClient == null)
+                {
+                    return false;
+                }
+                return _plcClient.IsConnected;
+            }
+        }
+
+        public void CloseSession()
+        {
+            try
+            {
+                if (_rwControl != null)
+                {
+                    _rwControl.StopTimers();
+                }
+                if (_plcClient != null)
+                {
+                    _plcClient.Disconnect();
+                    _plcClient.Dispose();
+                    _plcClient = null;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void InitializeComponentLayout()
+        {
+            this.SuspendLayout();
+            this.BackColor = Color.FromArgb(245, 246, 250);
+            this.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            this.Size = new Size(1020, 760);
+            this.Dock = DockStyle.Fill;
+
+            // 1. Read/Write Workspace (Dock Fill, added first so Top and Bottom panels dock around it)
+            _rwControl = new UserControlReadWriteOp();
+            _rwControl.Dock = DockStyle.Fill;
+            _rwControl.MinimumSize = new Size(760, 340);
+            _rwControl.Enabled = false;
+            this.Controls.Add(_rwControl);
+
+            // 2. Horizontal Splitter & Bottom "How To" TabControl (Dock Bottom)
+            Splitter splitterBottom = new Splitter
+            {
+                Dock = DockStyle.Bottom,
+                Height = 4,
+                BackColor = Color.FromArgb(210, 215, 226)
+            };
+            this.Controls.Add(splitterBottom);
+
+            BuildHowToBottomPanel();
+            this.Controls.Add(_pnlHowToContainer);
+
+            // 3. Dedicated Connection Config Panel for this Protocol (Dock Top)
+            _pnlConnection = new Panel();
+            _pnlConnection.Dock = DockStyle.Top;
+            _pnlConnection.Height = 80;
+            _pnlConnection.BackColor = Color.White;
+            _pnlConnection.BorderStyle = BorderStyle.FixedSingle;
+            BuildProtocolSpecificConnectionControls();
+            this.Controls.Add(_pnlConnection);
+
+            // 4. Top Navy Banner (Dock Top)
+            _pnlBanner = new Panel();
+            _pnlBanner.Dock = DockStyle.Top;
+            _pnlBanner.Height = 32;
+            _pnlBanner.BackColor = Color.FromArgb(46, 77, 123);
+
+            Label lblBadge = new Label
+            {
+                Text = "NW\r\nPLC",
+                Location = new Point(6, 2),
+                Size = new Size(34, 28),
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(46, 77, 123),
+                Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+
+            _lblBannerInfo = new Label
+            {
+                Text = "Protocols: " + _protocolKey,
+                Location = new Point(48, 7),
+                AutoSize = true,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular)
+            };
+
+            _pnlBanner.Controls.Add(lblBadge);
+            _pnlBanner.Controls.Add(_lblBannerInfo);
+            this.Controls.Add(_pnlBanner);
+            this.ResumeLayout(true);
+        }
+
+        // =====================================================================
+        // PROTOCOL-SPECIFIC CONNECTION PANELS
+        // =====================================================================
+
+        private void BuildProtocolSpecificConnectionControls()
+        {
+            if (_protocolKey == "Modbus Tcp")
+            {
+                BuildModbusTcpConnectionPanel();
+            }
+            else if (_protocolKey == "Haiwell Tcp")
+            {
+                BuildHaiwellTcpConnectionPanel();
+            }
+            else if (_protocolKey == "Haiwell Udp")
+            {
+                BuildHaiwellUdpConnectionPanel();
+            }
+            else if (_protocolKey == "Haiwell Serial Rtu")
+            {
+                BuildHaiwellSerialConnectionPanel();
+            }
+            else if (_protocolKey == "Omron Fins Tcp")
+            {
+                BuildOmronFinsTcpConnectionPanel();
+            }
+            else if (_protocolKey == "Omron Fins Udp")
+            {
+                BuildOmronFinsUdpConnectionPanel();
+            }
+            else if (_protocolKey == "Omron HostLink Serial")
+            {
+                BuildOmronSerialConnectionPanel();
+            }
+            else if (_protocolKey == "Omron CP Usb Direct")
+            {
+                BuildOmronUsbConnectionPanel();
+            }
+            else if (_protocolKey == "Keyence Kv Tcp")
+            {
+                BuildKeyenceTcpConnectionPanel();
+            }
+            else if (_protocolKey == "Keyence Kv Udp")
+            {
+                BuildKeyenceUdpConnectionPanel();
+            }
+            else if (_protocolKey.StartsWith("IDEC", StringComparison.OrdinalIgnoreCase))
+            {
+                BuildIdecTcpConnectionPanel();
+            }
+            else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
+            {
+                BuildSchneiderTcpConnectionPanel();
+            }
+            else
+            {
+                BuildModbusTcpConnectionPanel();
+            }
+        }
+
+        /// <summary>
+        /// 1. Modbus TCP: IP, Port, Default Slave ID, Conn-Time, Recv-Time, ByteOrder (CDAB/ABCD/BADC/DCBA), Zero-Based Addressing, AutoReconnect.
+        /// </summary>
+        private void BuildModbusTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 120, Text = "127.0.0.1" };
+
+            Label lblPort = new Label { Text = "Port:", Location = new Point(214, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(248, 10), Width = 54, Text = "502" };
+
+            Label lblSlave = new Label { Text = "Default Slave ID:", Location = new Point(314, 13), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(412, 10), Width = 42, Text = "1" };
+
+            Label lblConn = new Label { Text = "Conn-Time:", Location = new Point(468, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(540, 10), Width = 50, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time:", Location = new Point(602, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(670, 10), Width = 50, Text = "3000" };
+
+            CreateConnectDisconnectButtons(736, 8);
+
+            // Row 2: ByteOrder, Zero-Based Addressing, AutoReconnect
+            Label lblFormat = new Label { Text = "ByteOrder (32/64-bit):", Location = new Point(12, 46), AutoSize = true };
+            _cmbDataFormat = new ComboBox
+            {
+                Location = new Point(142, 43),
+                Width = 76,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbDataFormat.Items.AddRange(new object[] { "CDAB", "ABCD", "BADC", "DCBA" });
+            _cmbDataFormat.SelectedItem = "CDAB";
+            _cmbDataFormat.SelectedIndexChanged += CmbDataFormat_SelectedIndexChanged;
+
+            _chkAddressFromZero = new CheckBox
+            {
+                Text = "Zero-Based Addressing (0-based)",
+                Location = new Point(236, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False - Safe for Multi-Slave Gateway)",
+                Location = new Point(450, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblSlave, _txtStation,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                lblFormat, _cmbDataFormat, _chkAddressFromZero, _chkAutoReconnect
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 2A. Haiwell TCP: IP, Port (502), Station ID (1), Conn-Time, Recv-Time, AutoReconnect. (Weintek Haiwell uses CDAB word order).
+        /// </summary>
+        private void BuildHaiwellTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 125, Text = "192.168.1.111" };
+
+            Label lblPort = new Label { Text = "Port:", Location = new Point(220, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(254, 10), Width = 54, Text = "502" };
+
+            Label lblStation = new Label { Text = "Station ID:", Location = new Point(322, 13), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(388, 10), Width = 44, Text = "1" };
+
+            Label lblConn = new Label { Text = "Conn-Time:", Location = new Point(446, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(518, 10), Width = 52, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time:", Location = new Point(582, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(650, 10), Width = 52, Text = "3000" };
+
+            CreateConnectDisconnectButtons(720, 8);
+
+            // Row 2
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Haiwell Modbus TCP (Weintek HAIWELL_PLC_ETHERNET Standard - Word Order: CDAB)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblStation, _txtStation,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 2B. Haiwell UDP: IP, Port (502), Station ID (1), Recv-Time, AutoReconnect. (Connectionless UDP - no Conn-Time).
+        /// </summary>
+        private void BuildHaiwellUdpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 125, Text = "192.168.1.111" };
+
+            Label lblPort = new Label { Text = "UDP Port:", Location = new Point(220, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(282, 10), Width = 54, Text = "502" };
+
+            Label lblStation = new Label { Text = "Station ID:", Location = new Point(350, 13), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(416, 10), Width = 44, Text = "1" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(476, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(574, 10), Width = 56, Text = "3000" };
+
+            CreateConnectDisconnectButtons(650, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Haiwell Connectionless Modbus UDP (Word Order: CDAB)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblStation, _txtStation,
+                lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 2C. Haiwell Serial RTU: COM Port, BaudRate (default 19200), DataBits (8), Parity (None), StopBits (Two), Station ID (1), Recv-Time.
+        /// </summary>
+        private void BuildHaiwellSerialConnectionPanel()
+        {
+            BuildCommonSerialControls(
+                defaultBaud: "19200",
+                defaultDataBits: "8",
+                defaultParity: "None",
+                defaultStopBits: "Two",
+                stationLabelText: "Station ID:",
+                defaultStation: "1",
+                showOmronModel: false);
+        }
+
+        /// <summary>
+        /// 3A. Omron FINS/TCP: IP (192.168.250.1), Port (9600), PLC Model (CP/CJ/CS/NJNX), DA1 (Dst Node, 0=Auto), SA1 (Src Node, 0=Auto), Conn-Time, Recv-Time, AutoReconnect.
+        /// </summary>
+        private void BuildOmronFinsTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 120, Text = "192.168.250.1" };
+
+            Label lblPort = new Label { Text = "FINS Port:", Location = new Point(214, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(276, 10), Width = 54, Text = "9600" };
+
+            Label lblModel = new Label { Text = "PLC Model:", Location = new Point(342, 13), AutoSize = true };
+            _cmbOmronModel = new ComboBox
+            {
+                Location = new Point(412, 10),
+                Width = 96,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbOmronModel.Items.AddRange(new object[] { "CPSeries", "CJSeries", "CSSeries" });
+            _cmbOmronModel.SelectedIndex = 0;
+
+            Label lblConn = new Label { Text = "Conn-Time:", Location = new Point(520, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(590, 10), Width = 48, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time:", Location = new Point(648, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(716, 10), Width = 48, Text = "3000" };
+
+            CreateConnectDisconnectButtons(778, 8);
+
+            // Row 2: DA1 (Destination Node), SA1 (Source Node), AutoReconnect
+            Label lblDst = new Label { Text = "DA1 (Dst Node, 0=Auto):", Location = new Point(12, 46), AutoSize = true };
+            _txtDestNode = new TextBox { Location = new Point(156, 43), Width = 40, Text = "0" };
+
+            Label lblSrc = new Label { Text = "SA1 (Src Node, 0=Auto):", Location = new Point(212, 46), AutoSize = true };
+            _txtSourceNode = new TextBox { Location = new Point(354, 43), Width = 40, Text = "1" };
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(414, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblHint = new Label
+            {
+                Text = "(FINS/TCP Handshake auto-negotiates nodes when DA1=0)",
+                Location = new Point(615, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblModel, _cmbOmronModel,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                lblDst, _txtDestNode, lblSrc, _txtSourceNode, _chkAutoReconnect, lblHint
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 3B. Omron FINS/UDP: IP (192.168.2.32), Port (9600), PLC Model (CP/CJ/CS/NJNX), DA1 (Dst Node, 0=From IP), SA1 (Src Node, 0=From Local IP), Recv-Time, AutoReconnect.
+        /// </summary>
+        private void BuildOmronFinsUdpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 120, Text = "192.168.2.32" };
+
+            Label lblPort = new Label { Text = "FINS UDP Port:", Location = new Point(214, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(302, 10), Width = 54, Text = "9600" };
+
+            Label lblModel = new Label { Text = "PLC Model:", Location = new Point(368, 13), AutoSize = true };
+            _cmbOmronModel = new ComboBox
+            {
+                Location = new Point(438, 10),
+                Width = 96,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbOmronModel.Items.AddRange(new object[] { "CPSeries", "CJSeries", "CSSeries" });
+            _cmbOmronModel.SelectedIndex = 0;
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(548, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(644, 10), Width = 54, Text = "3000" };
+
+            CreateConnectDisconnectButtons(716, 8);
+
+            // Row 2: DA1, SA1, AutoReconnect
+            Label lblDst = new Label { Text = "DA1 (Dst Node, 0=From IP):", Location = new Point(12, 46), AutoSize = true };
+            _txtDestNode = new TextBox { Location = new Point(172, 43), Width = 40, Text = "1" };
+
+            Label lblSrc = new Label { Text = "SA1 (Src Node, 0=From Local IP):", Location = new Point(226, 46), AutoSize = true };
+            _txtSourceNode = new TextBox { Location = new Point(416, 43), Width = 40, Text = "0" };
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(474, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblModel, _cmbOmronModel,
+                lblRecv, _txtRecvTime, lblDst, _txtDestNode, lblSrc, _txtSourceNode, _chkAutoReconnect
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 3C. Omron HostLink Serial: COM Port, BaudRate (default 9600), DataBits (7), Parity (Even), StopBits (Two), Unit No (0..31), PLC Model (CP/CJ/CS), Recv-Time.
+        /// </summary>
+        private void BuildOmronSerialConnectionPanel()
+        {
+            BuildCommonSerialControls(
+                defaultBaud: "9600",
+                defaultDataBits: "7",
+                defaultParity: "Even",
+                defaultStopBits: "Two",
+                stationLabelText: "HostLink Unit No (0..31):",
+                defaultStation: "0",
+                showOmronModel: true);
+        }
+
+        /// <summary>
+        /// 3D. Omron CP Direct USB: USB Symbolic Link Path (\\.\OmronUsb0), Recv-Time, AutoReconnect.
+        /// </summary>
+        private void BuildOmronUsbConnectionPanel()
+        {
+            Label lblUsb = new Label { Text = "USB Device Path:", Location = new Point(12, 13), AutoSize = true };
+            _txtUsbPath = new TextBox { Location = new Point(116, 10), Width = 240, Text = @"\\.\OmronUsb0" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(372, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(470, 10), Width = 58, Text = "3000" };
+
+            CreateConnectDisconnectButtons(550, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Direct USB FINS Pipe (Weintek OMRON_CP1H USB Driver - Auto-discovers Omron PLC USB GUID if path not found)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblUsb, _txtUsbPath, lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 4A. Keyence KV Host Link TCP: IP (192.168.0.10), Port (8501), Conn-Time, Recv-Time, AutoReconnect. (NO Station ID!).
+        /// </summary>
+        private void BuildKeyenceTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 130, Text = "192.168.0.10" };
+
+            Label lblPort = new Label { Text = "HostLink Port:", Location = new Point(226, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(312, 10), Width = 58, Text = "8501" };
+
+            Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(386, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(486, 10), Width = 54, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(554, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(650, 10), Width = 54, Text = "3000" };
+
+            CreateConnectDisconnectButtons(722, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Keyence Upper Link ASCII over TCP (KV-5000 / KV-7000 / KV-8000 / KV-Nano - No Station ID required)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 4B. Keyence KV Host Link UDP: IP (192.168.0.10), Port (8501), Recv-Time, AutoReconnect. (Connectionless, NO Station ID!).
+        /// </summary>
+        private void BuildKeyenceUdpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 130, Text = "192.168.0.10" };
+
+            Label lblPort = new Label { Text = "HostLink UDP Port:", Location = new Point(226, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(338, 10), Width = 58, Text = "8501" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(414, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(512, 10), Width = 58, Text = "3000" };
+
+            CreateConnectDisconnectButtons(590, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Keyence Upper Link ASCII over UDP (Connectionless - No Station ID required)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 5. IDEC TCP (FC6A / MicroSmart / Micro): IP (192.168.0.1), Protocol Mode (Port 502 Modbus TCP vs Port 2101 Maintenance ASCII), Port, Station ID, Conn-Time, Recv-Time, AutoReconnect.
+        /// </summary>
+        private void BuildIdecTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 115, Text = "192.168.0.1" };
+
+            Label lblMode = new Label { Text = "Protocol Mode:", Location = new Point(208, 13), AutoSize = true };
+            _cmbIdecMode = new ComboBox
+            {
+                Location = new Point(298, 10),
+                Width = 195,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbIdecMode.Items.Add("Modbus TCP (Port 502)");
+            _cmbIdecMode.Items.Add("Maintenance ASCII (Port 2101)");
+            _cmbIdecMode.SelectedIndex = 0;
+
+            Label lblPort = new Label { Text = "Port:", Location = new Point(504, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(538, 10), Width = 48, Text = "502" };
+
+            Label lblStation = new Label { Text = "Station ID:", Location = new Point(598, 13), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(664, 10), Width = 38, Text = "1" };
+
+            CreateConnectDisconnectButtons(718, 8);
+
+            _cmbIdecMode.SelectedIndexChanged += (s, e) =>
+            {
+                if (_txtPort != null && _cmbIdecMode != null)
+                {
+                    if (_cmbIdecMode.SelectedIndex == 1)
+                    {
+                        _txtPort.Text = "2101";
+                    }
+                    else
+                    {
+                        _txtPort.Text = "502";
+                    }
+                }
+                PopulateHowToTabs();
+            };
+
+            // Row 2: Conn-Time, Recv-Time, AutoReconnect
+            Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(12, 46), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(112, 43), Width = 54, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(180, 46), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(276, 43), Width = 54, Text = "3000" };
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(350, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblMode, _cmbIdecMode, lblPort, _txtPort, lblStation, _txtStation,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime, _chkAutoReconnect
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 6. Schneider Modicon (M221 / M241 / M251) TCP: IP (192.168.0.10), Port (502), Unit ID (1), Conn-Time, Recv-Time, AutoReconnect.
+        /// </summary>
+        private void BuildSchneiderTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 125, Text = "192.168.0.10" };
+
+            Label lblPort = new Label { Text = "Port:", Location = new Point(220, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(254, 10), Width = 54, Text = "502" };
+
+            Label lblUnit = new Label { Text = "Unit ID (Slave):", Location = new Point(322, 13), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(414, 10), Width = 44, Text = "1" };
+
+            Label lblConn = new Label { Text = "Conn-Time:", Location = new Point(472, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(544, 10), Width = 52, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time:", Location = new Point(608, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(676, 10), Width = 52, Text = "3000" };
+
+            CreateConnectDisconnectButtons(742, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Schneider Modicon IEC 61131-3 over Modbus TCP (%MW, %MD, %M, %I, %Q, %SW - Word Order: CDAB)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblUnit, _txtStation,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        private void BuildCommonSerialControls(
+            string defaultBaud,
+            string defaultDataBits,
+            string defaultParity,
+            string defaultStopBits,
+            string stationLabelText,
+            string defaultStation,
+            bool showOmronModel)
+        {
+            Label lblCom = new Label { Text = "COM Port:", Location = new Point(12, 13), AutoSize = true };
+            _cmbComPort = new ComboBox
+            {
+                Location = new Point(78, 10),
+                Width = 86,
+                DropDownStyle = ComboBoxStyle.DropDown
+            };
+            string[] ports = SerialPort.GetPortNames();
+            if (ports.Length > 0)
+            {
+                _cmbComPort.Items.AddRange(ports);
+                _cmbComPort.SelectedIndex = 0;
+            }
+            else
+            {
+                _cmbComPort.Items.AddRange(new object[] { "COM1", "COM2", "COM3", "COM4" });
+                _cmbComPort.SelectedIndex = 0;
+            }
+
+            Label lblBaud = new Label { Text = "BaudRate:", Location = new Point(176, 13), AutoSize = true };
+            _cmbBaudRate = new ComboBox
+            {
+                Location = new Point(240, 10),
+                Width = 76,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbBaudRate.Items.AddRange(new object[] { "4800", "9600", "19200", "38400", "57600", "115200" });
+            _cmbBaudRate.SelectedItem = defaultBaud;
+
+            Label lblDataBits = new Label { Text = "DataBits:", Location = new Point(328, 13), AutoSize = true };
+            _cmbDataBits = new ComboBox
+            {
+                Location = new Point(384, 10),
+                Width = 46,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbDataBits.Items.AddRange(new object[] { "7", "8" });
+            _cmbDataBits.SelectedItem = defaultDataBits;
+
+            Label lblParity = new Label { Text = "Parity:", Location = new Point(442, 13), AutoSize = true };
+            _cmbParity = new ComboBox
+            {
+                Location = new Point(484, 10),
+                Width = 68,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbParity.Items.AddRange(new object[] { "None", "Even", "Odd" });
+            _cmbParity.SelectedItem = defaultParity;
+
+            Label lblStop = new Label { Text = "StopBits:", Location = new Point(562, 13), AutoSize = true };
+            _cmbStopBits = new ComboBox
+            {
+                Location = new Point(618, 10),
+                Width = 60,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbStopBits.Items.AddRange(new object[] { "One", "Two" });
+            _cmbStopBits.SelectedItem = defaultStopBits;
+
+            CreateConnectDisconnectButtons(694, 8);
+
+            // Row 2: Station / Unit No, optional Omron PLC Model, Recv-Time, AutoReconnect
+            Label lblStation = new Label { Text = stationLabelText, Location = new Point(12, 46), AutoSize = true };
+            int stBoxX = 12 + (stationLabelText.Length * 6) + 12;
+            if (stBoxX < 82)
+            {
+                stBoxX = 82;
+            }
+            _txtStation = new TextBox { Location = new Point(stBoxX, 43), Width = 44, Text = defaultStation };
+
+            int nextX = stBoxX + 60;
+
+            if (showOmronModel)
+            {
+                Label lblModel = new Label { Text = "PLC Model:", Location = new Point(nextX, 46), AutoSize = true };
+                _cmbOmronModel = new ComboBox
+                {
+                    Location = new Point(nextX + 68, 43),
+                    Width = 92,
+                    DropDownStyle = ComboBoxStyle.DropDownList
+                };
+                _cmbOmronModel.Items.AddRange(new object[] { "CPSeries", "CJSeries", "CSSeries" });
+                _cmbOmronModel.SelectedIndex = 0;
+                _pnlConnection.Controls.Add(lblModel);
+                _pnlConnection.Controls.Add(_cmbOmronModel);
+                nextX += 174;
+            }
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(nextX, 46), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(nextX + 96, 43), Width = 54, Text = "3000" };
+            nextX += 166;
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(nextX, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblCom, _cmbComPort, lblBaud, _cmbBaudRate, lblDataBits, _cmbDataBits,
+                lblParity, _cmbParity, lblStop, _cmbStopBits,
+                lblStation, _txtStation, lblRecv, _txtRecvTime, _chkAutoReconnect
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        private void CreateConnectDisconnectButtons(int x, int y)
+        {
+            _btnConnect = new Button
+            {
+                Text = "Connect",
+                Location = new Point(x, y),
+                Size = new Size(88, 27),
+                FlatStyle = FlatStyle.System
+            };
+            _btnConnect.Click += BtnConnect_Click;
+
+            _btnDisconnect = new Button
+            {
+                Text = "Disconnect",
+                Location = new Point(x + 94, y),
+                Size = new Size(88, 27),
+                Enabled = false,
+                FlatStyle = FlatStyle.System
+            };
+            _btnDisconnect.Click += BtnDisconnect_Click;
+
+            _pnlConnection.Controls.Add(_btnConnect);
+            _pnlConnection.Controls.Add(_btnDisconnect);
+        }
+
+        private void AttachLiveSnippetUpdateEvents()
+        {
+            foreach (Control ctrl in _pnlConnection.Controls)
+            {
+                if (ctrl is TextBox tb)
+                {
+                    tb.TextChanged += (s, e) => PopulateHowToTabs();
+                }
+                else if (ctrl is ComboBox cb)
+                {
+                    cb.SelectedIndexChanged += (s, e) => PopulateHowToTabs();
+                }
+                else if (ctrl is CheckBox chk)
+                {
+                    chk.CheckedChanged += (s, e) => PopulateHowToTabs();
+                }
+            }
+        }
+
+        private void ConfigureProtocolWorkspace()
+        {
+            string exampleAddr = "4x1  (or 0x1, 1x1, 3x1, 4x1.5, 2#4x1, s=2;4x1)";
+            string defaultReadAddr = "4x1";
+            string defaultWriteAddr = "4x1";
+            bool supportsSlaveOverride = true;
+
+            if (_protocolKey == "Modbus Tcp")
+            {
+                exampleAddr = "4x1  (or 0x1, 1x1, 3x1, 4x1.5, 2#4x1, s=2;4x1)";
+                defaultReadAddr = "4x1";
+                defaultWriteAddr = "4x1";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey.StartsWith("Haiwell", StringComparison.OrdinalIgnoreCase))
+            {
+                exampleAddr = "M0  (or V0, V100, V100.5, X0, Y0, SV0, 2#V100)";
+                defaultReadAddr = "M0";
+                defaultWriteAddr = "M0";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey == "Omron Fins Tcp" || _protocolKey == "Omron Fins Udp" || _protocolKey == "Omron CP Usb Direct")
+            {
+                exampleAddr = "D0  (or D100, D100.5, CIO0.00, W0.00, H0, A0)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey == "Omron HostLink Serial")
+            {
+                exampleAddr = "D0  (or D100, D100.5, CIO0.00, W0.00, H0, A0)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey.StartsWith("Keyence", StringComparison.OrdinalIgnoreCase))
+            {
+                exampleAddr = "DM100  (or DM100.5, MR0, R0, EM0, W0, ZF0)";
+                defaultReadAddr = "DM100";
+                defaultWriteAddr = "DM100";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey.StartsWith("IDEC", StringComparison.OrdinalIgnoreCase))
+            {
+                exampleAddr = "D100  (or D100.5, M0, I0, Q0, T0, C0)";
+                defaultReadAddr = "D100";
+                defaultWriteAddr = "D100";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
+            {
+                exampleAddr = "%MW0  (or %MW10.5, %MD0, %M0, %I0.0, %Q0.0, %SW0)";
+                defaultReadAddr = "%MW0";
+                defaultWriteAddr = "%MW0";
+                supportsSlaveOverride = true;
+            }
+
+            _lblBannerInfo.Text = "Protocols: " + _protocolKey + "      |   Supported Address: " + exampleAddr;
+            _rwControl.ConfigureProtocolDefaults(defaultReadAddr, defaultWriteAddr, supportsSlaveOverride);
+        }
+
+        private async void BtnConnect_Click(object? sender, EventArgs e)
+        {
+            _btnConnect.Enabled = false;
+            try
+            {
+                CloseSession();
+
+                _plcClient = CreateConfiguredPlcClient();
+                PlcResult res = await _plcClient.ConnectAsync();
+
+                if (res.IsSuccess)
+                {
+                    _rwControl.SetPlcClient(_plcClient);
+                    _rwControl.Enabled = true;
+                    _btnDisconnect.Enabled = true;
+                    SetConnectionInputsEnabled(false);
+                    MessageBox.Show("Connected successfully to " + _protocolKey + "!", "NWPLC Connect", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    _btnConnect.Enabled = true;
+                    MessageBox.Show("Connection Failed:\r\n" + res.ErrorMessage, "NWPLC Connect Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                _btnConnect.Enabled = true;
+                MessageBox.Show("Error creating connection:\r\n" + ex.Message, "NWPLC Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void BtnDisconnect_Click(object? sender, EventArgs e)
+        {
+            CloseSession();
+            _rwControl.Enabled = false;
+            _btnConnect.Enabled = true;
+            _btnDisconnect.Enabled = false;
+            SetConnectionInputsEnabled(true);
+        }
+
+        private void SetConnectionInputsEnabled(bool enabled)
+        {
+            foreach (Control ctrl in _pnlConnection.Controls)
+            {
+                if (ctrl != _btnConnect && ctrl != _btnDisconnect && ctrl != _cmbDataFormat && ctrl != _chkAutoReconnect)
+                {
+                    ctrl.Enabled = enabled;
+                }
+            }
+        }
+
+        private void CmbDataFormat_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if (_plcClient != null)
+            {
+                _plcClient.ByteOrder = GetSelectedEndianFormat();
+            }
+        }
+
+        private EndianFormat GetSelectedEndianFormat()
+        {
+            if (_cmbDataFormat != null && _cmbDataFormat.SelectedItem != null)
+            {
+                string txt = _cmbDataFormat.SelectedItem.ToString() ?? "CDAB";
+                if (txt == "ABCD") return EndianFormat.ABCD;
+                if (txt == "BADC") return EndianFormat.BADC;
+                if (txt == "DCBA") return EndianFormat.DCBA;
+            }
+            return EndianFormat.CDAB;
+        }
+
+        private OmronPlcModel GetSelectedOmronModel()
+        {
+            if (_cmbOmronModel != null && _cmbOmronModel.SelectedItem != null)
+            {
+                string txt = _cmbOmronModel.SelectedItem.ToString() ?? "CPSeries";
+                if (txt == "CJSeries") return OmronPlcModel.CJSeries;
+                if (txt == "CSSeries") return OmronPlcModel.CSSeries;
+            }
+            return OmronPlcModel.CPSeries;
+        }
+
+        private IPlcClient CreateConfiguredPlcClient()
+        {
+            string ip = "127.0.0.1";
+            if (_txtIp != null)
+            {
+                ip = _txtIp.Text.Trim();
+            }
+
+            int port = 502;
+            if (_txtPort != null)
+            {
+                int.TryParse(_txtPort.Text.Trim(), out port);
+            }
+
+            int connTimeout = 3000;
+            if (_txtConnTime != null)
+            {
+                int.TryParse(_txtConnTime.Text.Trim(), out connTimeout);
+            }
+
+            int recvTimeout = 3000;
+            if (_txtRecvTime != null)
+            {
+                int.TryParse(_txtRecvTime.Text.Trim(), out recvTimeout);
+            }
+
+            byte station = 1;
+            if (_txtStation != null)
+            {
+                byte.TryParse(_txtStation.Text.Trim(), out station);
+            }
+
+            byte dstNode = 0;
+            if (_txtDestNode != null)
+            {
+                byte.TryParse(_txtDestNode.Text.Trim(), out dstNode);
+            }
+
+            byte srcNode = 1;
+            if (_txtSourceNode != null)
+            {
+                byte.TryParse(_txtSourceNode.Text.Trim(), out srcNode);
+            }
+
+            bool autoReconnect = _chkAutoReconnect != null && _chkAutoReconnect.Checked;
+            OmronPlcModel omronModel = GetSelectedOmronModel();
+
+            IPlcClient client;
+
+            if (_protocolKey == "Modbus Tcp")
+            {
+                bool zeroBased = _chkAddressFromZero != null && _chkAddressFromZero.Checked;
+                client = new NWModbusTcp(ip, port, station, zeroBased, autoReconnect);
+                client.ByteOrder = GetSelectedEndianFormat();
+            }
+            else if (_protocolKey == "Haiwell Tcp")
+            {
+                client = new NWHaiwellTcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Haiwell Udp")
+            {
+                client = new NWHaiwellUdp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Haiwell Serial Rtu")
+            {
+                string com = "COM1";
+                if (_cmbComPort != null)
+                {
+                    com = _cmbComPort.Text.Trim();
+                }
+
+                int baud = 19200;
+                if (_cmbBaudRate != null)
+                {
+                    int.TryParse(_cmbBaudRate.Text, out baud);
+                }
+
+                int dataBits = 8;
+                if (_cmbDataBits != null)
+                {
+                    int.TryParse(_cmbDataBits.Text, out dataBits);
+                }
+
+                Parity parity = Parity.None;
+                if (_cmbParity != null)
+                {
+                    parity = (Parity)Enum.Parse(typeof(Parity), _cmbParity.Text);
+                }
+
+                StopBits stopBits = StopBits.Two;
+                if (_cmbStopBits != null)
+                {
+                    stopBits = (StopBits)Enum.Parse(typeof(StopBits), _cmbStopBits.Text);
+                }
+
+                client = new NWHaiwellSerial(com, baud, station, parity, dataBits, stopBits, autoReconnect);
+            }
+            else if (_protocolKey == "Omron Fins Tcp")
+            {
+                client = new NWOmronFinsTcp(ip, port, dstNode, srcNode, autoReconnect, omronModel);
+            }
+            else if (_protocolKey == "Omron Fins Udp")
+            {
+                client = new NWOmronFinsUdp(ip, port, dstNode, srcNode, autoReconnect, omronModel);
+            }
+            else if (_protocolKey == "Omron HostLink Serial")
+            {
+                string com = "COM1";
+                if (_cmbComPort != null)
+                {
+                    com = _cmbComPort.Text.Trim();
+                }
+
+                int baud = 9600;
+                if (_cmbBaudRate != null)
+                {
+                    int.TryParse(_cmbBaudRate.Text, out baud);
+                }
+
+                int dataBits = 7;
+                if (_cmbDataBits != null)
+                {
+                    int.TryParse(_cmbDataBits.Text, out dataBits);
+                }
+
+                Parity parity = Parity.Even;
+                if (_cmbParity != null)
+                {
+                    parity = (Parity)Enum.Parse(typeof(Parity), _cmbParity.Text);
+                }
+
+                StopBits stopBits = StopBits.Two;
+                if (_cmbStopBits != null)
+                {
+                    stopBits = (StopBits)Enum.Parse(typeof(StopBits), _cmbStopBits.Text);
+                }
+
+                client = new NWOmronSerial(com, baud, parity, dataBits, stopBits, station, autoReconnect, omronModel);
+            }
+            else if (_protocolKey == "Omron CP Usb Direct")
+            {
+                string usbPath = @"\\.\OmronUsb0";
+                if (_txtUsbPath != null)
+                {
+                    usbPath = _txtUsbPath.Text.Trim();
+                }
+                client = new NWOmronUsb(usbPath, 0, 1, autoReconnect);
+            }
+            else if (_protocolKey == "Keyence Kv Tcp")
+            {
+                client = new NWKeyenceTcp(ip, port, autoReconnect);
+            }
+            else if (_protocolKey == "Keyence Kv Udp")
+            {
+                client = new NWKeyenceUdp(ip, port, autoReconnect);
+            }
+            else if (_protocolKey == "IDEC FC6A Tcp")
+            {
+                client = new NWIdecFC6ATcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "IDEC MicroSmart Tcp")
+            {
+                client = new NWIdecMicroSmartTcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "IDEC Micro Tcp")
+            {
+                client = new NWIdecMicroTcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Schneider M221 Tcp")
+            {
+                client = new NWSchneiderM221Tcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Schneider M241 Tcp")
+            {
+                client = new NWSchneiderM241Tcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Schneider M251 Tcp")
+            {
+                client = new NWSchneiderM251Tcp(ip, port, station, autoReconnect);
+            }
+            else
+            {
+                client = new NWModbusTcp(ip, port, station, false, autoReconnect);
+            }
+
+            client.ConnectTimeout = connTimeout;
+            client.ReceiveTimeout = recvTimeout;
+            return client;
+        }
+
+        // =====================================================================
+        // BOTTOM "HOW TO" TAB CONTROL (1. Connect, 2. Read, 3. Write, 4. Address List)
+        // =====================================================================
+
+        private void BuildHowToBottomPanel()
+        {
+            _pnlHowToContainer = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 205,
+                Padding = new Padding(4, 2, 4, 4),
+                BackColor = Color.FromArgb(245, 246, 250)
+            };
+
+            GroupBox grpHowTo = new GroupBox
+            {
+                Text = "How To & Protocol Reference (" + _protocolKey + ")",
+                Dock = DockStyle.Fill,
+                Padding = new Padding(6, 4, 6, 6)
+            };
+
+            _tabHowTo = new TabControl
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 9F, FontStyle.Regular)
+            };
+
+            // Tab 1: 1. Connect
+            TabPage tabConnect = new TabPage("1. Connect");
+            _txtHowToConnect = CreateCodeViewTextBox(tabConnect);
+
+            // Tab 2: 2. Read
+            TabPage tabRead = new TabPage("2. Read");
+            _txtHowToRead = CreateCodeViewTextBox(tabRead);
+
+            // Tab 3: 3. Write
+            TabPage tabWrite = new TabPage("3. Write");
+            _txtHowToWrite = CreateCodeViewTextBox(tabWrite);
+
+            // Tab 4: 4. Address List
+            TabPage tabAddressList = new TabPage("4. Address List");
+            _dgvAddressList = CreateAddressListDataGridView();
+            tabAddressList.Controls.Add(_dgvAddressList);
+
+            _tabHowTo.TabPages.Add(tabConnect);
+            _tabHowTo.TabPages.Add(tabRead);
+            _tabHowTo.TabPages.Add(tabWrite);
+            _tabHowTo.TabPages.Add(tabAddressList);
+
+            grpHowTo.Controls.Add(_tabHowTo);
+            _pnlHowToContainer.Controls.Add(grpHowTo);
+        }
+
+        private static TextBox CreateCodeViewTextBox(TabPage parentTab)
+        {
+            Panel pnlTopAction = new Panel
+            {
+                Dock = DockStyle.Right,
+                Width = 96,
+                Padding = new Padding(4),
+                BackColor = Color.FromArgb(248, 249, 252)
+            };
+
+            TextBox txtCode = new TextBox
+            {
+                Dock = DockStyle.Fill,
+                Multiline = true,
+                ReadOnly = true,
+                ScrollBars = ScrollBars.Both,
+                WordWrap = false,
+                BackColor = Color.FromArgb(252, 253, 255),
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Font = new Font("Consolas", 9F)
+            };
+
+            Button btnCopy = new Button
+            {
+                Text = "Copy Code",
+                Dock = DockStyle.Top,
+                Height = 28,
+                FlatStyle = FlatStyle.System
+            };
+            btnCopy.Click += (s, e) =>
+            {
+                if (!string.IsNullOrEmpty(txtCode.Text))
+                {
+                    Clipboard.SetText(txtCode.Text);
+                    MessageBox.Show("C# example code copied to Clipboard!", "Copy Code", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            };
+
+            pnlTopAction.Controls.Add(btnCopy);
+            parentTab.Controls.Add(txtCode);
+            parentTab.Controls.Add(pnlTopAction);
+            return txtCode;
+        }
+
+        private static DataGridView CreateAddressListDataGridView()
+        {
+            DataGridView dgv = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AllowUserToResizeRows = false,
+                RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.None,
+                GridColor = Color.FromArgb(226, 232, 240),
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                Font = new Font("Segoe UI", 8.75F)
+            };
+
+            dgv.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(238, 242, 248);
+            dgv.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(30, 41, 59);
+            dgv.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.75F, FontStyle.Bold);
+            dgv.EnableHeadersVisualStyles = false;
+            dgv.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+
+            dgv.Columns.Add("colArea", "Memory / Area");
+            dgv.Columns.Add("colPrefix", "Prefix / Format");
+            dgv.Columns.Add("colExample", "Example Address");
+            dgv.Columns.Add("colDataType", "Data Type");
+            dgv.Columns.Add("colAccess", "Access");
+            dgv.Columns.Add("colDesc", "Description / Range & Notes");
+
+            dgv.Columns[0].FillWeight = 18;
+            dgv.Columns[1].FillWeight = 14;
+            dgv.Columns[2].FillWeight = 18;
+            dgv.Columns[3].FillWeight = 16;
+            dgv.Columns[4].FillWeight = 10;
+            dgv.Columns[5].FillWeight = 24;
+
+            return dgv;
+        }
+
+        private void PopulateHowToTabs()
+        {
+            if (_txtHowToConnect == null)
+            {
+                return;
+            }
+
+            string ip = "127.0.0.1";
+            if (_txtIp != null)
+            {
+                ip = _txtIp.Text.Trim();
+            }
+
+            string port = "502";
+            if (_txtPort != null)
+            {
+                port = _txtPort.Text.Trim();
+            }
+
+            string station = "1";
+            if (_txtStation != null)
+            {
+                station = _txtStation.Text.Trim();
+            }
+
+            string dstNode = "0";
+            if (_txtDestNode != null)
+            {
+                dstNode = _txtDestNode.Text.Trim();
+            }
+
+            string srcNode = "1";
+            if (_txtSourceNode != null)
+            {
+                srcNode = _txtSourceNode.Text.Trim();
+            }
+
+            string connTime = "3000";
+            if (_txtConnTime != null)
+            {
+                connTime = _txtConnTime.Text.Trim();
+            }
+
+            string recvTime = "3000";
+            if (_txtRecvTime != null)
+            {
+                recvTime = _txtRecvTime.Text.Trim();
+            }
+
+            string autoRecStr = "false";
+            if (_chkAutoReconnect != null && _chkAutoReconnect.Checked)
+            {
+                autoRecStr = "true";
+            }
+
+            string className = "NWModbusTcp";
+            string ctorArgs = "\"" + ip + "\", " + port + ", slaveId: " + station + ", autoReconnect: " + autoRecStr;
+            string extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";";
+            string bitAddr = "0x1";
+            string wordAddr = "4x1";
+            string floatAddr = "4x10";
+            string strAddr = "4x20";
+            bool hasMultiSlaveExample = true;
+
+            if (_protocolKey == "Modbus Tcp")
+            {
+                string zeroBasedStr = "false";
+                if (_chkAddressFromZero != null && _chkAddressFromZero.Checked)
+                {
+                    zeroBasedStr = "true";
+                }
+                string endianStr = "CDAB";
+                if (_cmbDataFormat != null && _cmbDataFormat.SelectedItem != null)
+                {
+                    endianStr = _cmbDataFormat.SelectedItem.ToString() ?? "CDAB";
+                }
+                className = "NWModbusTcp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", slaveId: " + station + ", zeroBasedAddressing: " + zeroBasedStr + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";\r\nplc.ByteOrder = EndianFormat." + endianStr + ";";
+                bitAddr = "0x1";
+                wordAddr = "4x1";
+                floatAddr = "4x10";
+                strAddr = "4x20";
+                hasMultiSlaveExample = true;
+            }
+            else if (_protocolKey == "Haiwell Tcp")
+            {
+                className = "NWHaiwellTcp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + "; // Default ByteOrder: EndianFormat.CDAB (Weintek Standard)";
+                bitAddr = "M0";
+                wordAddr = "V0";
+                floatAddr = "V10";
+                strAddr = "V20";
+                hasMultiSlaveExample = true;
+            }
+            else if (_protocolKey == "Haiwell Udp")
+            {
+                className = "NWHaiwellUdp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + "; // Default ByteOrder: EndianFormat.CDAB";
+                bitAddr = "M0";
+                wordAddr = "V0";
+                floatAddr = "V10";
+                strAddr = "V20";
+                hasMultiSlaveExample = true;
+            }
+            else if (_protocolKey == "Haiwell Serial Rtu")
+            {
+                string com = "COM1";
+                if (_cmbComPort != null) com = _cmbComPort.Text.Trim();
+                string baud = "19200";
+                if (_cmbBaudRate != null) baud = _cmbBaudRate.Text;
+                string dBits = "8";
+                if (_cmbDataBits != null) dBits = _cmbDataBits.Text;
+                string par = "None";
+                if (_cmbParity != null) par = _cmbParity.Text;
+                string sBits = "Two";
+                if (_cmbStopBits != null) sBits = _cmbStopBits.Text;
+
+                className = "NWHaiwellSerial";
+                ctorArgs = "\"" + com + "\", baudRate: " + baud + ", stationId: " + station + ", Parity." + par + ", dataBits: " + dBits + ", StopBits." + sBits + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "M0";
+                wordAddr = "V0";
+                floatAddr = "V10";
+                strAddr = "V20";
+                hasMultiSlaveExample = true;
+            }
+            else if (_protocolKey == "Omron Fins Tcp")
+            {
+                string modelStr = "CPSeries";
+                if (_cmbOmronModel != null) modelStr = _cmbOmronModel.Text;
+                className = "NWOmronFinsTcp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", destinationNode: " + dstNode + ", sourceNode: " + srcNode + ", autoReconnect: " + autoRecStr + ", OmronPlcModel." + modelStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "W0.00";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "Omron Fins Udp")
+            {
+                string modelStr = "CPSeries";
+                if (_cmbOmronModel != null) modelStr = _cmbOmronModel.Text;
+                className = "NWOmronFinsUdp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", destinationNode: " + dstNode + ", sourceNode: " + srcNode + ", autoReconnect: " + autoRecStr + ", OmronPlcModel." + modelStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "W0.00";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "Omron HostLink Serial")
+            {
+                string com = "COM1";
+                if (_cmbComPort != null) com = _cmbComPort.Text.Trim();
+                string baud = "9600";
+                if (_cmbBaudRate != null) baud = _cmbBaudRate.Text;
+                string dBits = "7";
+                if (_cmbDataBits != null) dBits = _cmbDataBits.Text;
+                string par = "Even";
+                if (_cmbParity != null) par = _cmbParity.Text;
+                string sBits = "Two";
+                if (_cmbStopBits != null) sBits = _cmbStopBits.Text;
+                string modelStr = "CPSeries";
+                if (_cmbOmronModel != null) modelStr = _cmbOmronModel.Text;
+
+                className = "NWOmronSerial";
+                ctorArgs = "\"" + com + "\", baudRate: " + baud + ", Parity." + par + ", dataBits: " + dBits + ", StopBits." + sBits + ", unitNumber: " + station + ", autoReconnect: " + autoRecStr + ", OmronPlcModel." + modelStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "CIO0.00";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = true;
+            }
+            else if (_protocolKey == "Omron CP Usb Direct")
+            {
+                string usbPath = @"\\.\OmronUsb0";
+                if (_txtUsbPath != null) usbPath = _txtUsbPath.Text.Trim();
+                className = "NWOmronUsb";
+                ctorArgs = "@\"" + usbPath + "\", destinationNode: 0, sourceNode: 1, autoReconnect: " + autoRecStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "W0.00";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "Keyence Kv Tcp")
+            {
+                className = "NWKeyenceTcp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "MR0";
+                wordAddr = "DM100";
+                floatAddr = "DM110";
+                strAddr = "DM120";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "Keyence Kv Udp")
+            {
+                className = "NWKeyenceUdp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "MR0";
+                wordAddr = "DM100";
+                floatAddr = "DM110";
+                strAddr = "DM120";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey.StartsWith("IDEC", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_protocolKey == "IDEC MicroSmart Tcp")
+                {
+                    className = "NWIdecMicroSmartTcp";
+                }
+                else if (_protocolKey == "IDEC Micro Tcp")
+                {
+                    className = "NWIdecMicroTcp";
+                }
+                else
+                {
+                    className = "NWIdecFC6ATcp";
+                }
+                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "M0";
+                wordAddr = "D100";
+                floatAddr = "D110";
+                strAddr = "D120";
+                hasMultiSlaveExample = true;
+            }
+            else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_protocolKey == "Schneider M241 Tcp")
+                {
+                    className = "NWSchneiderM241Tcp";
+                }
+                else if (_protocolKey == "Schneider M251 Tcp")
+                {
+                    className = "NWSchneiderM251Tcp";
+                }
+                else
+                {
+                    className = "NWSchneiderM221Tcp";
+                }
+                ctorArgs = "\"" + ip + "\", port: " + port + ", unitId: " + station + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "%M0";
+                wordAddr = "%MW0";
+                floatAddr = "%MW10";
+                strAddr = "%MW20";
+                hasMultiSlaveExample = true;
+            }
+
+            // 1. Connect Tab Content
+            _txtHowToConnect.Text =
+                "// ==========================================================================\r\n" +
+                "// HOW TO CONNECT (" + _protocolKey + ")\r\n" +
+                "// ==========================================================================\r\n" +
+                "using NWPLC;\r\n\r\n" +
+                "IPlcClient plc = new " + className + "(" + ctorArgs + ");\r\n" +
+                extraProps + "\r\n\r\n" +
+                "// Connect Asynchronously (or use plc.Connect() for Synchronous)\r\n" +
+                "PlcResult connRes = await plc.ConnectAsync();\r\n" +
+                "if (!connRes.IsSuccess)\r\n" +
+                "{\r\n" +
+                "    MessageBox.Show(\"Connect Failed: \" + connRes.ErrorMessage);\r\n" +
+                "    return;\r\n" +
+                "}\r\n\r\n" +
+                "// Disconnect when application closes\r\n" +
+                "plc.Disconnect();";
+
+            // 2. Read Tab Content
+            string readSnippet =
+                "// ==========================================================================\r\n" +
+                "// HOW TO READ DATA (" + _protocolKey + ")\r\n" +
+                "// Every read returns PlcResult<T> with IsSuccess, Data, and ErrorMessage.\r\n" +
+                "// ==========================================================================\r\n\r\n" +
+                "// --- A. SINGLE READ (Sync & Async) ---\r\n" +
+                "PlcResult<bool>   rBit = await plc.ReadBoolAsync(\"" + bitAddr + "\");\r\n" +
+                "PlcResult<short>  rI16 = await plc.ReadInt16Async(\"" + wordAddr + "\");\r\n" +
+                "PlcResult<ushort> rU16 = await plc.ReadUInt16Async(\"" + wordAddr + "\");\r\n" +
+                "PlcResult<int>    rI32 = await plc.ReadInt32Async(\"" + wordAddr + "\");\r\n" +
+                "PlcResult<float>  rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\r\n" +
+                "PlcResult<string> rStr = await plc.ReadStringAsync(\"" + strAddr + "\", length: 10);\r\n\r\n" +
+                "if (rI16.IsSuccess)\r\n" +
+                "{\r\n" +
+                "    Console.WriteLine(\"Value: \" + rI16.Data);\r\n" +
+                "}\r\n" +
+                "else\r\n" +
+                "{\r\n" +
+                "    Console.WriteLine(\"Error: \" + rI16.ErrorMessage);\r\n" +
+                "}\r\n\r\n" +
+                "// --- B. MULTIPLE / BATCH READ (quantity > 1) ---\r\n" +
+                "PlcResult<short[]> batchWords  = await plc.ReadInt16Async(\"" + wordAddr + "\", quantity: 10);\r\n" +
+                "PlcResult<float[]> batchFloats = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 5);";
+
+            if (hasMultiSlaveExample)
+            {
+                readSnippet +=
+                    "\r\n\r\n// --- C. MULTI-SLAVE / STATION OVERRIDE READ (Optional slaveId) ---\r\n" +
+                    "PlcResult<float[]> slave2Data  = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 3, slaveId: 2);";
+            }
+
+            _txtHowToRead.Text = readSnippet;
+
+            // 3. Write Tab Content
+            string writeSnippet =
+                "// ==========================================================================\r\n" +
+                "// HOW TO WRITE DATA (" + _protocolKey + ")\r\n" +
+                "// Every write returns PlcResult with IsSuccess and ErrorMessage.\r\n" +
+                "// ==========================================================================\r\n\r\n" +
+                "// --- A. SINGLE WRITE (Sync & Async) ---\r\n" +
+                "PlcResult wBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", true);\r\n" +
+                "PlcResult wI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", 1234);\r\n" +
+                "PlcResult wI32 = await plc.WriteInt32Async(\"" + wordAddr + "\", 100000);\r\n" +
+                "PlcResult wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\r\n" +
+                "PlcResult wStr = await plc.WriteStringAsync(\"" + strAddr + "\", \"NWPLC\");\r\n\r\n" +
+                "if (!wI16.IsSuccess)\r\n" +
+                "{\r\n" +
+                "    Console.WriteLine(\"Write Error: \" + wI16.ErrorMessage);\r\n" +
+                "}\r\n\r\n" +
+                "// --- B. MULTIPLE / BATCH ARRAY WRITE ---\r\n" +
+                "PlcResult wArrBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", new bool[] { true, false, true });\r\n" +
+                "PlcResult wArrI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", new short[] { 10, 20, 30, 40 });\r\n" +
+                "PlcResult wArrFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", new float[] { 12.5f, 50.0f });";
+
+            if (hasMultiSlaveExample)
+            {
+                writeSnippet +=
+                    "\r\n\r\n// --- C. MULTI-SLAVE / STATION OVERRIDE WRITE (Optional slaveId) ---\r\n" +
+                    "PlcResult wSlave2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500, slaveId: 2);";
+            }
+
+            _txtHowToWrite.Text = writeSnippet;
+
+            // 4. Address List Tab Rows
+            PopulateAddressListRows();
+        }
+
+        private void PopulateAddressListRows()
+        {
+            _dgvAddressList.Rows.Clear();
+
+            if (_protocolKey == "Modbus Tcp")
+            {
+                _dgvAddressList.Rows.Add("Coil (0x)", "0x / 00001", "0x1, 00001", "Bit (Bool)", "Read / Write", "FC01 Read Coils, FC05/FC15 Write Coils");
+                _dgvAddressList.Rows.Add("Discrete Input (1x)", "1x / 10001", "1x1, 10001", "Bit (Bool)", "Read Only", "FC02 Read Discrete Inputs");
+                _dgvAddressList.Rows.Add("Input Register (3x)", "3x / 30001", "3x1, 30001", "Word / Float / Int32", "Read Only", "FC04 Read Input Registers");
+                _dgvAddressList.Rows.Add("Input Register Bit (3x.b)", "3x_Bit / 3x.bit", "3x1.0, 3x10.15", "Bit (Bool)", "Read Only", "Bit 0..15 extraction inside Input Register");
+                _dgvAddressList.Rows.Add("Holding Register (4x)", "4x / 40001 / D", "4x1, 40001, 100", "Word / Float / Int32 / String", "Read / Write", "FC03 Read, FC06/FC16 Write Holding Registers");
+                _dgvAddressList.Rows.Add("Holding Register Bit (4x.b)", "4x_Bit / 4x.bit", "4x1.5, 40001.0", "Bit (Bool)", "Read / Write", "Safe Read-Modify-Write bit 0..15 in Holding Register");
+                _dgvAddressList.Rows.Add("Multi-Slave Prefix", "<slave>#<addr> / s=<slave>;<addr>", "2#4x1, s=3;4x10", "Any Bit / Word", "Read / Write", "Routes request to specific RS485 Slave ID via Gateway");
+            }
+            else if (_protocolKey.StartsWith("Haiwell", StringComparison.OrdinalIgnoreCase))
+            {
+                _dgvAddressList.Rows.Add("Digital Input (X)", "X", "X0, X1, X10", "Bit (Bool)", "Read Only", "External Digital Inputs");
+                _dgvAddressList.Rows.Add("Digital Output (Y)", "Y", "Y0, Y1, Y10", "Bit (Bool)", "Read / Write", "External Digital Outputs");
+                _dgvAddressList.Rows.Add("Internal Relay (M)", "M", "M0, M100", "Bit (Bool)", "Read / Write", "Internal Auxiliary Bit Relays (M0..M12287)");
+                _dgvAddressList.Rows.Add("Step Relay (S)", "S", "S0, S10", "Bit (Bool)", "Read / Write", "Step / State Relays (S0..S2047)");
+                _dgvAddressList.Rows.Add("Timer / Counter Bit", "T / C", "T0, C0", "Bit (Bool)", "Read / Write", "Timer / Counter Contact Status");
+                _dgvAddressList.Rows.Add("Data Register (V)", "V / D", "V0, V100, D100", "Word / Int32 / Float / String", "Read / Write", "General Data Registers (V0..V14847) - 32-bit Order: CDAB");
+                _dgvAddressList.Rows.Add("Register Bit (V.bit)", "V.b / D.b", "V100.0, V100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside V/D Data Register");
+                _dgvAddressList.Rows.Add("Timer / Counter Present Value", "TV / CV / TCV / CCV", "TV0, CV0, TCV0", "Word (16-bit)", "Read / Write", "Timer / Counter Current Value Registers");
+                _dgvAddressList.Rows.Add("Analog Input / Output", "AI / AQ", "AI0, AQ0", "Word (16-bit)", "Read / Write", "AI (Read Only), AQ (Read/Write)");
+                _dgvAddressList.Rows.Add("System Bit / Register", "SM / SV", "SM0, SV0", "Bit / Word", "Read / Write", "Special System Relays and Registers");
+            }
+            else if (_protocolKey.StartsWith("Omron", StringComparison.OrdinalIgnoreCase))
+            {
+                _dgvAddressList.Rows.Add("Data Memory (DM)", "D / DM", "D0, D100, DM200", "Word / Int32 / Float / String", "Read / Write", "Data Memory Words (D0..D32767)");
+                _dgvAddressList.Rows.Add("Data Memory Bit (DM.b)", "D.bit / DM.bit", "D100.00, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access in Data Memory");
+                _dgvAddressList.Rows.Add("Core I/O Word (CIO)", "CIO", "CIO0, CIO100", "Word (16-bit)", "Read / Write", "I/O, Internal Relay & Link Area Words");
+                _dgvAddressList.Rows.Add("Core I/O Bit (CIO.b)", "CIO.bit", "CIO0.00, CIO10.15", "Bit (Bool)", "Read / Write", "Channel.Bit access in CIO area");
+                _dgvAddressList.Rows.Add("Work Area (W)", "W / W.bit", "W0, W0.00, W10.05", "Word / Bit", "Read / Write", "Internal Work Relay Words & Bits (W0..W511)");
+                _dgvAddressList.Rows.Add("Holding Area (H)", "H / H.bit", "H0, H10.00", "Word / Bit", "Read / Write", "Retentive Holding Area Words & Bits (H0..H1535)");
+                _dgvAddressList.Rows.Add("Auxiliary Area (A)", "A / A.bit", "A0, A100.00", "Word / Bit", "Read / Write", "Auxiliary System Area Words & Bits (A0..A959)");
+                _dgvAddressList.Rows.Add("Extended Memory (EM)", "E / EM / EMn_", "EM0, E0_100", "Word / Int32 / Float", "Read / Write", "Extended Data Memory Banks");
+                _dgvAddressList.Rows.Add("Timer / Counter PV", "TIM / CNT / T / C", "T0, C0", "Word (16-bit)", "Read / Write", "Timer / Counter Completion Flag & Present Value");
+            }
+            else if (_protocolKey.StartsWith("Keyence", StringComparison.OrdinalIgnoreCase))
+            {
+                _dgvAddressList.Rows.Add("Data Memory (DM)", "DM / D", "DM100, D100", "Word / Int32 / Float / String", "Read / Write", "Data Memory Registers (DM0..DM65534)");
+                _dgvAddressList.Rows.Add("Data Memory Bit (DM.b)", "DM.bit", "DM100.0, DM100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 inside DM register");
+                _dgvAddressList.Rows.Add("Extended Data Memory (EM)", "EM", "EM0, EM100", "Word / Int32 / Float", "Read / Write", "Extended Data Memory (EM0..EM65534)");
+                _dgvAddressList.Rows.Add("File Register (ZF)", "ZF", "ZF0, ZF1000", "Word / Int32 / Float", "Read / Write", "File Registers (ZF0..ZF524287)");
+                _dgvAddressList.Rows.Add("Link Register (W)", "W", "W0, W100", "Word / Int32 / Float", "Read / Write", "Link Registers (W0..W32767)");
+                _dgvAddressList.Rows.Add("Temporary Data Memory (TM)", "TM", "TM0, TM10", "Word (16-bit)", "Read / Write", "Temporary Registers (TM0..TM511)");
+                _dgvAddressList.Rows.Add("Relay / I/O Bit (R)", "R", "R000, R100", "Bit (Bool)", "Read / Write", "External I/O and Internal Relays");
+                _dgvAddressList.Rows.Add("Internal Auxiliary Relay (MR)", "MR / M", "MR0, MR100", "Bit (Bool)", "Read / Write", "Internal Utility Relays");
+                _dgvAddressList.Rows.Add("Latch Relay (LR)", "LR", "LR0, LR100", "Bit (Bool)", "Read / Write", "Retentive Latch Relays");
+                _dgvAddressList.Rows.Add("Control Relay / Memory", "CR / CM", "CR0, CM0", "Bit / Word", "Read / Write", "Special Control Relays (CR) and Control Memory (CM)");
+            }
+            else if (_protocolKey.StartsWith("IDEC", StringComparison.OrdinalIgnoreCase))
+            {
+                _dgvAddressList.Rows.Add("Data Register (D)", "D", "D0, D100, D1000", "Word / Int32 / Float / String", "Read / Write", "General Data Registers (D0..D7999 / D49999)");
+                _dgvAddressList.Rows.Add("Data Register Bit (D.b)", "D.bit", "D100.0, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside Data Register");
+                _dgvAddressList.Rows.Add("Internal Relay (M)", "M", "M0, M10, M100", "Bit (Bool)", "Read / Write", "Internal Auxiliary Relays (Octal/Decimal addressing)");
+                _dgvAddressList.Rows.Add("Input (I / X)", "I / X", "I0, I10", "Bit (Bool)", "Read Only", "External Digital Inputs");
+                _dgvAddressList.Rows.Add("Output (Q / Y)", "Q / Y", "Q0, Q10", "Bit (Bool)", "Read / Write", "External Digital Outputs");
+                _dgvAddressList.Rows.Add("Shift Register (R)", "R", "R0, R10", "Bit (Bool)", "Read / Write", "Shift Register Bits");
+                _dgvAddressList.Rows.Add("Timer / Counter", "T / C", "T0, C0", "Bit / Word", "Read / Write", "Timer and Counter Status / Current Value");
+            }
+            else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
+            {
+                _dgvAddressList.Rows.Add("Memory Word (%MW)", "%MW / MW / 4x", "%MW0, %MW100", "Word / Int32 / Float / String", "Read / Write", "Internal Memory Words (%MW0..%MW65535)");
+                _dgvAddressList.Rows.Add("Memory Word Bit (%MW.b)", "%MWx.b", "%MW10.0, %MW10.15", "Bit (Bool)", "Read / Write", "Bit 0..15 extraction / RMW inside %MW");
+                _dgvAddressList.Rows.Add("Memory Double Word (%MD)", "%MD / MD", "%MD0, %MD10", "Int32 / UInt32 / Float", "Read / Write", "32-bit Double Word mapped to %MW pairs");
+                _dgvAddressList.Rows.Add("Memory Bit (%M)", "%M / M / 0x", "%M0, %M100", "Bit (Bool)", "Read / Write", "Internal Boolean Memory Bits");
+                _dgvAddressList.Rows.Add("Digital Input (%I)", "%I / %IX / 1x", "%I0.0, %I0.5", "Bit (Bool)", "Read Only", "Physical Discrete Inputs");
+                _dgvAddressList.Rows.Add("Digital Output (%Q)", "%Q / %QX", "%Q0.0, %Q0.3", "Bit (Bool)", "Read / Write", "Physical Discrete Outputs");
+                _dgvAddressList.Rows.Add("Input Word (%IW)", "%IW / 3x", "%IW0, %IW1", "Word (16-bit)", "Read Only", "Analog / Physical Input Words");
+                _dgvAddressList.Rows.Add("Output Word (%QW)", "%QW", "%QW0, %QW1", "Word (16-bit)", "Read / Write", "Analog / Physical Output Words");
+                _dgvAddressList.Rows.Add("System Bit / Word", "%S / %SW", "%S0, %SW0", "Bit / Word", "Read / Write", "Modicon System Bits (%S) and System Words (%SW)");
+            }
+        }
+    }
+}
