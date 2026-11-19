@@ -5,20 +5,20 @@ using System.Threading.Tasks;
 namespace NWPLC
 {
     /// <summary>
-    /// Kelas dasar abstrak untuk seluruh klien PLC pada NWPLC.
-    /// Mengimplementasikan seluruh operasi baca dan tulis tipe data (Int16, UInt16, Int32, UInt32,
-    /// Int64, UInt64, Float, Double, String, Bytes) baik Single maupun Multiple (quantity),
-    /// Synchronous maupun Asynchronous di atas primitif ReadWords / WriteWords dan ReadBool / WriteBool.
+    /// Abstract base class for all PLC clients in NWPLC.
+    /// Implements full read and write operations for data types (Int16, UInt16, Int32, UInt32,
+    /// Int64, UInt64, Float, Double, String, Bytes) both Single and Multiple (quantity),
+    /// Synchronous and Asynchronous on top of ReadWords / WriteWords and ReadBool / WriteBool primitives.
     /// </summary>
     public abstract class PlcClientBase : IPlcClient
     {
         /// <summary>
-        /// Menunjukkan apakah koneksi ke PLC sedang aktif.
+        /// Indicates whether the connection to the PLC is currently active.
         /// </summary>
         public abstract bool IsConnected { get; }
 
         /// <summary>
-        /// Alias untuk IsConnected demi kompatibilitas.
+        /// Alias for IsConnected for backward compatibility.
         /// </summary>
         public bool Connected
         {
@@ -29,29 +29,29 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengaktifkan atau menonaktifkan sambung ulang otomatis (Default: false).
-        /// Diset false secara default agar aman saat menggunakan gateway Modbus TCP-ke-RTU multi-slave
-        /// (jika 1 slave RS485 mati/timeout, koneksi TCP ke gateway tidak diputus/reconnect).
+        /// Enables or disables automatic reconnection (Default: false).
+        /// Set to false by default for safety when using multi-slave Modbus TCP-to-RTU gateways
+        /// (if one RS-485 slave is offline/times out, the TCP connection to the gateway is not dropped/reconnected).
         /// </summary>
         public bool AutoReconnect { get; set; } = false;
 
         /// <summary>
-        /// Batas waktu tunggu pembentukan koneksi dalam milidetik (Default: 3000 ms).
+        /// Connection timeout in milliseconds (Default: 3000 ms).
         /// </summary>
         public int ConnectTimeout { get; set; } = 3000;
 
         /// <summary>
-        /// Batas waktu tunggu pengiriman dan penerimaan data dalam milidetik (Default: 3000 ms).
+        /// Send and receive timeout in milliseconds (Default: 3000 ms).
         /// </summary>
         public int ReceiveTimeout { get; set; } = 3000;
 
         /// <summary>
-        /// Format urutan byte/word untuk tipe data 32-bit dan 64-bit.
+        /// Byte and word ordering format for 32-bit and 64-bit data types.
         /// </summary>
         public virtual EndianFormat ByteOrder { get; set; } = EndianFormat.CDAB;
 
         /// <summary>
-        /// Alias untuk ByteOrder demi kompatibilitas.
+        /// Alias for ByteOrder for backward compatibility.
         /// </summary>
         public EndianFormat Endian
         {
@@ -66,12 +66,12 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Slave ID / Unit ID / Station ID default perangkat target (Default: 1).
+        /// Default Slave ID / Unit ID / Station ID of the target device (Default: 1).
         /// </summary>
         public virtual byte SlaveId { get; set; } = 1;
 
         /// <summary>
-        /// Alias untuk SlaveId (UnitId).
+        /// Alias for SlaveId (UnitId).
         /// </summary>
         public byte UnitId
         {
@@ -86,7 +86,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk SlaveId (StationId).
+        /// Alias for SlaveId (StationId).
         /// </summary>
         public byte StationId
         {
@@ -101,7 +101,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mendapatkan EndianFormat efektif (menggunakan parameter opsional jika diisi, atau properti ByteOrder jika null).
+        /// Gets the effective EndianFormat (uses optional method parameter if provided, otherwise ByteOrder property).
         /// </summary>
         protected EndianFormat GetEffectiveByteOrder(EndianFormat? byteOrder)
         {
@@ -116,7 +116,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mendapatkan Slave ID efektif (menggunakan parameter opsional method jika diisi, atau override dari address string, atau default SlaveId).
+        /// Gets the effective Slave ID (uses method parameter if provided, or address string override, or default SlaveId).
         /// </summary>
         protected byte GetEffectiveSlaveId(byte? methodSlaveId, byte? addressSlaveId = null)
         {
@@ -135,7 +135,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk <see cref="GetEffectiveSlaveId"/>.
+        /// Alias for <see cref="GetEffectiveSlaveId"/>.
         /// </summary>
         protected byte ResolveSlaveId(byte? methodSlaveId, byte? addressSlaveId = null)
         {
@@ -143,7 +143,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengekstraksi prefix Slave ID / Station ID dari string alamat (mendukung format Weintek "2#4x1" atau "s=2;4x1").
+        /// Extracts Slave ID / Station ID prefix from address string (supports Weintek format "2#4x1" or "s=2;4x1").
         /// </summary>
         protected static string ExtractSlaveIdPrefix(string rawAddress, out byte? parsedSlaveId)
         {
@@ -155,7 +155,7 @@ namespace NWPLC
 
             string clean = rawAddress.Trim();
 
-            // Format "s=2;V100" atau "station=2;V100"
+            // Format "s=2;V100" or "station=2;V100"
             if (clean.StartsWith("s=", StringComparison.OrdinalIgnoreCase) ||
                 clean.StartsWith("station=", StringComparison.OrdinalIgnoreCase))
             {
@@ -177,7 +177,7 @@ namespace NWPLC
                 }
             }
 
-            // Format Weintek "2#4x1" atau "2#D100"
+            // Weintek format "2#4x1" or "2#D100"
             int hashIdx = clean.IndexOf('#');
             if (hashIdx > 0)
             {
@@ -967,6 +967,11 @@ namespace NWPLC
 
         public virtual PlcResult<string> ReadString(string address, ushort length, byte? slaveId = null, Encoding? encoding = null)
         {
+            return ReadString(address, length, StringDataFormat.OneRegisterIs1Character, slaveId, encoding);
+        }
+
+        public virtual PlcResult<string> ReadString(string address, ushort length, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null)
+        {
             if (length == 0)
             {
                 return PlcResult<string>.Ok(string.Empty);
@@ -978,11 +983,16 @@ namespace NWPLC
                 return PlcResult.Fail<string>(res.ErrorMessage, res.ErrorCode);
             }
 
-            string text = ByteTransformHelper.WordsToString(res.Data, encoding);
+            string text = ByteTransformHelper.WordsToString(res.Data, dataFormat, encoding);
             return PlcResult<string>.Ok(text);
         }
 
-        public virtual async Task<PlcResult<string>> ReadStringAsync(string address, ushort length, byte? slaveId = null, Encoding? encoding = null)
+        public virtual Task<PlcResult<string>> ReadStringAsync(string address, ushort length, byte? slaveId = null, Encoding? encoding = null)
+        {
+            return ReadStringAsync(address, length, StringDataFormat.OneRegisterIs1Character, slaveId, encoding);
+        }
+
+        public virtual async Task<PlcResult<string>> ReadStringAsync(string address, ushort length, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null)
         {
             if (length == 0)
             {
@@ -995,7 +1005,7 @@ namespace NWPLC
                 return PlcResult.Fail<string>(res.ErrorMessage, res.ErrorCode);
             }
 
-            string text = ByteTransformHelper.WordsToString(res.Data, encoding);
+            string text = ByteTransformHelper.WordsToString(res.Data, dataFormat, encoding);
             return PlcResult<string>.Ok(text);
         }
 

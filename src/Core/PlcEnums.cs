@@ -31,27 +31,52 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Jenis media koneksi komunikasi PLC.
+    /// Storage format of characters (string) inside 16-bit PLC registers.
+    /// Applies across all protocols (Modbus, Omron, Keyence, Haiwell, IDEC, Schneider).
+    /// </summary>
+    public enum StringDataFormat
+    {
+        /// <summary>
+        /// 1 register = 1 character. Character code stored in high byte (bits 8-15),
+        /// low byte (bits 0-7) ignored. Example: character 'A' (0x41) stored as 0x4100.
+        /// </summary>
+        OneRegisterIs1Character = 0,
+
+        /// <summary>
+        /// 1 register = 2 characters without swap. High byte (bits 8-15) contains first character,
+        /// low byte (bits 0-7) contains second character. Example: "AB" stored as 0x4142.
+        /// </summary>
+        OneRegisterIs2CharacterNonSwap = 1,
+
+        /// <summary>
+        /// 1 register = 2 characters with swap. Low byte (bits 0-7) contains first character,
+        /// high byte (bits 8-15) contains second character. Example: "AB" stored as 0x4241.
+        /// </summary>
+        OneRegisterIs2CharacterSwap = 2
+    }
+
+    /// <summary>
+    /// Communication transport media type for PLC connections.
     /// </summary>
     public enum PlcTransportType
     {
         /// <summary>
-        /// Koneksi Ethernet TCP/IP.
+        /// Ethernet TCP/IP connection.
         /// </summary>
         Tcp = 0,
 
         /// <summary>
-        /// Koneksi Ethernet UDP/IP.
+        /// Ethernet UDP/IP connection.
         /// </summary>
         Udp = 1,
 
         /// <summary>
-        /// Koneksi Serial RS-232 / RS-422 / RS-485 (COM Port).
+        /// Serial RS-232 / RS-422 / RS-485 connection (COM Port).
         /// </summary>
         Serial = 2,
 
         /// <summary>
-        /// Koneksi USB Direct (WinUSB / DeviceIoControl).
+        /// Direct USB connection (WinUSB / DeviceIoControl).
         /// </summary>
         Usb = 3
     }

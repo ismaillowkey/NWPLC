@@ -84,7 +84,14 @@ if (conn.IsSuccess)
     PlcResult<short> i16Res = await plc.ReadInt16Async("D100");
     PlcResult<int> i32Res = await plc.ReadInt32Async("D102");
     PlcResult<float> fltRes = await plc.ReadFloatAsync("D104");
+    // length is the number of 16-bit registers; default: one character from each register's high byte.
     PlcResult<string> strRes = await plc.ReadStringAsync("D110", length: 10);
+
+    // Select another register layout when needed:
+    PlcResult<string> twoCharsPerRegister = await plc.ReadStringAsync(
+        "D110", length: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap);
+    PlcResult<string> swappedTwoCharsPerRegister = await plc.ReadStringAsync(
+        "D110", length: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap);
 
     if (fltRes.IsSuccess)
     {
@@ -103,6 +110,8 @@ if (conn.IsSuccess)
 await plc.DisconnectAsync();
 ```
 
+`ReadString` and `ReadStringAsync` support `StringDataFormat.OneRegisterIs1Character` (the default, using the high byte), `OneRegisterIs2CharacterNonSwap` (high byte then low byte), and `OneRegisterIs2CharacterSwap` (low byte then high byte). The `length` argument is always the number of registers read; two-character formats therefore return up to two characters per register.
+
 ### 2. Multi-Slave Modbus TCP Gateway (Multiple RS-485 Slaves Over One TCP Connection)
 ```csharp
 using NWPLC;
@@ -116,8 +125,18 @@ var pm1 = await gateway.ReadFloatAsync("4x1", quantity: 3, slaveId: 1); // Read 
 var pm2 = await gateway.ReadFloatAsync("4x1", quantity: 3, slaveId: 2); // Read Power Meter Slave 2
 var pm3 = await gateway.ReadFloatAsync("4x1", quantity: 3, slaveId: 3); // Read Power Meter Slave 3
 
+// Method 1b: The address may also be written in Modicon notation ("400001" instead of "4x1")
+// "4x1", "40001", and "400001" all resolve to the same Holding Register (register number 1)
+var pm1b = await gateway.ReadFloatAsync("400001", quantity: 3, slaveId: 1); // Read Power Meter Slave 1
+var pm2b = await gateway.ReadFloatAsync("400001", quantity: 3, slaveId: 2); // Read Power Meter Slave 2
+var pm3b = await gateway.ReadFloatAsync("400001", quantity: 3, slaveId: 3); // Read Power Meter Slave 3
+
 // Method 2: Use Weintek ("2#4x1") or HslCommunication ("s=2;4x1") inline station prefixes
 var v1 = gateway.ReadFloat("1#4x1");
 var v2 = gateway.ReadFloat("2#4x1");
 var v3 = gateway.ReadFloat("s=3;4x1");
+
+// Station prefixes also work with Modicon notation ("2#400001" = slave 2, holding register 1)
+var v4 = gateway.ReadFloat("2#400001");
+var v5 = gateway.ReadFloat("s=3;400001");
 ```

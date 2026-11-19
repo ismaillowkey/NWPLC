@@ -237,7 +237,7 @@ namespace NWPLC.Demo.Controls
             Panel pnlReadButtons = new Panel
             {
                 Location = new Point(336, 30),
-                Size = new Size(186, 224)
+                Size = new Size(274, 224)
             };
 
             AddReadButton(pnlReadButtons, "Read Bit", "r-bit", 0, 0);
@@ -257,9 +257,12 @@ namespace NWPLC.Demo.Controls
 
             Label lblLen = new Label { Text = "length:", Location = new Point(0, 160), AutoSize = true };
             _txtReadStrLength = new TextBox { Location = new Point(46, 157), Width = 42, Text = "10" };
+            tt.SetToolTip(_txtReadStrLength, "Number of 16-bit registers to read; characters per register depend on the selected string format.");
             pnlReadButtons.Controls.Add(lblLen);
             pnlReadButtons.Controls.Add(_txtReadStrLength);
-            AddReadButton(pnlReadButtons, "r-string", "r-string", 94, 155);
+            AddReadButton(pnlReadButtons, "r-string", "r-string", 0, 155);
+            AddReadButton(pnlReadButtons, "r-string 2ch", "r-string-2char", 92, 155);
+            AddReadButton(pnlReadButtons, "r-string 2ch swap", "r-string-swap", 184, 155);
 
             Label lblEnc = new Label { Text = "Encoding:", Location = new Point(0, 194), AutoSize = true };
             _cmbReadEncoding = new ComboBox
@@ -268,7 +271,7 @@ namespace NWPLC.Demo.Controls
                 Width = 115,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
-            _cmbReadEncoding.Items.AddRange(new object[] { "ASCII", "UTF8", "Unicode" });
+            _cmbReadEncoding.Items.AddRange(new object[] { "ASCII", "UTF8", "Unicode BE" });
             _cmbReadEncoding.SelectedIndex = 0;
             pnlReadButtons.Controls.Add(lblEnc);
             pnlReadButtons.Controls.Add(_cmbReadEncoding);
@@ -447,7 +450,7 @@ namespace NWPLC.Demo.Controls
                 Width = 115,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
-            _cmbWriteEncoding.Items.AddRange(new object[] { "ASCII", "UTF8", "Unicode" });
+            _cmbWriteEncoding.Items.AddRange(new object[] { "ASCII", "UTF8", "Unicode BE" });
             _cmbWriteEncoding.SelectedIndex = 0;
             pnlWriteButtons.Controls.Add(lblWEnc);
             pnlWriteButtons.Controls.Add(_cmbWriteEncoding);
@@ -549,6 +552,15 @@ namespace NWPLC.Demo.Controls
             byte? slaveOverride = ParseOptionalSlaveId(_txtReadSlaveId.Text);
             bool useAsync = _radModeAsync.Checked;
             Encoding encoding = GetSelectedEncoding(_cmbReadEncoding);
+            StringDataFormat stringDataFormat = StringDataFormat.OneRegisterIs1Character;
+            if (methodKey == "r-string-2char")
+            {
+                stringDataFormat = StringDataFormat.OneRegisterIs2CharacterNonSwap;
+            }
+            else if (methodKey == "r-string-swap")
+            {
+                stringDataFormat = StringDataFormat.OneRegisterIs2CharacterSwap;
+            }
 
             Stopwatch sw = Stopwatch.StartNew();
 
@@ -847,7 +859,9 @@ namespace NWPLC.Demo.Controls
                         LogArrayResult(address, res, sw.Elapsed.TotalMilliseconds);
                     }
                 }
-                else if (methodKey == "r-string")
+                else if (methodKey == "r-string" ||
+                         methodKey == "r-string-2char" ||
+                         methodKey == "r-string-swap")
                 {
                     ushort strLen = 10;
                     ushort parsedLen;
@@ -859,11 +873,11 @@ namespace NWPLC.Demo.Controls
                     PlcResult<string> res;
                     if (useAsync)
                     {
-                        res = await _plcClient.ReadStringAsync(address, strLen, slaveOverride, encoding);
+                        res = await _plcClient.ReadStringAsync(address, strLen, stringDataFormat, slaveOverride, encoding);
                     }
                     else
                     {
-                        res = _plcClient.ReadString(address, strLen, slaveOverride, encoding);
+                        res = _plcClient.ReadString(address, strLen, stringDataFormat, slaveOverride, encoding);
                     }
                     sw.Stop();
                     LogSingleResult(address, res, sw.Elapsed.TotalMilliseconds);
@@ -1450,9 +1464,9 @@ namespace NWPLC.Demo.Controls
             {
                 return Encoding.UTF8;
             }
-            if (string.Equals(sel, "Unicode", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(sel, "Unicode BE", StringComparison.OrdinalIgnoreCase))
             {
-                return Encoding.Unicode;
+                return Encoding.BigEndianUnicode;
             }
             return Encoding.ASCII;
         }

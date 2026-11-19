@@ -4,15 +4,15 @@ using System.Text;
 namespace NWPLC
 {
     /// <summary>
-    /// Helper terpusat untuk transformasi data antara array Word 16-bit (ushort[]) / Byte (byte[])
-    /// dengan tipe data numerik C# (short, ushort, int, uint, long, ulong, float, double, string)
-    /// berdasarkan pengaturan EndianFormat (ABCD, CDAB, BADC, DCBA).
-    /// Terinspirasi dari IByteTransform pada HslCommunication.
+    /// Centralized helper for transforming data between 16-bit word arrays (ushort[]) / raw byte arrays (byte[])
+    /// and C# numerical data types (short, ushort, int, uint, long, ulong, float, double, string)
+    /// based on EndianFormat settings (ABCD, CDAB, BADC, DCBA).
+    /// Inspired by IByteTransform in HslCommunication.
     /// </summary>
     public static class ByteTransformHelper
     {
         /// <summary>
-        /// Mengonversi array 16-bit word (Big-Endian per register) menjadi array byte mentah.
+        /// Converts an array of 16-bit words (Big-Endian per register) into a raw byte array.
         /// </summary>
         public static byte[] WordsToRawBytes(ushort[] words)
         {
@@ -31,7 +31,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengonversi array byte mentah menjadi array 16-bit word (Big-Endian per register).
+        /// Converts a raw byte array into an array of 16-bit words (Big-Endian per register).
         /// </summary>
         public static ushort[] RawBytesToWords(byte[] bytes)
         {
@@ -56,7 +56,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengonversi 2 word (4 byte) menjadi urutan byte Little-Endian milik CPU x86/x64 untuk BitConverter 32-bit.
+        /// Converts 2 words (4 bytes) into x86/x64 CPU Little-Endian byte order for 32-bit BitConverter.
         /// </summary>
         public static byte[] WordsTo32BitLittleEndianBytes(ushort w0, ushort w1, EndianFormat format)
         {
@@ -85,7 +85,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengonversi 4 byte Little-Endian dari BitConverter 32-bit menjadi 2 word (ushort[2]) sesuai EndianFormat.
+        /// Converts 4 Little-Endian bytes from 32-bit BitConverter into 2 words (ushort[2]) according to EndianFormat.
         /// </summary>
         public static ushort[] LittleEndian32BitBytesToWords(byte[] leBytes, EndianFormat format)
         {
@@ -135,7 +135,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengonversi 4 word (8 byte) menjadi urutan byte Little-Endian milik CPU x86/x64 untuk BitConverter 64-bit.
+        /// Converts 4 words (8 bytes) into x86/x64 CPU Little-Endian byte order for 64-bit BitConverter.
         /// </summary>
         public static byte[] WordsTo64BitLittleEndianBytes(ushort w0, ushort w1, ushort w2, ushort w3, EndianFormat format)
         {
@@ -155,7 +155,7 @@ namespace NWPLC
             }
             else if (format == EndianFormat.CDAB)
             {
-                // Word swap 16-bit: [W0, W1, W2, W3] merupakan [LowWord..HighWord]
+                // Word swap 16-bit: [W0, W1, W2, W3] represents [LowWord..HighWord]
                 return new byte[] { raw[1], raw[0], raw[3], raw[2], raw[5], raw[4], raw[7], raw[6] };
             }
             else if (format == EndianFormat.BADC)
@@ -170,7 +170,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengonversi 8 byte Little-Endian dari BitConverter 64-bit menjadi 4 word (ushort[4]) sesuai EndianFormat.
+        /// Converts 8 Little-Endian bytes from 64-bit BitConverter into 4 words (ushort[4]) according to EndianFormat.
         /// </summary>
         public static ushort[] LittleEndian64BitBytesToWords(byte[] leBytes, EndianFormat format)
         {
@@ -410,7 +410,11 @@ namespace NWPLC
             return words;
         }
 
-        public static string WordsToString(ushort[] words, Encoding? encoding = null)
+        /// <summary>
+        /// Converts an array of 16-bit registers into a string according to character storage format
+        /// (1 register = 1 character on high byte, 1 register = 2 characters non-swap, or swap).
+        /// </summary>
+        public static string WordsToString(ushort[] words, StringDataFormat dataFormat, Encoding? encoding = null)
         {
             if (words == null || words.Length == 0)
             {
@@ -427,7 +431,32 @@ namespace NWPLC
                 enc = Encoding.ASCII;
             }
 
-            byte[] rawBytes = WordsToRawBytes(words);
+            byte[] rawBytes;
+            if (dataFormat == StringDataFormat.OneRegisterIs1Character)
+            {
+                // One character per register, only high byte (bits 8-15) is used.
+                rawBytes = new byte[words.Length];
+                for (int i = 0; i < words.Length; i++)
+                {
+                    rawBytes[i] = (byte)((words[i] >> 8) & 0xFF);
+                }
+            }
+            else if (dataFormat == StringDataFormat.OneRegisterIs2CharacterSwap)
+            {
+                // Two characters per register, low byte first then high byte.
+                rawBytes = new byte[words.Length * 2];
+                for (int i = 0; i < words.Length; i++)
+                {
+                    rawBytes[i * 2] = (byte)(words[i] & 0xFF);
+                    rawBytes[(i * 2) + 1] = (byte)((words[i] >> 8) & 0xFF);
+                }
+            }
+            else
+            {
+                // OneRegisterIs2CharacterNonSwap: high byte first then low byte.
+                rawBytes = WordsToRawBytes(words);
+            }
+
             string text = enc.GetString(rawBytes);
             int nullIdx = text.IndexOf('\0');
             if (nullIdx >= 0)
@@ -435,6 +464,11 @@ namespace NWPLC
                 return text.Substring(0, nullIdx);
             }
             return text;
+        }
+
+        public static string WordsToString(ushort[] words, Encoding? encoding = null)
+        {
+            return WordsToString(words, StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding);
         }
 
         public static ushort[] StringToWords(string value, Encoding? encoding = null)

@@ -5,69 +5,69 @@ using System.Threading.Tasks;
 namespace NWPLC
 {
     /// <summary>
-    /// Kontrak antarmuka (interface) standar untuk seluruh komunikasi PLC dan Modbus pada NWPLC.
-    /// Mendukung operasi baca dan tulis Single maupun Multiple (quantity), Synchronous maupun Asynchronous,
-    /// serta pemilihan Slave ID / Station ID opsional di setiap pemanggilan method.
+    /// Standard interface contract for all PLC and Modbus communication in NWPLC.
+    /// Supports Single and Multiple (quantity) read and write operations, Synchronous and Asynchronous,
+    /// as well as optional Slave ID / Station ID selection on each method call.
     /// </summary>
     public interface IPlcClient : IDisposable
     {
         /// <summary>
-        /// Menunjukkan apakah koneksi ke PLC sedang aktif.
+        /// Indicates whether the connection to the PLC is currently active.
         /// </summary>
         bool IsConnected { get; }
 
         /// <summary>
-        /// Alias untuk IsConnected demi kompatibilitas.
+        /// Alias for IsConnected for backward compatibility.
         /// </summary>
         bool Connected { get; }
 
         /// <summary>
-        /// Mengaktifkan atau menonaktifkan fitur sambung ulang otomatis (Auto Reconnect) saat koneksi terputus (Default: false).
+        /// Enables or disables automatic reconnection when connection is lost (Default: false).
         /// </summary>
         bool AutoReconnect { get; set; }
 
         /// <summary>
-        /// Batas waktu tunggu pembentukan koneksi dalam milidetik (Default: 3000 ms).
+        /// Connection timeout in milliseconds (Default: 3000 ms).
         /// </summary>
         int ConnectTimeout { get; set; }
 
         /// <summary>
-        /// Batas waktu tunggu pengiriman dan penerimaan data dalam milidetik (Default: 3000 ms).
+        /// Send and receive timeout in milliseconds (Default: 3000 ms).
         /// </summary>
         int ReceiveTimeout { get; set; }
 
         /// <summary>
-        /// Format urutan byte/word untuk tipe data 32-bit dan 64-bit.
+        /// Byte and word ordering format for 32-bit and 64-bit data types.
         /// </summary>
         EndianFormat ByteOrder { get; set; }
 
         /// <summary>
-        /// Alias untuk ByteOrder demi kompatibilitas.
+        /// Alias for ByteOrder for backward compatibility.
         /// </summary>
         EndianFormat Endian { get; set; }
 
         /// <summary>
-        /// Slave ID / Unit ID / Station ID default perangkat target (Default: 1).
+        /// Default Slave ID / Unit ID / Station ID of the target device (Default: 1).
         /// </summary>
         byte SlaveId { get; set; }
 
         /// <summary>
-        /// Membuka koneksi ke PLC secara synchronous.
+        /// Opens connection to the PLC synchronously.
         /// </summary>
         PlcResult Connect();
 
         /// <summary>
-        /// Membuka koneksi ke PLC secara asynchronous.
+        /// Opens connection to the PLC asynchronously.
         /// </summary>
         Task<PlcResult> ConnectAsync();
 
         /// <summary>
-        /// Menutup koneksi ke PLC secara synchronous.
+        /// Closes connection to the PLC synchronously.
         /// </summary>
         void Disconnect();
 
         /// <summary>
-        /// Menutup koneksi ke PLC secara asynchronous.
+        /// Closes connection to the PLC asynchronously.
         /// </summary>
         Task DisconnectAsync();
 
@@ -203,6 +203,9 @@ namespace NWPLC
 
         PlcResult<string> ReadString(string address, ushort length, byte? slaveId = null, Encoding? encoding = null);
         Task<PlcResult<string>> ReadStringAsync(string address, ushort length, byte? slaveId = null, Encoding? encoding = null);
+
+        PlcResult<string> ReadString(string address, ushort length, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null);
+        Task<PlcResult<string>> ReadStringAsync(string address, ushort length, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null);
 
         PlcResult WriteString(string address, string value, byte? slaveId = null, Encoding? encoding = null);
         Task<PlcResult> WriteStringAsync(string address, string value, byte? slaveId = null, Encoding? encoding = null);

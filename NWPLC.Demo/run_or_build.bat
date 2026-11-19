@@ -13,27 +13,12 @@ echo.
 
 set "CSPROJ_PATH=NWPLC.Demo.csproj"
 set "EXE_RELEASE=bin\Release\net472\NWPLC.Demo.exe"
-set "EXE_DEBUG=bin\Debug\net472\NWPLC.Demo.exe"
 set "EXE_PATH=%EXE_RELEASE%"
 
 :: Pastikan file project tersedia
 if not exist "%CSPROJ_PATH%" goto CSPROJ_NOT_FOUND
 
-:: Jika argumen pertama adalah "rebuild" atau "build", paksa proses build ulang
-if /i "%~1"=="build" goto DO_BUILD
-if /i "%~1"=="rebuild" goto DO_BUILD
-
-:: Cek apakah file executable Release sudah ada
-if exist "%EXE_RELEASE%" set "EXE_PATH=%EXE_RELEASE%"
-if exist "%EXE_RELEASE%" goto RUN_APP
-
-:: Cek apakah file executable Debug sudah ada
-if exist "%EXE_DEBUG%" set "EXE_PATH=%EXE_DEBUG%"
-if exist "%EXE_DEBUG%" goto RUN_APP
-
-:DO_BUILD
-echo [INFO] File executable belum ditemukan atau diminta build ulang.
-echo [INFO] Melakukan build proyek %CSPROJ_PATH% (Release)...
+echo [INFO] Melakukan build proyek %CSPROJ_PATH% (Release) sebelum menjalankan aplikasi...
 echo.
 
 dotnet build "%CSPROJ_PATH%" -c Release
