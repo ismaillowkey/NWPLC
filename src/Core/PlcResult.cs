@@ -3,28 +3,28 @@ using System;
 namespace NWPLC
 {
     /// <summary>
-    /// Format standar response hasil operasi komunikasi PLC pada NWPLC.
-    /// Memiliki tiga properti utama: IsSuccess, Data, dan ErrorMessage.
+    /// Standard operation result response format for PLC communication in NWPLC.
+    /// Provides three primary properties: IsSuccess, Data, and ErrorMessage.
     /// </summary>
     public class PlcResult
     {
         /// <summary>
-        /// Status keberhasilan operasi (true jika sukses, false jika gagal).
+        /// Operation success status (true if successful, false if failed).
         /// </summary>
         public bool IsSuccess { get; set; }
 
         /// <summary>
-        /// Data kembalian operasi (berisi null pada operasi non-generik seperti Connect, Disconnect, atau Write).
+        /// Returned operation data (null for non-generic operations such as Connect, Disconnect, or Write).
         /// </summary>
         public object? Data { get; set; }
 
         /// <summary>
-        /// Pesan error ketika operasi gagal. Berisi string kosong jika operasi berhasil.
+        /// Error message when operation fails. Empty string if successful.
         /// </summary>
         public string ErrorMessage { get; set; } = string.Empty;
 
         /// <summary>
-        /// Alias untuk ErrorMessage demi kompatibilitas ke kode lama.
+        /// Alias for ErrorMessage for backward compatibility.
         /// </summary>
         public string Message
         {
@@ -39,12 +39,12 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Kode error numerik (0 = Sukses, negatif atau kode spesifik protokol jika gagal).
+        /// Numeric error code (0 = Success, negative or protocol-specific code on failure).
         /// </summary>
         public int ErrorCode { get; set; }
 
         /// <summary>
-        /// Inisialisasi instance baru dari PlcResult.
+        /// Initializes a new instance of <see cref="PlcResult"/>.
         /// </summary>
         public PlcResult()
         {
@@ -55,7 +55,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Inisialisasi instance PlcResult dengan parameter lengkap.
+        /// Initializes a new instance of <see cref="PlcResult"/> with complete parameters.
         /// </summary>
         public PlcResult(bool isSuccess, string errorMessage = "", int errorCode = 0)
         {
@@ -73,7 +73,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi sukses tanpa data kembalian (misalnya untuk Connect / Disconnect / Write).
+        /// Creates a successful operation result without return data (e.g. for Connect, Disconnect, or Write).
         /// </summary>
         public static PlcResult Ok()
         {
@@ -81,7 +81,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi sukses dengan pesan opsional.
+        /// Creates a successful operation result with an optional message.
         /// </summary>
         public static PlcResult Ok(string message)
         {
@@ -89,7 +89,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk Ok() demi kompatibilitas.
+        /// Alias for Ok() for backward compatibility.
         /// </summary>
         public static PlcResult Success(string message = "")
         {
@@ -97,7 +97,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi sukses yang membawa data strongly-typed.
+        /// Creates a successful operation result carrying strongly-typed data.
         /// </summary>
         public static PlcResult<T> Ok<T>(T data)
         {
@@ -105,7 +105,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk Ok&lt;T&gt;(data) demi kompatibilitas.
+        /// Alias for Ok&lt;T&gt;(data) for backward compatibility.
         /// </summary>
         public static PlcResult<T> Success<T>(T data)
         {
@@ -113,7 +113,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi gagal untuk non-generik dengan pesan error dan kode error.
+        /// Creates a failed non-generic operation result with error message and error code.
         /// </summary>
         public static PlcResult Fail(string errorMessage, int errorCode = -1)
         {
@@ -121,7 +121,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk Fail() demi kompatibilitas.
+        /// Alias for Fail() for backward compatibility.
         /// </summary>
         public static PlcResult Failure(string errorMessage, int errorCode = -1)
         {
@@ -129,7 +129,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi gagal untuk generik dengan pesan error dan kode error.
+        /// Creates a failed generic operation result with error message and error code.
         /// </summary>
         public static PlcResult<T> Fail<T>(string errorMessage, int errorCode = -1)
         {
@@ -137,7 +137,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk Fail&lt;T&gt;() demi kompatibilitas.
+        /// Alias for Fail&lt;T&gt;() for backward compatibility.
         /// </summary>
         public static PlcResult<T> Failure<T>(string errorMessage, int errorCode = -1)
         {
@@ -145,7 +145,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menampilkan representasi string dari hasil operasi.
+        /// Returns a string representation of the operation result.
         /// </summary>
         public override string ToString()
         {
@@ -160,7 +160,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Konversi implisit ke bool untuk kemudahan pengecekan kondisi if (result).
+        /// Implicit conversion to bool for convenient if (result) condition checking.
         /// </summary>
         public static implicit operator bool(PlcResult? result)
         {
@@ -173,16 +173,16 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Format standar response hasil operasi PLC yang mengembalikan data strongly-typed (T).
-    /// Memiliki tiga properti utama: IsSuccess, Data (tipe T), dan ErrorMessage.
+    /// Standard operation result response format carrying strongly-typed data (T).
+    /// Provides three primary properties: IsSuccess, Data (type T), and ErrorMessage.
     /// </summary>
-    /// <typeparam name="T">Tipe data hasil pembacaan (misal: bool, short, ushort, int, uint, float, double, string, atau array).</typeparam>
+    /// <typeparam name="T">Data type of the read result (e.g. bool, short, ushort, int, uint, float, double, string, or array).</typeparam>
     public class PlcResult<T> : PlcResult
     {
         private T _data = default!;
 
         /// <summary>
-        /// Data hasil pembacaan dengan tipe strongly-typed T.
+        /// Strongly-typed operation data of type T.
         /// </summary>
         public new T Data
         {
@@ -198,7 +198,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Alias untuk Data demi kompatibilitas ke kode lama.
+        /// Alias for Data for backward compatibility.
         /// </summary>
         public T Content
         {
@@ -213,7 +213,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Inisialisasi instance kosong PlcResult&lt;T&gt;.
+        /// Initializes an empty instance of <see cref="PlcResult{T}"/>.
         /// </summary>
         public PlcResult() : base(false, string.Empty, 0)
         {
@@ -221,7 +221,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Inisialisasi hasil operasi sukses dengan data.
+        /// Initializes a successful operation result with data.
         /// </summary>
         public PlcResult(T data) : base(true, string.Empty, 0)
         {
@@ -229,7 +229,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Inisialisasi hasil operasi dengan data, status sukses, pesan error, dan kode error.
+        /// Initializes an operation result with data, success status, error message, and error code.
         /// </summary>
         public PlcResult(T data, bool isSuccess, string errorMessage = "", int errorCode = 0)
             : base(isSuccess, errorMessage, errorCode)
@@ -238,7 +238,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi sukses yang membawa data strongly-typed.
+        /// Creates a successful operation result carrying strongly-typed data.
         /// </summary>
         public static PlcResult<T> Ok(T data)
         {
@@ -246,7 +246,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat hasil operasi gagal untuk tipe T.
+        /// Creates a failed operation result for type T.
         /// </summary>
         public new static PlcResult<T> Fail(string errorMessage, int errorCode = -1)
         {
@@ -254,7 +254,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menampilkan representasi string dari hasil operasi dan datanya.
+        /// Returns a string representation of the operation result and its data.
         /// </summary>
         public override string ToString()
         {

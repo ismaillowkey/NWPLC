@@ -6,19 +6,19 @@ using NWPLC;
 namespace NWPLC.ExampleConsole
 {
     /// <summary>
-    /// Contoh lengkap penggunaan protokol Modbus TCP (<see cref="NWModbusTcp"/>).
-    /// Mencakup koneksi, baca/tulis Bit (Coil/Discrete Input), Word (Holding/Input Register),
-    /// Bit-in-Word, 32-bit/64-bit, Float/Double, String, serta Multi-Slave Gateway.
+    /// Comprehensive example of Modbus TCP protocol (<see cref="NWModbusTcp"/>).
+    /// Covers connection, reading/writing Bit (Coil/Discrete Input), Word (Holding/Input Register),
+    /// Bit-in-Word, 32-bit/64-bit, Float/Double, String, and Multi-Slave Gateway.
     /// </summary>
     public static class ModbusExample
     {
         public static async Task RunAsync()
         {
             Console.WriteLine("============================================================");
-            Console.WriteLine(" [1] CONTOH PROTOKOL MODBUS TCP (NWModbusTcp)");
+            Console.WriteLine(" [1] MODBUS TCP PROTOCOL EXAMPLE (NWModbusTcp)");
             Console.WriteLine("============================================================");
 
-            // Inisialisasi klien Modbus TCP
+            // Initialize Modbus TCP client
             // Default: port = 502, slaveId = 1, zeroBasedAddressing = false (1-based), autoReconnect = false
             using (NWModbusTcp plc = new NWModbusTcp(
                 ipAddress: "127.0.0.1",
@@ -27,33 +27,33 @@ namespace NWPLC.ExampleConsole
                 zeroBasedAddressing: false,
                 autoReconnect: false))
             {
-                // Konfigurasi timeout dan urutan word (ByteOrder)
+                // Configure timeout and word order (ByteOrder)
                 plc.ConnectTimeout = 3000;
                 plc.ReceiveTimeout = 3000;
                 plc.ByteOrder = EndianFormat.CDAB;
 
-                Console.WriteLine("Mencoba koneksi ke Modbus TCP (" + plc.IpAddress + ":" + plc.Port + ")...");
+                Console.WriteLine("Connecting to Modbus TCP (" + plc.IpAddress + ":" + plc.Port + ")...");
                 PlcResult connectResult = await plc.ConnectAsync();
 
                 if (!connectResult.IsSuccess)
                 {
-                    Console.WriteLine("[Gagal Konek] " + connectResult.ErrorMessage);
+                    Console.WriteLine("[Connection Failed] " + connectResult.ErrorMessage);
                     return;
                 }
 
-                Console.WriteLine("[Berhasil Konek] Status IsConnected: " + plc.IsConnected);
+                Console.WriteLine("[Connected] IsConnected status: " + plc.IsConnected);
 
                 // ------------------------------------------------------------
-                // A. BACA & TULIS COIL / BIT (0x / 1x / Bit-in-Word 4x1.5)
+                // A. READ & WRITE COIL / BIT (0x / 1x / Bit-in-Word 4x1.5)
                 // ------------------------------------------------------------
                 PlcResult writeCoil = await plc.WriteBoolAsync("0x1", true);
                 if (writeCoil.IsSuccess)
                 {
-                    Console.WriteLine("WriteBool 0x1 = true berhasil.");
+                    Console.WriteLine("WriteBool 0x1 = true succeeded.");
                 }
                 else
                 {
-                    Console.WriteLine("WriteBool 0x1 gagal: " + writeCoil.ErrorMessage);
+                    Console.WriteLine("WriteBool 0x1 failed: " + writeCoil.ErrorMessage);
                 }
 
                 PlcResult<bool> readCoil = await plc.ReadBoolAsync("0x1");
@@ -62,7 +62,7 @@ namespace NWPLC.ExampleConsole
                     Console.WriteLine("ReadBool 0x1 = " + readCoil.Data);
                 }
 
-                // Akses Bit di dalam Holding Register (Bit-in-Word: bit ke-5 pada register 4x1)
+                // Bit access within Holding Register (Bit-in-Word: 5th bit on register 4x1)
                 await plc.WriteBoolAsync("4x1.5", true);
                 PlcResult<bool> readBitInWord = await plc.ReadBoolAsync("4x1.5");
                 if (readBitInWord.IsSuccess)
@@ -71,7 +71,7 @@ namespace NWPLC.ExampleConsole
                 }
 
                 // ------------------------------------------------------------
-                // B. BACA & TULIS REGISTER 16-BIT, 32-BIT, FLOAT, & STRING
+                // B. READ & WRITE 16-BIT, 32-BIT REGISTER, FLOAT, & STRING
                 // ------------------------------------------------------------
                 // 16-bit Signed Short (Int16)
                 await plc.WriteInt16Async("4x10", 1234);
@@ -87,10 +87,10 @@ namespace NWPLC.ExampleConsole
                 PlcResult<short[]> rBatch = await plc.ReadInt16Async("4x20", quantity: 4);
                 if (rBatch.IsSuccess && rBatch.Data != null)
                 {
-                    Console.WriteLine("ReadInt16 Batch 4x20 (4 word) = " + string.Join(", ", rBatch.Data));
+                    Console.WriteLine("ReadInt16 Batch 4x20 (4 words) = " + string.Join(", ", rBatch.Data));
                 }
 
-                // 32-bit Float (2 Register: 4x30 dan 4x31)
+                // 32-bit Float (2 Registers: 4x30 and 4x31)
                 await plc.WriteFloatAsync("4x30", 123.45f);
                 PlcResult<float> rFloat = await plc.ReadFloatAsync("4x30");
                 if (rFloat.IsSuccess)
@@ -98,7 +98,7 @@ namespace NWPLC.ExampleConsole
                     Console.WriteLine("ReadFloat 4x30 = " + rFloat.Data);
                 }
 
-                // String ASCII
+                // ASCII String
                 await plc.WriteStringAsync("4x50", "NWPLC-MODBUS", encoding: Encoding.ASCII);
                 PlcResult<string> rStr = await plc.ReadStringAsync("4x50", length: 12, encoding: Encoding.ASCII);
                 if (rStr.IsSuccess)
@@ -107,16 +107,16 @@ namespace NWPLC.ExampleConsole
                 }
 
                 // ------------------------------------------------------------
-                // C. MULTI-SLAVE GATEWAY (Satu Koneksi TCP ke Banyak Slave ID)
+                // C. MULTI-SLAVE GATEWAY (Single TCP Connection to Multiple Slave IDs)
                 // ------------------------------------------------------------
-                // Cara 1: Melalui parameter opsional slaveId
+                // Method 1: Via optional slaveId parameter
                 PlcResult<short> slave2Val = await plc.ReadInt16Async("4x1", slaveId: 2);
                 if (slave2Val.IsSuccess)
                 {
                     Console.WriteLine("Slave 2 (via parameter) 4x1 = " + slave2Val.Data);
                 }
 
-                // Cara 2: Melalui prefix alamat "2#4x1" atau "s=3;4x1"
+                // Method 2: Via address prefix "2#4x1" or "s=3;4x1"
                 PlcResult<short> slave3Val = await plc.ReadInt16Async("s=3;4x1");
                 if (slave3Val.IsSuccess)
                 {
@@ -124,7 +124,7 @@ namespace NWPLC.ExampleConsole
                 }
 
                 await plc.DisconnectAsync();
-                Console.WriteLine("Koneksi Modbus TCP ditutup.");
+                Console.WriteLine("Modbus TCP connection closed.");
             }
         }
     }

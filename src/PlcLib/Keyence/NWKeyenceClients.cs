@@ -10,8 +10,9 @@ using NWPLC.PlcLib.Keyence;
 namespace NWPLC
 {
     /// <summary>
-    /// Klien komunikasi Ethernet (TCP dan UDP) untuk PLC Keyence KV-Series (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
-    /// Mengimplementasikan protokol Keyence Host Link ASCII pada Port default 8501.
+    /// Ethernet communication client (TCP and UDP) for Keyence KV-Series PLC (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
+    /// Implements Keyence Host Link ASCII protocol on default Port 8501.
+    /// Compatible with and aligned to C++ driver specification KEYENCE_KV5000.dll (Weintek EasyBuilder Pro).
     /// </summary>
     public class NWKeyenceEthernet : PlcClientBase
     {
@@ -23,17 +24,17 @@ namespace NWPLC
         private IPEndPoint? _remoteEndPoint;
 
         /// <summary>
-        /// Alamat IP PLC Keyence (Default: "192.168.0.10").
+        /// Keyence PLC IP address (Default: "192.168.0.10").
         /// </summary>
         public string IpAddress { get; set; }
 
         /// <summary>
-        /// Port komunikasi Keyence Host Link (Default: 8501).
+        /// Keyence Host Link communication port (Default: 8501).
         /// </summary>
         public int Port { get; set; }
 
         /// <summary>
-        /// Menentukan apakah menggunakan mode UDP (Default: false / TCP).
+        /// Determines whether to use UDP mode (Default: false / TCP).
         /// </summary>
         public bool IsUdp { get; set; }
 
@@ -66,7 +67,8 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWKeyenceEthernet"/> (AutoReconnect default: false, ByteOrder default: ABCD).
+        /// Initializes a new instance of <see cref="NWKeyenceEthernet"/> (Default AutoReconnect: false, Default ByteOrder: ABCD).
+        /// Protocol frames and memory addressing are aligned with C++ driver specification KEYENCE_KV5000.dll.
         /// </summary>
         public NWKeyenceEthernet(
             string ipAddress = "192.168.0.10",
@@ -263,7 +265,7 @@ namespace NWPLC
         #region Command Pipeline
 
         /// <summary>
-        /// Mengeksekusi perintah ASCII mentah Keyence Host Link secara synchronous.
+        /// Executes a raw Keyence Host Link ASCII command synchronously.
         /// </summary>
         public PlcResult<string> ExecuteCommand(string command)
         {
@@ -340,7 +342,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengeksekusi perintah ASCII mentah Keyence Host Link secara asynchronous.
+        /// Executes a raw Keyence Host Link ASCII command asynchronously.
         /// </summary>
         public async Task<PlcResult<string>> ExecuteCommandAsync(string command)
         {
@@ -505,7 +507,7 @@ namespace NWPLC
         #region Keyence CPU Specific Operations
 
         /// <summary>
-        /// Menanyakan nama model CPU PLC Keyence (misal "KV-5000").
+        /// Queries the Keyence PLC CPU model name (e.g. "KV-5000").
         /// </summary>
         public PlcResult<string> GetCpuModel()
         {
@@ -531,7 +533,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menanyakan nama model CPU PLC Keyence secara asynchronous.
+        /// Queries the Keyence PLC CPU model name asynchronously.
         /// </summary>
         public async Task<PlcResult<string>> GetCpuModelAsync()
         {
@@ -557,7 +559,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menanyakan mode operasi PLC Keyence saat ini (RUN atau PROGRAM).
+        /// Queries the current Keyence PLC operating mode (RUN or PROGRAM).
         /// </summary>
         public PlcResult<KeyencePlcMode> GetPlcMode()
         {
@@ -590,7 +592,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menanyakan mode operasi PLC Keyence secara asynchronous.
+        /// Queries the Keyence PLC operating mode asynchronously.
         /// </summary>
         public async Task<PlcResult<KeyencePlcMode>> GetPlcModeAsync()
         {
@@ -623,7 +625,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengubah mode operasi PLC Keyence (RUN atau PROGRAM).
+        /// Changes Keyence PLC operating mode (RUN or PROGRAM).
         /// </summary>
         public PlcResult SetPlcMode(KeyencePlcMode mode)
         {
@@ -644,7 +646,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengubah mode operasi PLC Keyence secara asynchronous.
+        /// Changes Keyence PLC operating mode asynchronously.
         /// </summary>
         public async Task<PlcResult> SetPlcModeAsync(KeyencePlcMode mode)
         {
@@ -665,7 +667,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengubah 1 bit relay menjadi ON (1) menggunakan perintah ST.
+        /// Turns a single relay bit ON (1) using the ST command.
         /// </summary>
         public PlcResult SetBit(string address)
         {
@@ -696,7 +698,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengubah 1 bit relay menjadi ON secara asynchronous.
+        /// Turns a single relay bit ON asynchronously.
         /// </summary>
         public async Task<PlcResult> SetBitAsync(string address)
         {
@@ -727,7 +729,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengubah 1 bit relay menjadi OFF (0) menggunakan perintah RS.
+        /// Turns a single relay bit OFF (0) using the RS command.
         /// </summary>
         public PlcResult ResetBit(string address)
         {
@@ -758,7 +760,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengubah 1 bit relay menjadi OFF secara asynchronous.
+        /// Turns a single relay bit OFF asynchronously.
         /// </summary>
         public async Task<PlcResult> ResetBitAsync(string address)
         {
@@ -1405,12 +1407,14 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi Keyence KV-Series PLC menggunakan protokol Host Link melalui TCP (Default Port: 8501).
+    /// Keyence KV-Series PLC communication client using Host Link protocol over TCP (Default Port: 8501).
+    /// Compatible with C++ driver KEYENCE_KV5000.dll (KV-5000/3000/7000/8000/Nano).
     /// </summary>
     public class NWKeyenceTcp : NWKeyenceEthernet
     {
         /// <summary>
-        /// Membuat instance baru <see cref="NWKeyenceTcp"/>.
+        /// Initializes a new instance of <see cref="NWKeyenceTcp"/>.
+        /// Compatible with C++ driver KEYENCE_KV5000.dll.
         /// </summary>
         public NWKeyenceTcp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
             : base(ipAddress, port, isUdp: false, autoReconnect: autoReconnect)
@@ -1419,12 +1423,14 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi Keyence KV-Series PLC menggunakan protokol Host Link melalui UDP (Default Port: 8501).
+    /// Keyence KV-Series PLC communication client using Host Link protocol over UDP (Default Port: 8501).
+    /// Compatible with C++ driver KEYENCE_KV5000.dll (KV-5000/3000/7000/8000/Nano).
     /// </summary>
     public class NWKeyenceUdp : NWKeyenceEthernet
     {
         /// <summary>
-        /// Membuat instance baru <see cref="NWKeyenceUdp"/>.
+        /// Initializes a new instance of <see cref="NWKeyenceUdp"/>.
+        /// Compatible with C++ driver KEYENCE_KV5000.dll.
         /// </summary>
         public NWKeyenceUdp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
             : base(ipAddress, port, isUdp: true, autoReconnect: autoReconnect)
@@ -1433,12 +1439,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWKeyenceEthernet"/>.
+    /// Backward-compatible alias class for <see cref="NWKeyenceEthernet"/>.
     /// </summary>
     public class KeyenceEthernet : NWKeyenceEthernet
     {
         /// <summary>
-        /// Membuat instance baru <see cref="KeyenceEthernet"/>.
+        /// Initializes a new instance of <see cref="KeyenceEthernet"/>.
         /// </summary>
         public KeyenceEthernet(string ipAddress = "192.168.0.10", int port = 8501, bool isUdp = false, bool autoReconnect = false)
             : base(ipAddress, port, isUdp, autoReconnect)

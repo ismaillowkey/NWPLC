@@ -4,35 +4,35 @@ using System.Globalization;
 namespace NWPLC.PlcLib.Keyence
 {
     /// <summary>
-    /// Pengurai alamat (Address Parser) untuk Keyence KV-Series PLC.
-    /// Mendukung DM, EM, FM, ZF, W, TM, CM, VM, R, B, MR, LR, CR, VB, TS, TC, CS, CC, CTH, CTC,
-    /// akses bit di dalam word (DM100.5), serta akhiran tipe (.U, .S, .D, .L, .F, .DF, .H).
+    /// Address Parser for Keyence KV-Series PLC.
+    /// Supports DM, EM, FM, ZF, W, TM, CM, VM, R, B, MR, LR, CR, VB, TS, TC, CS, CC, CTH, CTC,
+    /// bit-within-word access (DM100.5), and type suffixes (.U, .S, .D, .L, .F, .DF, .H).
     /// </summary>
     public class KeyenceAddress
     {
-        /// <summary>String alamat asli yang dimasukkan pengguna.</summary>
+        /// <summary>Original raw address string entered by the user.</summary>
         public string OriginalAddress { get; }
 
-        /// <summary>Keluarga perangkat Keyence.</summary>
+        /// <summary>Keyence device memory family.</summary>
         public KeyenceDeviceType DeviceType { get; }
 
-        /// <summary>Indeks perangkat.</summary>
+        /// <summary>Device numeric index.</summary>
         public int DeviceIndex { get; }
 
-        /// <summary>Kode perangkat terformat untuk perintah Keyence Host Link.</summary>
+        /// <summary>Formatted device code for Keyence Host Link commands.</summary>
         public string DeviceCode { get; }
 
-        /// <summary>Menunjukkan apakah alamat ini bertipe bit.</summary>
+        /// <summary>Indicates whether this address is a bit type.</summary>
         public bool IsBit { get; }
 
-        /// <summary>Indeks bit di dalam word 16-bit (0-15), atau -1 jika bukan akses bit-dalam-word.</summary>
+        /// <summary>Bit index within a 16-bit word (0-15), or -1 if not bit-in-word access.</summary>
         public int BitIndex { get; }
 
-        /// <summary>Akhiran format data Keyence (.U, .S, .D, dll).</summary>
+        /// <summary>Keyence data format suffix (.U, .S, .D, etc.).</summary>
         public KeyenceDataFormat DataFormat { get; }
 
         /// <summary>
-        /// Membuat instance baru <see cref="KeyenceAddress"/>.
+        /// Initializes a new instance of <see cref="KeyenceAddress"/>.
         /// </summary>
         public KeyenceAddress(
             string originalAddress,
@@ -53,7 +53,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Mengurai string alamat Keyence menjadi objek <see cref="KeyenceAddress"/>.
+        /// Parses a Keyence address string into a <see cref="KeyenceAddress"/> object.
         /// </summary>
         public static KeyenceAddress Parse(string address)
         {
@@ -64,7 +64,7 @@ namespace NWPLC.PlcLib.Keyence
 
             string workingAddress = address.Trim();
 
-            // Abaikan awalan station jika disertakan (contoh: "1#DM100" atau "s=1;DM100")
+            // Ignore station prefix if included (e.g. "1#DM100" or "s=1;DM100")
             if (workingAddress.StartsWith("s=", StringComparison.OrdinalIgnoreCase))
             {
                 int semiIdx = workingAddress.IndexOf(';');
@@ -352,7 +352,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Mengembalikan representasi string dari alamat Keyence.
+        /// Returns a string representation of the Keyence address.
         /// </summary>
         public override string ToString()
         {

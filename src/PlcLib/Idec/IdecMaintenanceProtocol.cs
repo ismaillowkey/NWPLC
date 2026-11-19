@@ -5,30 +5,30 @@ using System.Text;
 namespace NWPLC.PlcLib.Idec
 {
     /// <summary>
-    /// Pembentuk dan pemroses frame protokol IDEC Computer Link / Maintenance ASCII (Port 2101).
+    /// Frame builder and parser for IDEC Computer Link / Maintenance ASCII protocol (Port 2101).
     /// </summary>
     public static class IdecMaintenanceProtocol
     {
-        /// <summary>Karakter kontrol ENQ (0x05).</summary>
+        /// <summary>ENQ control character (0x05).</summary>
         public const byte ENQ = 0x05;
 
-        /// <summary>Karakter kontrol STX (0x02).</summary>
+        /// <summary>STX control character (0x02).</summary>
         public const byte STX = 0x02;
 
-        /// <summary>Karakter kontrol ETX (0x03).</summary>
+        /// <summary>ETX control character (0x03).</summary>
         public const byte ETX = 0x03;
 
-        /// <summary>Karakter kontrol ACK (0x06).</summary>
+        /// <summary>ACK control character (0x06).</summary>
         public const byte ACK = 0x06;
 
-        /// <summary>Karakter kontrol NAK (0x15).</summary>
+        /// <summary>NAK control character (0x15).</summary>
         public const byte NAK = 0x15;
 
-        /// <summary>Karakter kontrol CR (0x0D).</summary>
+        /// <summary>CR control character (0x0D).</summary>
         public const byte CR = 0x0D;
 
         /// <summary>
-        /// Menghitung BCC (Block Check Character) untuk paket IDEC ASCII dengan operasi XOR.
+        /// Calculates BCC (Block Check Character) for IDEC ASCII packet via XOR operation.
         /// </summary>
         public static string CalculateBcc(byte[] buffer, int offset, int length)
         {
@@ -42,7 +42,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat paket pesan baca register/word untuk protokol Maintenance IDEC.
+        /// Builds a read register/word message packet for IDEC Maintenance protocol.
         /// </summary>
         public static byte[] BuildReadWordFrame(byte station, IdecAddress address, ushort wordCount)
         {
@@ -79,7 +79,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat paket pesan baca bit/relay untuk protokol Maintenance IDEC.
+        /// Builds a read bit/relay message packet for IDEC Maintenance protocol.
         /// </summary>
         public static byte[] BuildReadBitFrame(byte station, IdecAddress address, ushort bitCount)
         {
@@ -114,7 +114,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat paket pesan tulis satu atau beberapa register/word untuk protokol Maintenance IDEC.
+        /// Builds a write single or multiple registers/words message packet for IDEC Maintenance protocol.
         /// </summary>
         public static byte[] BuildWriteWordFrame(byte station, IdecAddress address, ushort[] values)
         {
@@ -156,7 +156,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat paket pesan tulis bit/relay untuk protokol Maintenance IDEC.
+        /// Builds a write bit/relay message packet for IDEC Maintenance protocol.
         /// </summary>
         public static byte[] BuildWriteBitFrame(byte station, IdecAddress address, bool value)
         {
@@ -200,7 +200,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Validasi dan ekstraksi respon data word dari frame balasan PLC IDEC.
+        /// Validates and extracts word data response from IDEC PLC reply frame.
         /// </summary>
         public static PlcResult<ushort[]> ParseReadWordResponse(byte[] response, int length, ushort expectedCount)
         {

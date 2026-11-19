@@ -3,8 +3,8 @@ using System;
 namespace NWPLC.PlcLib.Haiwell
 {
     /// <summary>
-    /// Jenis memori / perangkat pada Haiwell PLC (Cloud, AT, BT, HT, FT Series).
-    /// Dipetakan secara otomatis ke alamat Coil, Discrete Input, Input Register, dan Holding Register Modbus.
+    /// Device / memory types for Haiwell PLC (Cloud, AT, BT, HT, FT Series).
+    /// Automatically mapped to Modbus Coil, Discrete Input, Input Register, and Holding Register addresses.
     /// </summary>
     public enum HaiwellDeviceType
     {
@@ -95,22 +95,22 @@ namespace NWPLC.PlcLib.Haiwell
     }
 
     /// <summary>
-    /// Media transport komunikasi untuk Haiwell PLC.
+    /// Communication transport media for Haiwell PLC.
     /// </summary>
     public enum HaiwellTransportType
     {
         /// <summary>
-        /// Modbus TCP melalui Ethernet (Default Port: 502).
+        /// Modbus TCP over Ethernet (Default Port: 502).
         /// </summary>
         Tcp,
 
         /// <summary>
-        /// Modbus UDP melalui Ethernet (Default Port: 502).
+        /// Modbus UDP over Ethernet (Default Port: 502).
         /// </summary>
         Udp,
 
         /// <summary>
-        /// Modbus RTU melalui Serial RS-232 / RS-485.
+        /// Modbus RTU over Serial RS-232 / RS-485.
         /// </summary>
         SerialRtu
     }

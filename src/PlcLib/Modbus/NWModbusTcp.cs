@@ -8,8 +8,8 @@ using NWPLC.PlcLib.Modbus;
 namespace NWPLC
 {
     /// <summary>
-    /// Klien komunikasi Modbus TCP standar industri (mendukung Single Slave maupun Multi-Slave Gateway TCP-ke-RTU).
-    /// Mendukung pengalamatan 0x, 1x, 3x, 4x, 6x, bit-in-register, Modicon 5/6-digit, serta awalan slave ("2#4x1" atau "s=2;4x1").
+    /// Industry-standard Modbus TCP communication client (supports both Single Slave and Multi-Slave TCP-to-RTU Gateways).
+    /// Supports 0x, 1x, 3x, 4x, 6x, bit-in-register, Modicon 5/6-digit, and slave prefixes ("2#4x1" or "s=2;4x1").
     /// </summary>
     public class NWModbusTcp : PlcClientBase
     {
@@ -19,17 +19,17 @@ namespace NWPLC
         private NetworkStream? _networkStream;
 
         /// <summary>
-        /// Menentukan apakah pengalamatan bersifat 0-based (Default: false / 1-based, di mana alamat 1 = offset 0).
+        /// Determines whether addressing is 0-based (Default: false / 1-based, where address 1 = offset 0).
         /// </summary>
         public bool ZeroBasedAddressing { get; set; } = false;
 
         /// <summary>
-        /// Alamat IP perangkat Modbus TCP atau Gateway Modbus.
+        /// IP address of the Modbus TCP device or gateway.
         /// </summary>
         public string IpAddress { get; set; } = "192.168.0.1";
 
         /// <summary>
-        /// Port komunikasi Modbus TCP (Default: 502).
+        /// Modbus TCP communication port (Default: 502).
         /// </summary>
         public int Port { get; set; } = 502;
 
@@ -53,13 +53,13 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWModbusTcp"/>.
+        /// Initializes a new instance of <see cref="NWModbusTcp"/>.
         /// </summary>
-        /// <param name="ipAddress">Alamat IP perangkat atau gateway Modbus TCP.</param>
-        /// <param name="port">Port TCP (Default: 502).</param>
-        /// <param name="slaveId">Slave ID / Unit ID default (Default: 1).</param>
-        /// <param name="zeroBasedAddressing">Apakah menggunakan pengalamatan berbasis 0 (Default: false / 1-based).</param>
-        /// <param name="autoReconnect">Apakah otomatis menyambung ulang saat koneksi putus (Default: false).</param>
+        /// <param name="ipAddress">IP address of the Modbus TCP device or gateway.</param>
+        /// <param name="port">TCP Port (Default: 502).</param>
+        /// <param name="slaveId">Default Slave ID / Unit ID (Default: 1).</param>
+        /// <param name="zeroBasedAddressing">Whether to use 0-based addressing (Default: false / 1-based).</param>
+        /// <param name="autoReconnect">Whether to automatically reconnect on connection loss (Default: false).</param>
         public NWModbusTcp(
             string ipAddress = "192.168.0.1",
             int port = 502,
@@ -268,7 +268,7 @@ namespace NWPLC
             {
                 PlcResult<byte[]> result = SendAndReceiveInternal(request, expectedTxId, expectedFc);
 
-                // Reconnect otomatis hanya jika AutoReconnect == true dan socket benar-benar terputus
+                // Reconnect automatically only if AutoReconnect == true and socket is disconnected
                 if (!result.IsSuccess && AutoReconnect && !IsConnected)
                 {
                     PlcResult reconnected = ConnectCoreSync();
@@ -298,13 +298,13 @@ namespace NWPLC
                 _networkStream.ReadTimeout = ReceiveTimeout;
                 _networkStream.WriteTimeout = ReceiveTimeout;
 
-                // Bersihkan sisa byte terlambat dari transaksi sebelumnya (penting untuk gateway multi-slave)
+                // Drain residual bytes from previous transactions (important for multi-slave gateways)
                 DrainAvailableBytes(_networkStream);
 
                 _networkStream.Write(request, 0, request.Length);
                 _networkStream.Flush();
 
-                // Baca frame respons (lewati jika ada frame terlambat dengan TxId lama)
+                // Read response frame (skip stale frames with old TxIds)
                 int maxStaleFrames = 3;
                 for (int attempt = 0; attempt <= maxStaleFrames; attempt++)
                 {
@@ -334,7 +334,7 @@ namespace NWPLC
                     ushort respTxId = (ushort)((mbap[0] << 8) | mbap[1]);
                     if (respTxId != expectedTxId && attempt < maxStaleFrames && _networkStream.DataAvailable)
                     {
-                        // Abaikan paket terlambat dari slave sebelumnya dan baca paket berikutnya
+                        // Ignore stale packet from previous slave and read next packet
                         continue;
                     }
 
@@ -355,8 +355,8 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                // Jika terjadi timeout pada salah satu slave di belakang gateway dan AutoReconnect == false,
-                // jangan putus socket TCP ke gateway selama socket masih hidup.
+                // If timeout occurs on a slave behind gateway and AutoReconnect == false,
+                // do not disconnect TCP socket to the gateway as long as socket is still alive.
                 bool isTimeout = IsTimeoutException(ex);
                 if (!isTimeout || AutoReconnect || _tcpClient == null || !_tcpClient.Connected)
                 {
@@ -496,8 +496,8 @@ namespace NWPLC
             int totalRead = 0;
             while (totalRead < count)
             {
-                // Tunggu hingga data tersedia atau socket ditutup sebelum memanggil ReadAsync,
-                // agar pembatalan CancellationToken saat slave RS485 timeout TIDAK membatalkan/merusak state socket TCP ke gateway.
+                // Wait until data is available or socket is closed before calling ReadAsync,
+                // so that cancellation of CancellationToken on RS485 slave timeout does NOT cancel/corrupt TCP socket state to the gateway.
                 while (!stream.DataAvailable)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -505,7 +505,7 @@ namespace NWPLC
                     {
                         if (_tcpClient.Client.Poll(0, SelectMode.SelectRead) && _tcpClient.Client.Available == 0)
                         {
-                            // Remote host menutup koneksi TCP secara normal
+                            // Remote host closed TCP connection normally
                             return totalRead;
                         }
                     }
@@ -527,7 +527,7 @@ namespace NWPLC
         #region Standard Modbus Function Codes (FC 01, 02, 03, 04, 05, 06, 15, 16)
 
         /// <summary>
-        /// Membaca Coil menggunakan Function Code 01.
+        /// Reads coils using Function Code 01.
         /// </summary>
         public virtual PlcResult<bool[]> ReadCoils(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -545,7 +545,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Coil secara asynchronous menggunakan Function Code 01.
+        /// Reads coils asynchronously using Function Code 01.
         /// </summary>
         public virtual async Task<PlcResult<bool[]>> ReadCoilsAsync(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -563,7 +563,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Discrete Input menggunakan Function Code 02.
+        /// Reads discrete inputs using Function Code 02.
         /// </summary>
         public virtual PlcResult<bool[]> ReadDiscreteInputs(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -581,7 +581,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Discrete Input secara asynchronous menggunakan Function Code 02.
+        /// Reads discrete inputs asynchronously using Function Code 02.
         /// </summary>
         public virtual async Task<PlcResult<bool[]>> ReadDiscreteInputsAsync(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -599,7 +599,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Holding Register menggunakan Function Code 03.
+        /// Reads holding registers using Function Code 03.
         /// </summary>
         public virtual PlcResult<ushort[]> ReadHoldingRegisters(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -617,7 +617,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Holding Register secara asynchronous menggunakan Function Code 03.
+        /// Reads holding registers asynchronously using Function Code 03.
         /// </summary>
         public virtual async Task<PlcResult<ushort[]>> ReadHoldingRegistersAsync(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -635,7 +635,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Input Register menggunakan Function Code 04.
+        /// Reads input registers using Function Code 04.
         /// </summary>
         public virtual PlcResult<ushort[]> ReadInputRegisters(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -653,7 +653,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca Input Register secara asynchronous menggunakan Function Code 04.
+        /// Reads input registers asynchronously using Function Code 04.
         /// </summary>
         public virtual async Task<PlcResult<ushort[]>> ReadInputRegistersAsync(ushort startAddress, ushort quantity, byte? slaveId = null)
         {
@@ -671,7 +671,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis 1 Coil menggunakan Function Code 05.
+        /// Writes a single coil using Function Code 05.
         /// </summary>
         public virtual PlcResult WriteSingleCoil(ushort address, bool value, byte? slaveId = null)
         {
@@ -689,7 +689,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis 1 Coil secara asynchronous menggunakan Function Code 05.
+        /// Writes a single coil asynchronously using Function Code 05.
         /// </summary>
         public virtual async Task<PlcResult> WriteSingleCoilAsync(ushort address, bool value, byte? slaveId = null)
         {
@@ -707,7 +707,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis 1 Holding Register menggunakan Function Code 06.
+        /// Writes a single holding register using Function Code 06.
         /// </summary>
         public virtual PlcResult WriteSingleRegister(ushort address, ushort value, byte? slaveId = null)
         {
@@ -725,7 +725,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis 1 Holding Register secara asynchronous menggunakan Function Code 06.
+        /// Writes a single holding register asynchronously using Function Code 06.
         /// </summary>
         public virtual async Task<PlcResult> WriteSingleRegisterAsync(ushort address, ushort value, byte? slaveId = null)
         {
@@ -743,7 +743,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis banyak Coil menggunakan Function Code 15 (0x0F).
+        /// Writes multiple coils using Function Code 15 (0x0F).
         /// </summary>
         public virtual PlcResult WriteMultipleCoils(ushort startAddress, bool[] values, byte? slaveId = null)
         {
@@ -761,7 +761,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis banyak Coil secara asynchronous menggunakan Function Code 15 (0x0F).
+        /// Writes multiple coils asynchronously using Function Code 15 (0x0F).
         /// </summary>
         public virtual async Task<PlcResult> WriteMultipleCoilsAsync(ushort startAddress, bool[] values, byte? slaveId = null)
         {
@@ -779,7 +779,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis banyak Holding Register menggunakan Function Code 16 (0x10).
+        /// Writes multiple holding registers using Function Code 16 (0x10).
         /// </summary>
         public virtual PlcResult WriteMultipleRegisters(ushort startAddress, ushort[] values, byte? slaveId = null)
         {
@@ -797,7 +797,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menulis banyak Holding Register secara asynchronous menggunakan Function Code 16 (0x10).
+        /// Writes multiple holding registers asynchronously using Function Code 16 (0x10).
         /// </summary>
         public virtual async Task<PlcResult> WriteMultipleRegistersAsync(ushort startAddress, ushort[] values, byte? slaveId = null)
         {
@@ -1360,12 +1360,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWModbusTcp"/>.
+    /// Backward-compatible alias class for <see cref="NWModbusTcp"/>.
     /// </summary>
     public class ModbusTcpClient : NWModbusTcp
     {
         /// <summary>
-        /// Membuat instance baru <see cref="ModbusTcpClient"/>.
+        /// Initializes a new instance of <see cref="ModbusTcpClient"/>.
         /// </summary>
         public ModbusTcpClient(
             string ipAddress = "192.168.0.1",

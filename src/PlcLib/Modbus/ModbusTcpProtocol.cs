@@ -4,14 +4,14 @@ using System.Threading;
 namespace NWPLC.PlcLib.Modbus
 {
     /// <summary>
-    /// Pembangun (Builder) dan pengurai (Parser) untuk paket data Modbus TCP Application Data Unit (ADU).
+    /// Builder and parser for Modbus TCP Application Data Unit (ADU) packets.
     /// </summary>
     public static class ModbusTcpProtocol
     {
         private static int _transactionCounter = 0;
 
         /// <summary>
-        /// Menghasilkan Transaction ID 16-bit yang bertambah secara thread-safe.
+        /// Generates a thread-safe incrementing 16-bit Transaction ID.
         /// </summary>
         public static ushort NextTransactionId()
         {
@@ -22,7 +22,7 @@ namespace NWPLC.PlcLib.Modbus
         #region Frame Builders
 
         /// <summary>
-        /// Membangun frame pembacaan standar Modbus TCP (FC 01, 02, 03, atau 04).
+        /// Builds a standard Modbus TCP read frame (FC 01, 02, 03, or 04).
         /// </summary>
         public static byte[] BuildReadFrame(ushort txId, byte unitId, ModbusFunctionCode fc, ushort startAddress, ushort quantity)
         {
@@ -48,7 +48,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Membangun frame penulisan 1 Coil (FC 05).
+        /// Builds a Write Single Coil frame (FC 05).
         /// </summary>
         public static byte[] BuildWriteSingleCoilFrame(ushort txId, byte unitId, ushort address, bool value)
         {
@@ -83,7 +83,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Membangun frame penulisan 1 Holding Register (FC 06).
+        /// Builds a Write Single Holding Register frame (FC 06).
         /// </summary>
         public static byte[] BuildWriteSingleRegisterFrame(ushort txId, byte unitId, ushort address, ushort value)
         {
@@ -109,7 +109,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Membangun frame penulisan banyak Coil (FC 15 / 0x0F).
+        /// Builds a Write Multiple Coils frame (FC 15 / 0x0F).
         /// </summary>
         public static byte[] BuildWriteMultipleCoilsFrame(ushort txId, byte unitId, ushort startAddress, bool[] values)
         {
@@ -157,7 +157,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Membangun frame penulisan banyak Holding Register (FC 16 / 0x10).
+        /// Builds a Write Multiple Holding Registers frame (FC 16 / 0x10).
         /// </summary>
         public static byte[] BuildWriteMultipleRegistersFrame(ushort txId, byte unitId, ushort startAddress, ushort[] values)
         {
@@ -228,7 +228,7 @@ namespace NWPLC.PlcLib.Modbus
         #region Response Parsers
 
         /// <summary>
-        /// Memvalidasi MBAP header dan memeriksa kode exception standar Modbus.
+        /// Validates MBAP header and checks standard Modbus exception codes.
         /// </summary>
         public static PlcResult<byte[]> ValidateAndExtractPayload(byte[] response, ushort expectedTxId, byte expectedUnitId, byte expectedFc)
         {
@@ -252,7 +252,7 @@ namespace NWPLC.PlcLib.Modbus
                 return PlcResult.Fail<byte[]>("Invalid Modbus Protocol ID: Expected 0x0000.", -103);
             }
 
-            // Periksa apakah respons merupakan Modbus Exception (FC | 0x80)
+            // Check if response is a Modbus Exception (FC | 0x80)
             if (respFc == (expectedFc | 0x80))
             {
                 byte exceptionCode = response[8];
@@ -274,7 +274,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Mengurai nilai boolean coil atau discrete input dari payload FC 01 / FC 02.
+        /// Parses coil or discrete input boolean values from FC 01 / FC 02 payload.
         /// </summary>
         public static PlcResult<bool[]> ParseCoilsPayload(byte[] payload, ushort quantity)
         {
@@ -306,7 +306,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Mengurai kata 16-bit (ushort) dari payload FC 03 / FC 04.
+        /// Parses 16-bit words (ushort) from FC 03 / FC 04 payload.
         /// </summary>
         public static PlcResult<ushort[]> ParseRegistersPayload(byte[] payload, ushort quantity)
         {
@@ -331,7 +331,7 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Mengembalikan deskripsi penjelasan untuk kode exception standar Modbus.
+        /// Returns an explanatory description for standard Modbus exception codes.
         /// </summary>
         public static string GetModbusExceptionMessage(byte exceptionCode)
         {

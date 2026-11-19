@@ -9,29 +9,29 @@ using NWPLC.PlcLib.Haiwell;
 namespace NWPLC
 {
     /// <summary>
-    /// Kelas dasar abstrak untuk komunikasi Haiwell PLC (Modbus TCP, Modbus UDP, dan Modbus RTU Serial).
+    /// Abstract base class for Haiwell PLC communication (Modbus TCP, Modbus UDP, and Modbus RTU Serial).
     /// </summary>
     public abstract class NWHaiwellBase : PlcClientBase
     {
         /// <summary>
-        /// Objek kunci sinkronisasi untuk operasi synchronous.
+        /// Synchronization lock object for synchronous operations.
         /// </summary>
         protected readonly object SyncLock = new object();
 
         /// <summary>
-        /// Semaphore sinkronisasi untuk operasi asynchronous.
+        /// Synchronization semaphore for asynchronous operations.
         /// </summary>
         protected readonly SemaphoreSlim AsyncLock = new SemaphoreSlim(1, 1);
 
         private int _transactionIdCounter = 0;
 
         /// <summary>
-        /// Media transport yang digunakan oleh klien ini (TCP, UDP, atau Serial RTU).
+        /// Communication transport media used by this client (TCP, UDP, or Serial RTU).
         /// </summary>
         public abstract HaiwellTransportType TransportType { get; }
 
         /// <summary>
-        /// Menginisialisasi nilai default Haiwell PLC sesuai driver Weintek (Endian = CDAB, AutoReconnect = false).
+        /// Initializes default Haiwell PLC settings matching Weintek driver (Endian = CDAB, AutoReconnect = false).
         /// </summary>
         protected NWHaiwellBase()
         {
@@ -41,7 +41,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Menghasilkan Transaction ID 16-bit secara berurutan dan thread-safe.
+        /// Generates a sequential, thread-safe 16-bit Transaction ID.
         /// </summary>
         protected ushort NextTransactionId()
         {
@@ -104,32 +104,32 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuka koneksi pada transport spesifik secara synchronous.
+        /// Opens a connection on the specific transport synchronously.
         /// </summary>
         protected abstract PlcResult ConnectCore();
 
         /// <summary>
-        /// Membuka koneksi pada transport spesifik secara asynchronous.
+        /// Opens a connection on the specific transport asynchronously.
         /// </summary>
         protected abstract Task<PlcResult> ConnectCoreAsync();
 
         /// <summary>
-        /// Menutup koneksi pada transport spesifik secara synchronous.
+        /// Closes the connection on the specific transport synchronously.
         /// </summary>
         protected abstract PlcResult DisconnectCore();
 
         /// <summary>
-        /// Menutup koneksi pada transport spesifik secara asynchronous.
+        /// Closes the connection on the specific transport asynchronously.
         /// </summary>
         protected abstract Task<PlcResult> DisconnectCoreAsync();
 
         /// <summary>
-        /// Mengirim frame permintaan dan menerima PDU balasan secara synchronous.
+        /// Sends a request frame and receives response PDU synchronously.
         /// </summary>
         protected abstract PlcResult<byte[]> SendAndReceive(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode);
 
         /// <summary>
-        /// Mengirim frame permintaan dan menerima PDU balasan secara asynchronous.
+        /// Sends a request frame and receives response PDU asynchronously.
         /// </summary>
         protected abstract Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode);
 
@@ -151,7 +151,7 @@ namespace NWPLC
         #region Raw Read / Write Payload
 
         /// <summary>
-        /// Membaca byte payload mentah dari register/coil Haiwell PLC.
+        /// Reads raw byte payload from Haiwell PLC register/coil.
         /// </summary>
         public PlcResult<byte[]> Read(string address, ushort length, byte? slaveId = null)
         {
@@ -230,7 +230,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membaca byte payload mentah secara asynchronous dari register/coil Haiwell PLC.
+        /// Reads raw byte payload asynchronously from Haiwell PLC register/coil.
         /// </summary>
         public async Task<PlcResult<byte[]>> ReadAsync(string address, ushort length, byte? slaveId = null)
         {
@@ -1037,7 +1037,7 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi Ethernet (TCP dan UDP) untuk Haiwell PLC (Cloud, AT, BT, HT, FT Series).
+    /// Ethernet communication client (TCP and UDP) for Haiwell PLC (Cloud, AT, BT, HT, FT Series).
     /// </summary>
     public class NWHaiwellEthernet : NWHaiwellBase
     {
@@ -1047,17 +1047,17 @@ namespace NWPLC
         private IPEndPoint? _remoteEndPoint;
 
         /// <summary>
-        /// Alamat IP Haiwell PLC (Default: "192.168.1.111").
+        /// Haiwell PLC IP address (Default: "192.168.1.111").
         /// </summary>
         public string IpAddress { get; set; }
 
         /// <summary>
-        /// Port komunikasi Ethernet (Default: 502).
+        /// Ethernet communication port (Default: 502).
         /// </summary>
         public int Port { get; set; }
 
         /// <summary>
-        /// Apakah menggunakan mode UDP (Default: false / TCP).
+        /// Indicates whether UDP mode is used (Default: false / TCP).
         /// </summary>
         public bool IsUdp { get; set; }
 
@@ -1106,7 +1106,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWHaiwellEthernet"/>.
+        /// Initializes a new instance of <see cref="NWHaiwellEthernet"/>.
         /// </summary>
         public NWHaiwellEthernet(
             string ipAddress = "192.168.1.111",
@@ -1485,12 +1485,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi Haiwell PLC menggunakan protokol Modbus TCP melalui Ethernet (Default Port: 502).
+    /// Haiwell PLC communication client using Modbus TCP over Ethernet (Default Port: 502).
     /// </summary>
     public class NWHaiwellTcp : NWHaiwellEthernet
     {
         /// <summary>
-        /// Membuat instance baru <see cref="NWHaiwellTcp"/>.
+        /// Initializes a new instance of <see cref="NWHaiwellTcp"/>.
         /// </summary>
         public NWHaiwellTcp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, isUdp: false, autoReconnect: autoReconnect)
@@ -1499,12 +1499,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi Haiwell PLC menggunakan protokol Modbus UDP melalui Ethernet (Default Port: 502).
+    /// Haiwell PLC communication client using Modbus UDP over Ethernet (Default Port: 502).
     /// </summary>
     public class NWHaiwellUdp : NWHaiwellEthernet
     {
         /// <summary>
-        /// Membuat instance baru <see cref="NWHaiwellUdp"/>.
+        /// Initializes a new instance of <see cref="NWHaiwellUdp"/>.
         /// </summary>
         public NWHaiwellUdp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, isUdp: true, autoReconnect: autoReconnect)
@@ -1513,34 +1513,34 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi Serial RS-232 / RS-485 untuk Haiwell PLC menggunakan Modbus RTU (Default: 19200, 8, None, 2).
+    /// Serial RS-232 / RS-485 communication client for Haiwell PLC using Modbus RTU (Default: 19200, 8, None, 2).
     /// </summary>
     public class NWHaiwellSerial : NWHaiwellBase
     {
         private SerialPort? _serialPort;
 
         /// <summary>
-        /// Nama port serial COM (contoh: "COM1", "COM3").
+        /// Serial COM port name (e.g., "COM1", "COM3").
         /// </summary>
         public string PortName { get; set; }
 
         /// <summary>
-        /// Kecepatan Baud Rate serial (Default: 19200).
+        /// Serial baud rate (Default: 19200).
         /// </summary>
         public int BaudRate { get; set; }
 
         /// <summary>
-        /// Skema Parity (Default: Parity.None).
+        /// Parity scheme (Default: Parity.None).
         /// </summary>
         public Parity Parity { get; set; }
 
         /// <summary>
-        /// Jumlah Data Bits (Default: 8).
+        /// Number of data bits (Default: 8).
         /// </summary>
         public int DataBits { get; set; }
 
         /// <summary>
-        /// Jumlah Stop Bits (Default: StopBits.Two).
+        /// Number of stop bits (Default: StopBits.Two).
         /// </summary>
         public StopBits StopBits { get; set; }
 
@@ -1567,7 +1567,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWHaiwellSerial"/>.
+        /// Initializes a new instance of <see cref="NWHaiwellSerial"/>.
         /// </summary>
         public NWHaiwellSerial(
             string portName = "COM1",
@@ -1758,12 +1758,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWHaiwellTcp"/>.
+    /// Backward-compatibility alias class for <see cref="NWHaiwellTcp"/>.
     /// </summary>
     public class HaiwellTcp : NWHaiwellTcp
     {
         /// <summary>
-        /// Membuat instance baru <see cref="HaiwellTcp"/>.
+        /// Initializes a new instance of <see cref="HaiwellTcp"/>.
         /// </summary>
         public HaiwellTcp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1772,12 +1772,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWHaiwellUdp"/>.
+    /// Backward-compatibility alias class for <see cref="NWHaiwellUdp"/>.
     /// </summary>
     public class HaiwellUdp : NWHaiwellUdp
     {
         /// <summary>
-        /// Membuat instance baru <see cref="HaiwellUdp"/>.
+        /// Initializes a new instance of <see cref="HaiwellUdp"/>.
         /// </summary>
         public HaiwellUdp(string ipAddress = "192.168.1.111", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1786,12 +1786,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWHaiwellSerial"/>.
+    /// Backward-compatibility alias class for <see cref="NWHaiwellSerial"/>.
     /// </summary>
     public class HaiwellSerial : NWHaiwellSerial
     {
         /// <summary>
-        /// Membuat instance baru <see cref="HaiwellSerial"/>.
+        /// Initializes a new instance of <see cref="HaiwellSerial"/>.
         /// </summary>
         public HaiwellSerial(
             string portName = "COM1",

@@ -6,7 +6,7 @@ using NWPLC;
 namespace NWPLC.ExampleConsole
 {
     /// <summary>
-    /// Contoh lengkap penggunaan protokol Schneider Modicon (IEC 61131-3 over Modbus TCP):
+    /// Comprehensive example of Schneider Modicon (IEC 61131-3 over Modbus TCP) protocol:
     /// 1. <see cref="NWSchneiderM221Tcp"/> (Modicon M221 Ethernet Port 502)
     /// 2. <see cref="NWSchneiderM241Tcp"/> (Modicon M241 Ethernet Port 502)
     /// 3. <see cref="NWSchneiderM251Tcp"/> (Modicon M251 Ethernet Port 502)
@@ -16,7 +16,7 @@ namespace NWPLC.ExampleConsole
         public static async Task RunM221TcpAsync()
         {
             Console.WriteLine("============================================================");
-            Console.WriteLine(" [6] CONTOH PROTOKOL SCHNEIDER MODICON M221 (NWSchneiderM221Tcp)");
+            Console.WriteLine(" [6] SCHNEIDER MODICON M221 PROTOCOL EXAMPLE (NWSchneiderM221Tcp)");
             Console.WriteLine("============================================================");
 
             using (NWSchneiderM221Tcp plc = new NWSchneiderM221Tcp(
@@ -28,18 +28,18 @@ namespace NWPLC.ExampleConsole
                 plc.ConnectTimeout = 3000;
                 plc.ReceiveTimeout = 3000;
 
-                Console.WriteLine("Mencoba koneksi ke Schneider M221 TCP (" + plc.IpAddress + ":" + plc.Port + ")...");
+                Console.WriteLine("Connecting to Schneider M221 TCP (" + plc.IpAddress + ":" + plc.Port + ")...");
                 PlcResult connectResult = await plc.ConnectAsync();
 
                 if (!connectResult.IsSuccess)
                 {
-                    Console.WriteLine("[Gagal Konek] " + connectResult.ErrorMessage);
+                    Console.WriteLine("[Connection Failed] " + connectResult.ErrorMessage);
                     return;
                 }
 
-                Console.WriteLine("[Berhasil Konek] Schneider M221 TCP terhubung.");
+                Console.WriteLine("[Connected] Schneider M221 TCP connected.");
 
-                // 1. Baca & Tulis Memory Bit (%M0) dan Digital Output (%Q0.0)
+                // 1. Read & Write Memory Bit (%M0) and Digital Output (%Q0.0)
                 await plc.WriteBoolAsync("%M0", true);
                 PlcResult<bool> readM0 = await plc.ReadBoolAsync("%M0");
                 if (readM0.IsSuccess)
@@ -47,7 +47,7 @@ namespace NWPLC.ExampleConsole
                     Console.WriteLine("ReadBool %M0 = " + readM0.Data);
                 }
 
-                // 2. Baca & Tulis Memory Word (%MW0), Bit-in-Word (%MW10.5), Memory Double (%MD0 / Float), & String
+                // 2. Read & Write Memory Word (%MW0), Bit-in-Word (%MW10.5), Memory Double (%MD0 / Float), & String
                 await plc.WriteInt16Async("%MW0", 1500);
                 PlcResult<short> readMw0 = await plc.ReadInt16Async("%MW0");
                 if (readMw0.IsSuccess)
@@ -62,7 +62,7 @@ namespace NWPLC.ExampleConsole
                     Console.WriteLine("ReadBool %MW10.5 = " + readMwBit.Data);
                 }
 
-                // Float 32-bit pada %MW20 (atau menggunakan %MD10 yang otomatis dipetakan ke %MW20)
+                // 32-bit Float at %MW20 (or using %MD10 which automatically maps to %MW20)
                 await plc.WriteFloatAsync("%MW20", 60.0f);
                 PlcResult<float> readFloat = await plc.ReadFloatAsync("%MW20");
                 if (readFloat.IsSuccess)

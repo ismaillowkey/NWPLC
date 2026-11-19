@@ -4,49 +4,49 @@ using System.Globalization;
 namespace NWPLC.PlcLib.Idec
 {
     /// <summary>
-    /// Representasi alamat memori PLC IDEC yang telah diurai dan divalidasi.
-    /// Mendukung awalan Slave/Station ID seperti "2#D100" atau "s=2;D100".
+    /// Representation of a parsed and validated IDEC PLC memory address.
+    /// Supports Slave/Station ID prefixes such as "2#D100" or "s=2;D100".
     /// </summary>
     public class IdecAddress
     {
         /// <summary>
-        /// String alamat asli yang dimasukkan oleh pengguna (misal "D100", "I0", "D100.5").
+        /// Original address string entered by the user (e.g. "D100", "I0", "D100.5").
         /// </summary>
         public string RawAddress { get; set; } = string.Empty;
 
         /// <summary>
-        /// Area atau tipe memori IDEC (D, M, I, Q, T, C, dll).
+        /// IDEC memory area or device type (D, M, I, Q, T, C, etc.).
         /// </summary>
         public IdecDeviceType DeviceType { get; set; }
 
         /// <summary>
-        /// Nomor indeks alamat dalam bentuk angka desimal.
+        /// Address index number in decimal form.
         /// </summary>
         public int AddressNumber { get; set; }
 
         /// <summary>
-        /// Indeks bit khusus untuk D_Bit (misal D100.5 memiliki BitIndex = 5).
-        /// Bernilai -1 jika bukan pengalamatan bit di dalam register.
+        /// Specific bit index for D_Bit (e.g. D100.5 has BitIndex = 5).
+        /// Value is -1 if not a bit-within-word address.
         /// </summary>
         public int BitIndex { get; set; } = -1;
 
         /// <summary>
-        /// Menunjukkan apakah alamat ini bertipe bit (I, Q, M, R, T, C, D_Bit).
+        /// Indicates whether this address is a bit type (I, Q, M, R, T, C, D_Bit).
         /// </summary>
         public bool IsBit { get; set; }
 
         /// <summary>
-        /// Kode karakter protokol IDEC Maintenance (misal 'D', 'M', 'X', 'Y', dll).
+        /// IDEC Maintenance protocol character code (e.g. 'D', 'M', 'X', 'Y', etc.).
         /// </summary>
         public string ProtocolCode { get; set; } = string.Empty;
 
         /// <summary>
-        /// Nomor Station / Slave ID opsional jika disertakan pada string alamat (contoh: "2#D100").
+        /// Optional Station / Slave ID override if included in address string (e.g., "2#D100").
         /// </summary>
         public byte? StationIdOverride { get; set; }
 
         /// <summary>
-        /// Mengurai string alamat PLC IDEC sesuai dengan model PLC yang aktif.
+        /// Parses an IDEC PLC address string according to the active PLC model.
         /// </summary>
         public static IdecAddress Parse(string addressString, IdecPlcModel model = IdecPlcModel.FC6A)
         {
@@ -58,7 +58,7 @@ namespace NWPLC.PlcLib.Idec
             string raw = addressString.Trim().ToUpperInvariant();
             byte? customStation = null;
 
-            // 1. Cek awalan "S=2;D100"
+            // 1. Check prefix "S=2;D100"
             if (raw.StartsWith("S="))
             {
                 int semiIdx = raw.IndexOf(';');
@@ -74,7 +74,7 @@ namespace NWPLC.PlcLib.Idec
                 }
             }
 
-            // 2. Cek awalan "2#D100"
+            // 2. Check prefix "2#D100"
             int hashIdx = raw.IndexOf('#');
             if (hashIdx >= 0)
             {
@@ -95,7 +95,7 @@ namespace NWPLC.PlcLib.Idec
             address.RawAddress = raw;
             address.StationIdOverride = customStation;
 
-            // 1. Cek apakah alamat register dengan bit khusus, contoh: D100.5
+            // 1. Check whether address is a bit-within-word register, e.g. D100.5
             if (raw.StartsWith("D") && raw.Contains("."))
             {
                 string[] parts = raw.Split('.');
@@ -132,7 +132,7 @@ namespace NWPLC.PlcLib.Idec
                 return address;
             }
 
-            // 2. Cek Timer Preset (TP) dan Timer Current (TC)
+            // 2. Check Timer Preset (TP) and Timer Current (TC)
             if (raw.StartsWith("TP"))
             {
                 address.DeviceType = IdecDeviceType.TimerPreset;
@@ -153,7 +153,7 @@ namespace NWPLC.PlcLib.Idec
                 return address;
             }
 
-            // 3. Cek Counter Preset (CP) dan Counter Current (CC)
+            // 3. Check Counter Preset (CP) and Counter Current (CC)
             if (raw.StartsWith("CP"))
             {
                 address.DeviceType = IdecDeviceType.CounterPreset;
@@ -174,7 +174,7 @@ namespace NWPLC.PlcLib.Idec
                 return address;
             }
 
-            // 4. Cek Input Relay (I atau X) - Format Oktal atau Dot-Notation (I0.0)
+            // 4. Check Input Relay (I or X) - Octal format or Dot-Notation (I0.0)
             if (raw.StartsWith("I") || raw.StartsWith("X"))
             {
                 address.DeviceType = IdecDeviceType.Input;
@@ -208,7 +208,7 @@ namespace NWPLC.PlcLib.Idec
                 return address;
             }
 
-            // 5. Cek Output Relay (Q atau Y) - Format Oktal atau Dot-Notation (Q0.0)
+            // 5. Check Output Relay (Q or Y) - Octal format or Dot-Notation (Q0.0)
             if (raw.StartsWith("Q") || raw.StartsWith("Y"))
             {
                 address.DeviceType = IdecDeviceType.Output;
@@ -420,7 +420,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Mengembalikan representasi string dari alamat IDEC.
+        /// Returns the string representation of the IDEC address.
         /// </summary>
         public override string ToString()
         {

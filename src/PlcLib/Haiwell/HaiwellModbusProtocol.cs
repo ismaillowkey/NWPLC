@@ -3,12 +3,12 @@ using System;
 namespace NWPLC.PlcLib.Haiwell
 {
     /// <summary>
-    /// Pembangun dan pengurai frame Modbus untuk komunikasi Haiwell PLC (Modbus TCP, Modbus UDP, dan Modbus RTU).
+    /// Modbus frame builder and parser for Haiwell PLC communication (Modbus TCP, Modbus UDP, and Modbus RTU).
     /// </summary>
     public static class HaiwellModbusProtocol
     {
         /// <summary>
-        /// Membangun frame permintaan baca Modbus (FC 0x01, 0x02, 0x03, 0x04).
+        /// Builds a Modbus read request frame (FC 0x01, 0x02, 0x03, 0x04).
         /// </summary>
         public static byte[] BuildReadRequest(
             HaiwellTransportType transportType,
@@ -29,7 +29,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Membangun frame permintaan tulis 1 Coil (FC 0x05).
+        /// Builds a Modbus write single coil request frame (FC 0x05).
         /// </summary>
         public static byte[] BuildWriteSingleCoilRequest(
             HaiwellTransportType transportType,
@@ -58,7 +58,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Membangun frame permintaan tulis 1 Register (FC 0x06).
+        /// Builds a Modbus write single register request frame (FC 0x06).
         /// </summary>
         public static byte[] BuildWriteSingleRegisterRequest(
             HaiwellTransportType transportType,
@@ -78,7 +78,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Membangun frame permintaan tulis banyak Coil (FC 0x0F).
+        /// Builds a Modbus write multiple coils request frame (FC 0x0F).
         /// </summary>
         public static byte[] BuildWriteMultipleCoilsRequest(
             HaiwellTransportType transportType,
@@ -117,7 +117,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Membangun frame permintaan tulis banyak Register (FC 0x10).
+        /// Builds a Modbus write multiple registers request frame (FC 0x10).
         /// </summary>
         public static byte[] BuildWriteMultipleRegistersRequest(
             HaiwellTransportType transportType,
@@ -153,7 +153,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Membungkus PDU Modbus dengan MBAP Header (TCP/UDP) atau Station ID + CRC-16 (Serial RTU).
+        /// Wraps a Modbus PDU with MBAP Header (TCP/UDP) or Station ID + CRC-16 (Serial RTU).
         /// </summary>
         public static byte[] WrapPdu(HaiwellTransportType transportType, ushort transactionId, byte stationId, byte[] pdu)
         {
@@ -189,7 +189,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Mengekstrak dan memvalidasi PDU dari frame respons Haiwell PLC.
+        /// Extracts and validates the PDU from a Haiwell PLC response frame.
         /// </summary>
         public static PlcResult<byte[]> ExtractPdu(
             HaiwellTransportType transportType,
@@ -286,7 +286,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Mengonversi kode exception Modbus ke deskripsi yang mudah dibaca.
+        /// Converts a Modbus exception code to a human-readable description.
         /// </summary>
         public static string GetModbusExceptionDescription(byte code)
         {

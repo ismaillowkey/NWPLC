@@ -3,7 +3,7 @@ using System;
 namespace NWPLC.PlcLib.Modbus
 {
     /// <summary>
-    /// Jenis memori / register perangkat Modbus sesuai spesifikasi industri Modbus TCP/RTU.
+    /// Modbus device memory / register types according to industrial Modbus TCP/RTU specifications.
     /// </summary>
     public enum ModbusDeviceType
     {
@@ -33,23 +33,23 @@ namespace NWPLC.PlcLib.Modbus
         ExtendedRegister = 4,
 
         /// <summary>
-        /// 3x_Bit - Bit individual di dalam Input Register (FC 04).
+        /// 3x_Bit - Individual bit within Input Register (FC 04).
         /// </summary>
         InputRegisterBit = 5,
 
         /// <summary>
-        /// 4x_Bit - Bit individual di dalam Holding Register (FC 03 dan FC 06/16 Read-Modify-Write).
+        /// 4x_Bit - Individual bit within Holding Register (FC 03 and FC 06/16 Read-Modify-Write).
         /// </summary>
         HoldingRegisterBit = 6,
 
         /// <summary>
-        /// 6x_Bit - Bit individual di dalam Extended Register.
+        /// 6x_Bit - Individual bit within Extended Register.
         /// </summary>
         ExtendedRegisterBit = 7
     }
 
     /// <summary>
-    /// Kode fungsi (Function Code) standar protokol Modbus.
+    /// Standard Modbus protocol Function Codes.
     /// </summary>
     public enum ModbusFunctionCode : byte
     {

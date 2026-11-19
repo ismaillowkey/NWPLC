@@ -4,41 +4,41 @@ using System.Text.RegularExpressions;
 namespace NWPLC.PlcLib.Modbus
 {
     /// <summary>
-    /// Pengurai alamat (Address Parser) dan pengonversi offset protokol untuk Modbus TCP/RTU.
-    /// Mendukung 0x, 1x, 3x, 4x, 6x, bit-in-register, awalan multi-slave ("2#4x1" atau "s=2;4x1"),
-    /// serta konfigurasi Zero-Based Addressing.
+    /// Address Parser and protocol offset converter for Modbus TCP/RTU.
+    /// Supports 0x, 1x, 3x, 4x, 6x, bit-in-register, multi-slave prefixes ("2#4x1" or "s=2;4x1"),
+    /// as well as Zero-Based Addressing configuration.
     /// </summary>
     public class ModbusAddress
     {
         /// <summary>
-        /// Jenis area memori perangkat Modbus target.
+        /// Target Modbus device memory area type.
         /// </summary>
         public ModbusDeviceType DeviceType { get; set; }
 
         /// <summary>
-        /// Nomor alamat awal register atau coil sesuai input pengguna.
+        /// Starting register or coil address number as entered by the user.
         /// </summary>
         public int AddressNumber { get; set; }
 
         /// <summary>
-        /// Nomor Station / Slave ID / Unit ID jika disertakan di dalam string alamat
-        /// (contoh: "2#4x1" atau "s=2;4x1"). Bernilai null jika tidak disertakan.
+        /// Station / Slave ID / Unit ID number if included in the address string
+        /// (e.g. "2#4x1" or "s=2;4x1"). Null if not specified.
         /// </summary>
         public byte? StationNumber { get; set; }
 
         /// <summary>
-        /// Indeks bit (0 sampai 15) saat mengakses bit di dalam register (3x_Bit, 4x_Bit, 6x_Bit).
+        /// Bit index (0 to 15) when accessing a bit within a register (3x_Bit, 4x_Bit, 6x_Bit).
         /// </summary>
         public int BitIndex { get; set; } = 0;
 
         /// <summary>
-        /// String alamat mentah asli sesuai input pengguna.
+        /// Original raw address string as entered by the user.
         /// </summary>
         public string RawAddress { get; set; } = string.Empty;
 
         /// <summary>
-        /// Menghitung offset protokol 16-bit yang dikirim pada frame Modbus
-        /// berdasarkan opsi <paramref name="zeroBasedAddressing"/>.
+        /// Calculates the 16-bit protocol offset sent in the Modbus frame
+        /// based on the <paramref name="zeroBasedAddressing"/> option.
         /// </summary>
         public ushort ToProtocolAddress(bool zeroBasedAddressing)
         {
@@ -68,8 +68,8 @@ namespace NWPLC.PlcLib.Modbus
         }
 
         /// <summary>
-        /// Mengurai string alamat Modbus menjadi objek <see cref="ModbusAddress"/>.
-        /// Mendukung awalan Slave ID seperti "2#4x1" maupun "s=2;4x1".
+        /// Parses a Modbus address string into a <see cref="ModbusAddress"/> object.
+        /// Supports Slave ID prefixes such as "2#4x1" and "s=2;4x1".
         /// </summary>
         public static ModbusAddress Parse(string address)
         {
@@ -83,7 +83,7 @@ namespace NWPLC.PlcLib.Modbus
 
             byte? parsedStation = null;
 
-            // 1. Cek awalan gaya HslCommunication: "S=2;4X1"
+            // 1. Check HslCommunication-style prefix: "S=2;4X1"
             if (clean.StartsWith("S="))
             {
                 int semiIndex = clean.IndexOf(';');
@@ -104,7 +104,7 @@ namespace NWPLC.PlcLib.Modbus
                 }
             }
 
-            // 2. Cek awalan gaya Weintek: "2#4X1"
+            // 2. Check Weintek-style prefix: "2#4X1"
             int hashIndex = clean.IndexOf('#');
             if (hashIndex >= 0)
             {
@@ -127,7 +127,7 @@ namespace NWPLC.PlcLib.Modbus
             result.StationNumber = parsedStation;
 
             // =========================================================================
-            // 1. Bit di dalam Register (contoh: 4x_Bit 100.5, 4x_Bit-100.5, 4x100.5, 3x_Bit 1.0, 40001.5)
+            // 1. Bit within Register (e.g. 4x_Bit 100.5, 4x_Bit-100.5, 4x100.5, 3x_Bit 1.0, 40001.5)
             // =========================================================================
             Match matchBitInReg = Regex.Match(clean, @"^(?:([0-9])X(?:_BIT)?|([0-9])X)?[-_:]?(\d+)(?:\.|\:X|\:)(\d+)$");
             if (matchBitInReg.Success)
@@ -233,7 +233,7 @@ namespace NWPLC.PlcLib.Modbus
             }
 
             // =========================================================================
-            // 7. Konvensi 5-digit / 6-digit Modicon (contoh: 00001, 10001, 30001, 40001)
+            // 7. Modicon 5-digit / 6-digit convention (e.g. 00001, 10001, 30001, 40001)
             // =========================================================================
             int pureNumber;
             if (int.TryParse(clean, out pureNumber))

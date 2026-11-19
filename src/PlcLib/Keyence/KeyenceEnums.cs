@@ -3,7 +3,7 @@ using System;
 namespace NWPLC.PlcLib.Keyence
 {
     /// <summary>
-    /// Jenis memori / perangkat pada Keyence KV-Series PLC (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
+    /// Device / memory types for Keyence KV-Series PLC (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
     /// </summary>
     public enum KeyenceDeviceType
     {
@@ -69,17 +69,17 @@ namespace NWPLC.PlcLib.Keyence
     }
 
     /// <summary>
-    /// Spesifikasi format data pada protokol Keyence Host Link (.U, .S, .D, .L, .F, .DF, .H).
+    /// Data format suffixes for Keyence Host Link protocol (.U, .S, .D, .L, .F, .DF, .H).
     /// </summary>
     public enum KeyenceDataFormat
     {
-        /// <summary>Tanpa format atau perangkat Bit.</summary>
+        /// <summary>No format suffix or Bit device.</summary>
         None,
 
-        /// <summary>.U - 16-bit Unsigned Integer (0 sampai 65535).</summary>
+        /// <summary>.U - 16-bit Unsigned Integer (0 to 65535).</summary>
         WordUnsigned,
 
-        /// <summary>.S - 16-bit Signed Integer (-32768 sampai 32767).</summary>
+        /// <summary>.S - 16-bit Signed Integer (-32768 to 32767).</summary>
         WordSigned,
 
         /// <summary>.D - 32-bit Signed Integer.</summary>
@@ -99,14 +99,14 @@ namespace NWPLC.PlcLib.Keyence
     }
 
     /// <summary>
-    /// Mode operasi CPU PLC Keyence KV.
+    /// Operating modes for Keyence KV PLC CPU.
     /// </summary>
     public enum KeyencePlcMode
     {
-        /// <summary>PLC berada dalam mode RUN.</summary>
+        /// <summary>PLC is in RUN mode.</summary>
         Run = 0,
 
-        /// <summary>PLC berada dalam mode PROGRAM (berhenti).</summary>
+        /// <summary>PLC is in PROGRAM mode (stopped).</summary>
         Program = 1
     }
 }

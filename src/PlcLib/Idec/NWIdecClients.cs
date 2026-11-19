@@ -9,7 +9,7 @@ using NWPLC.PlcLib.Idec;
 namespace NWPLC
 {
     /// <summary>
-    /// Kelas dasar abstrak klien PLC IDEC (mendukung Port 502 Modbus TCP dan Port 2101 IDEC Maintenance ASCII).
+    /// Abstract base class for IDEC PLC client (supports Port 502 Modbus TCP and Port 2101 IDEC Maintenance ASCII).
     /// </summary>
     public abstract class NWIdecBase : PlcClientBase
     {
@@ -19,17 +19,17 @@ namespace NWPLC
         private NetworkStream? _networkStream;
 
         /// <summary>
-        /// Alamat IP dari PLC IDEC.
+        /// IP address of the IDEC PLC.
         /// </summary>
         public string IpAddress { get; set; } = "192.168.0.1";
 
         /// <summary>
-        /// Nomor Port komunikasi (Default: 502 untuk Modbus TCP atau 2101 untuk IDEC Maintenance Protocol).
+        /// Communication port number (Default: 502 for Modbus TCP or 2101 for IDEC Maintenance Protocol).
         /// </summary>
         public int Port { get; set; } = 502;
 
         /// <summary>
-        /// Model PLC IDEC yang sedang aktif (FC6A, MicroSmart, atau Micro).
+        /// Active IDEC PLC model (FC6A, MicroSmart, or Micro).
         /// </summary>
         public abstract IdecPlcModel Model { get; }
 
@@ -51,7 +51,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Konstruktor dasar untuk inisialisasi parameter koneksi IDEC (AutoReconnect default: false).
+        /// Base constructor to initialize IDEC connection parameters (AutoReconnect default: false).
         /// </summary>
         protected NWIdecBase(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
         {
@@ -209,7 +209,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengirim paket permintaan dan menerima balasan secara synchronous.
+        /// Sends a request packet and receives a response synchronously.
         /// </summary>
         protected virtual PlcResult<byte[]> SendAndReceive(byte[] request)
         {
@@ -288,7 +288,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Mengirim paket permintaan dan menerima balasan secara asynchronous.
+        /// Sends a request packet and receives a response asynchronously.
         /// </summary>
         protected virtual async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request)
         {
@@ -1326,7 +1326,7 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi TCP untuk PLC IDEC MicroSmart FC6A (FC6A All-in-One dan FC6A Plus).
+    /// TCP communication client for IDEC MicroSmart FC6A PLC (FC6A All-in-One and FC6A Plus).
     /// </summary>
     public class NWIdecFC6ATcp : NWIdecBase
     {
@@ -1340,7 +1340,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWIdecFC6ATcp"/>.
+        /// Initializes a new instance of <see cref="NWIdecFC6ATcp"/>.
         /// </summary>
         public NWIdecFC6ATcp(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1349,7 +1349,7 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi TCP untuk PLC IDEC MicroSmart (FC4A / FC5A Pentra).
+    /// TCP communication client for IDEC MicroSmart PLC (FC4A / FC5A Pentra).
     /// </summary>
     public class NWIdecMicroSmartTcp : NWIdecBase
     {
@@ -1363,7 +1363,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWIdecMicroSmartTcp"/>.
+        /// Initializes a new instance of <see cref="NWIdecMicroSmartTcp"/>.
         /// </summary>
         public NWIdecMicroSmartTcp(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1372,7 +1372,7 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Klien komunikasi TCP untuk PLC IDEC Micro legacy (Micro 1, Micro 3, FA Series).
+    /// TCP communication client for legacy IDEC Micro PLC (Micro 1, Micro 3, FA Series).
     /// </summary>
     public class NWIdecMicroTcp : NWIdecBase
     {
@@ -1386,7 +1386,7 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Membuat instance baru <see cref="NWIdecMicroTcp"/>.
+        /// Initializes a new instance of <see cref="NWIdecMicroTcp"/>.
         /// </summary>
         public NWIdecMicroTcp(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1395,12 +1395,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWIdecFC6ATcp"/>.
+    /// Backward-compatibility alias class for <see cref="NWIdecFC6ATcp"/>.
     /// </summary>
     public class IdecMicroSmartFC6A : NWIdecFC6ATcp
     {
         /// <summary>
-        /// Membuat instance baru <see cref="IdecMicroSmartFC6A"/>.
+        /// Initializes a new instance of <see cref="IdecMicroSmartFC6A"/>.
         /// </summary>
         public IdecMicroSmartFC6A(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1409,12 +1409,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWIdecMicroSmartTcp"/>.
+    /// Backward-compatibility alias class for <see cref="NWIdecMicroSmartTcp"/>.
     /// </summary>
     public class IdecMicroSmart : NWIdecMicroSmartTcp
     {
         /// <summary>
-        /// Membuat instance baru <see cref="IdecMicroSmart"/>.
+        /// Initializes a new instance of <see cref="IdecMicroSmart"/>.
         /// </summary>
         public IdecMicroSmart(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)
@@ -1423,12 +1423,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Kelas alias kompatibilitas mundur untuk <see cref="NWIdecMicroTcp"/>.
+    /// Backward-compatibility alias class for <see cref="NWIdecMicroTcp"/>.
     /// </summary>
     public class IdecMicro : NWIdecMicroTcp
     {
         /// <summary>
-        /// Membuat instance baru <see cref="IdecMicro"/>.
+        /// Initializes a new instance of <see cref="IdecMicro"/>.
         /// </summary>
         public IdecMicro(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
             : base(ipAddress, port, stationId, autoReconnect)

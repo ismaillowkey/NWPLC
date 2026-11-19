@@ -3,7 +3,7 @@ using System;
 namespace NWPLC.PlcLib.Haiwell
 {
     /// <summary>
-    /// Penghitung checksum CRC-16 Modbus RTU menggunakan polinomial standar 0xA001.
+    /// Modbus RTU CRC-16 checksum calculator using standard polynomial 0xA001.
     /// </summary>
     public static class HaiwellCrc16
     {
@@ -30,7 +30,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Menghitung nilai CRC-16 dari sebagian buffer byte.
+        /// Computes CRC-16 checksum from a portion of a byte buffer.
         /// </summary>
         public static ushort Compute(byte[] data, int offset, int length)
         {
@@ -50,7 +50,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Menghitung nilai CRC-16 dari seluruh buffer byte.
+        /// Computes CRC-16 checksum of an entire byte buffer.
         /// </summary>
         public static ushort Compute(byte[] data)
         {
@@ -62,7 +62,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Memverifikasi apakah 2 byte terakhir pada buffer cocok dengan perhitungan CRC-16 (Low Byte terlebih dahulu).
+        /// Verifies whether the last 2 bytes of the buffer match the calculated CRC-16 (Low Byte first).
         /// </summary>
         public static bool CheckCrc(byte[] buffer, int length)
         {

@@ -4,17 +4,17 @@ using System.Text;
 namespace NWPLC.PlcLib.Keyence
 {
     /// <summary>
-    /// Pembangun dan pengurai perintah ASCII Keyence KV-Series Host Link melalui Ethernet (Default Port: 8501).
+    /// Builder and parser for Keyence KV-Series Host Link ASCII commands over Ethernet (Default Port: 8501).
     /// </summary>
     public static class KeyenceHostLinkProtocol
     {
         /// <summary>
-        /// Delimiter perintah Keyence Host Link (Carriage Return '\r').
+        /// Command delimiter for Keyence Host Link (Carriage Return '\r').
         /// </summary>
         public const string Delimiter = "\r";
 
         /// <summary>
-        /// Membangun perintah ASCII untuk membaca 1 atau beberapa memori perangkat secara berurutan (RD / RDS).
+        /// Builds ASCII command to read single or consecutive device memory (RD / RDS).
         /// </summary>
         public static string BuildReadCommand(KeyenceAddress address, ushort count, KeyenceDataFormat format = KeyenceDataFormat.None)
         {
@@ -44,7 +44,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Membangun perintah ASCII untuk menulis 1 atau beberapa memori perangkat secara berurutan (WR / WRS).
+        /// Builds ASCII command to write single or consecutive device memory (WR / WRS).
         /// </summary>
         public static string BuildWriteCommand(KeyenceAddress address, string[] values, KeyenceDataFormat format = KeyenceDataFormat.None)
         {
@@ -86,7 +86,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Membangun perintah ASCII untuk mengubah 1 bit menjadi ON (ST).
+        /// Builds ASCII command to set a single bit ON (ST).
         /// </summary>
         public static string BuildSetBitCommand(KeyenceAddress address)
         {
@@ -98,7 +98,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Membangun perintah ASCII untuk mengubah 1 bit menjadi OFF (RS).
+        /// Builds ASCII command to reset a single bit OFF (RS).
         /// </summary>
         public static string BuildResetBitCommand(KeyenceAddress address)
         {
@@ -110,7 +110,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Membangun perintah ASCII untuk mengubah mode CPU PLC (M0 = RUN, M1 = PROGRAM).
+        /// Builds ASCII command to switch PLC CPU mode (M0 = RUN, M1 = PROGRAM).
         /// </summary>
         public static string BuildModeCommand(KeyencePlcMode mode)
         {
@@ -125,7 +125,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Membangun perintah ASCII untuk menanyakan model CPU PLC (?K).
+        /// Builds ASCII command to query PLC CPU model (?K).
         /// </summary>
         public static string BuildQueryModelCommand()
         {
@@ -133,7 +133,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Membangun perintah ASCII untuk menanyakan mode operasi PLC saat ini (?M).
+        /// Builds ASCII command to query current PLC operating mode (?M).
         /// </summary>
         public static string BuildQueryModeCommand()
         {
@@ -141,7 +141,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Mengurai string respons mentah dari Keyence PLC menjadi array token atau diagnostik error.
+        /// Parses raw response string from Keyence PLC into token array or error diagnostic.
         /// </summary>
         public static PlcResult<string[]> ParseResponse(string rawResponse)
         {
@@ -170,7 +170,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Mengembalikan deskripsi penjelasan untuk kode error Keyence Host Link.
+        /// Returns an explanatory description for Keyence Host Link error codes.
         /// </summary>
         public static string GetErrorDescription(string errorCode)
         {
@@ -201,7 +201,7 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Mengonversi enum KeyenceDataFormat ke string akhiran.
+        /// Converts KeyenceDataFormat enum to suffix string.
         /// </summary>
         public static string GetFormatSuffix(KeyenceDataFormat format)
         {

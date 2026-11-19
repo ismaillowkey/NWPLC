@@ -4,65 +4,65 @@ using System.Globalization;
 namespace NWPLC.PlcLib.Haiwell
 {
     /// <summary>
-    /// Pengurai alamat (Address Parser) Haiwell PLC ke parameter protokol Modbus.
-    /// Mendukung notasi native Haiwell (X, Y, M, T, C, S, SM, V, SV, AI, AQ, TCV, CCV),
-    /// akses bit di dalam register (V100.5), pengalamatan Modbus langsung (0x, 1x, 3x, 4x, 40001),
-    /// serta awalan Slave/Station ID ("2#V100" maupun "s=2;V100").
+    /// Address Parser for Haiwell PLC to Modbus protocol parameters.
+    /// Supports native Haiwell notations (X, Y, M, T, C, S, SM, V, SV, AI, AQ, TCV, CCV),
+    /// bit-in-register access (V100.5), direct Modbus addressing (0x, 1x, 3x, 4x, 40001),
+    /// and Slave/Station ID prefixes ("2#V100" and "s=2;V100").
     /// </summary>
     public class HaiwellAddress
     {
         /// <summary>
-        /// String alamat asli yang dimasukkan pengguna.
+        /// Original address string entered by the user.
         /// </summary>
         public string OriginalAddress { get; }
 
         /// <summary>
-        /// Jenis perangkat/memori Haiwell yang terdeteksi.
+        /// Detected Haiwell device/memory type.
         /// </summary>
         public HaiwellDeviceType DeviceType { get; }
 
         /// <summary>
-        /// Indeks perangkat (misal 100 untuk V100 atau M100).
+        /// Device index (e.g. 100 for V100 or M100).
         /// </summary>
         public int DeviceIndex { get; }
 
         /// <summary>
-        /// Indeks bit di dalam word 16-bit (0-15), atau -1 jika bukan akses bit-dalam-word.
+        /// Bit index within a 16-bit word (0-15), or -1 if not bit-in-word access.
         /// </summary>
         public int BitIndex { get; }
 
         /// <summary>
-        /// Alamat offset protokol Modbus berbasis 0.
+        /// 0-based Modbus protocol offset address.
         /// </summary>
         public ushort ModbusAddress { get; }
 
         /// <summary>
-        /// Menunjukkan apakah alamat ini merupakan akses bit.
+        /// Indicates whether this address represents bit access.
         /// </summary>
         public bool IsBit { get; }
 
         /// <summary>
-        /// Function Code pembacaan Modbus (0x01, 0x02, 0x03, atau 0x04).
+        /// Modbus read Function Code (0x01, 0x02, 0x03, or 0x04).
         /// </summary>
         public byte ReadFunctionCode { get; }
 
         /// <summary>
-        /// Function Code penulisan 1 entitas (0x05 untuk coil, 0x06 untuk register).
+        /// Function Code for writing a single entity (0x05 for coil, 0x06 for register).
         /// </summary>
         public byte WriteSingleFunctionCode { get; }
 
         /// <summary>
-        /// Function Code penulisan banyak entitas (0x0F untuk coil, 0x10 untuk register).
+        /// Function Code for writing multiple entities (0x0F for coils, 0x10 for registers).
         /// </summary>
         public byte WriteMultipleFunctionCode { get; }
 
         /// <summary>
-        /// Station ID / Slave ID opsional yang diurai dari string alamat (contoh: "2#V100" atau "s=2;V100").
+        /// Optional Station ID / Slave ID parsed from address string (e.g. "2#V100" or "s=2;V100").
         /// </summary>
         public byte? StationIdOverride { get; }
 
         /// <summary>
-        /// Membuat instance baru <see cref="HaiwellAddress"/>.
+        /// Initializes a new instance of <see cref="HaiwellAddress"/>.
         /// </summary>
         public HaiwellAddress(
             string originalAddress,
@@ -89,7 +89,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Mengurai string alamat Haiwell menjadi objek <see cref="HaiwellAddress"/>.
+        /// Parses a Haiwell address string into a <see cref="HaiwellAddress"/> object.
         /// </summary>
         public static HaiwellAddress Parse(string address, byte defaultStationId = 1)
         {
@@ -101,7 +101,7 @@ namespace NWPLC.PlcLib.Haiwell
             string workingAddress = address.Trim();
             byte? customStation = null;
 
-            // 1. Cek awalan Station ID gaya "s=2;V100" atau "station=2;V100"
+            // 1. Check Station ID prefix style "s=2;V100" or "station=2;V100"
             if (workingAddress.StartsWith("s=", StringComparison.OrdinalIgnoreCase) ||
                 workingAddress.StartsWith("station=", StringComparison.OrdinalIgnoreCase))
             {
@@ -123,7 +123,7 @@ namespace NWPLC.PlcLib.Haiwell
                 }
             }
 
-            // 2. Cek awalan Station ID gaya Weintek "2#V100"
+            // 2. Check Weintek-style Station ID prefix "2#V100"
             int hashIdx = workingAddress.IndexOf('#');
             if (hashIdx >= 0)
             {
@@ -140,7 +140,7 @@ namespace NWPLC.PlcLib.Haiwell
                 }
             }
 
-            // Cek bit-within-word addressing (contoh: "V100.5" atau "SV0.12")
+            // Check bit-within-word addressing (e.g., "V100.5" or "SV0.12")
             int bitIndex = -1;
             int dotIdx = workingAddress.IndexOf('.');
             if (dotIdx > 0)
@@ -391,7 +391,7 @@ namespace NWPLC.PlcLib.Haiwell
         }
 
         /// <summary>
-        /// Mengembalikan representasi string dari alamat Haiwell.
+        /// Returns the string representation of the Haiwell address.
         /// </summary>
         public override string ToString()
         {

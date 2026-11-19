@@ -3,14 +3,14 @@ using System;
 namespace NWPLC.PlcLib.Idec
 {
     /// <summary>
-    /// Pembentuk paket Modbus TCP untuk komunikasi Ethernet IDEC (Port 502).
+    /// Modbus TCP packet builder for IDEC Ethernet communication (Port 502).
     /// </summary>
     public static class IdecModbusProtocol
     {
         private static int _transactionIdCounter = 0;
 
         /// <summary>
-        /// Mendapatkan Transaction ID berikutnya secara thread-safe.
+        /// Gets the next Transaction ID in a thread-safe manner.
         /// </summary>
         public static ushort NextTransactionId()
         {
@@ -19,7 +19,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Mengubah alamat IDEC menjadi Modbus Start Address dan Function Code.
+        /// Maps an IDEC address to Modbus Start Address and Function Code.
         /// </summary>
         public static void MapAddressToModbus(IdecAddress address, out byte functionCode, out ushort modbusStartAddr)
         {
@@ -49,7 +49,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat frame Modbus TCP Read Holding Registers (FC 03) atau Read Coils/Inputs (FC 01/02).
+        /// Builds a Modbus TCP Read Holding Registers (FC 03) or Read Coils/Inputs (FC 01/02) frame.
         /// </summary>
         public static byte[] BuildModbusReadFrame(ushort transactionId, byte unitId, byte functionCode, ushort startAddress, ushort count)
         {
@@ -72,13 +72,13 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat frame Modbus TCP Write Single Register (FC 06) atau Multiple Registers (FC 16).
+        /// Builds a Modbus TCP Write Single Register (FC 06) or Multiple Registers (FC 16) frame.
         /// </summary>
         public static byte[] BuildModbusWriteRegistersFrame(ushort transactionId, byte unitId, ushort startAddress, ushort[] values)
         {
             if (values == null || values.Length == 0)
             {
-                throw new ArgumentException("Nilai yang akan ditulis tidak boleh kosong.", nameof(values));
+                throw new ArgumentException("Values to write cannot be null or empty.", nameof(values));
             }
 
             if (values.Length == 1)
@@ -132,7 +132,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat frame Modbus TCP Write Single Coil (FC 05).
+        /// Builds a Modbus TCP Write Single Coil (FC 05) frame.
         /// </summary>
         public static byte[] BuildModbusWriteSingleCoilFrame(ushort transactionId, byte unitId, ushort coilAddress, bool value)
         {
@@ -162,7 +162,7 @@ namespace NWPLC.PlcLib.Idec
         }
 
         /// <summary>
-        /// Membuat frame Modbus TCP Write Multiple Coils (FC 15 / 0x0F).
+        /// Builds a Modbus TCP Write Multiple Coils (FC 15 / 0x0F) frame.
         /// </summary>
         public static byte[] BuildModbusWriteMultipleCoilsFrame(ushort transactionId, byte unitId, ushort startAddress, bool[] values)
         {

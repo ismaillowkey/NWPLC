@@ -76,11 +76,13 @@ namespace NWPLC
     /// <summary>
     /// Root-level shortcut client for Keyence KV Upper Link TCP (<see cref="NWKeyenceTcp"/>).
     /// For UDP, see <see cref="NWKeyenceUdp"/>.
+    /// Aligned with KEYENCE_KV5000.dll driver specifications.
     /// </summary>
     public class NWKeyence : NWKeyenceTcp
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="NWKeyence"/> (KV TCP) client.
+        /// Compatible with KEYENCE_KV5000.dll (KV-5000 / KV-3000 / KV-7000 / KV-8000 / KV-Nano).
         /// </summary>
         public NWKeyence(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
             : base(ipAddress, port, autoReconnect)
