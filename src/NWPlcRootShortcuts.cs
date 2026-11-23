@@ -2,6 +2,7 @@ using System;
 using NWPLC.PlcLib.Haiwell;
 using NWPLC.PlcLib.Idec;
 using NWPLC.PlcLib.Keyence;
+using NWPLC.PlcLib.Mitsubishi;
 using NWPLC.PlcLib.Modbus;
 using NWPLC.PlcLib.Omron;
 using NWPLC.PlcLib.Schneider;
@@ -101,6 +102,21 @@ namespace NWPLC
         /// </summary>
         public NWSchneider(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
             : base(ipAddress, port, unitId, autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Root-level shortcut client for Mitsubishi MELSEC FX5U Ethernet (<see cref="NWMitsubishiFX5UEthernet"/>).
+    /// Implements MC Protocol 3E frame (binary) over TCP.
+    /// </summary>
+    public class NWMitsubishi : NWMitsubishiFX5UEthernet
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NWMitsubishi"/> (FX5U MC Protocol 3E) client.
+        /// </summary>
+        public NWMitsubishi(string ipAddress = "192.168.0.10", int port = 5007, bool autoReconnect = false)
+            : base(ipAddress, port, autoReconnect)
         {
         }
     }

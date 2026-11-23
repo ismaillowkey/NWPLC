@@ -1011,13 +1011,37 @@ namespace NWPLC
 
         public virtual PlcResult WriteString(string address, string value, byte? slaveId = null, Encoding? encoding = null)
         {
+            // No explicit length: the text itself defines the area (1 register = 2 characters non-swap).
             ushort[] words = ByteTransformHelper.StringToWords(value, encoding);
+            return WriteWords(address, words, slaveId);
+        }
+
+        public virtual PlcResult WriteString(string address, string value, ushort characterLength, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null)
+        {
+            if (characterLength == 0)
+            {
+                return PlcResult.Fail("Character length must be greater than zero.");
+            }
+
+            ushort[] words = ByteTransformHelper.StringToWords(value, characterLength, dataFormat, encoding);
             return WriteWords(address, words, slaveId);
         }
 
         public virtual Task<PlcResult> WriteStringAsync(string address, string value, byte? slaveId = null, Encoding? encoding = null)
         {
+            // No explicit length: the text itself defines the area (1 register = 2 characters non-swap).
             ushort[] words = ByteTransformHelper.StringToWords(value, encoding);
+            return WriteWordsAsync(address, words, slaveId);
+        }
+
+        public virtual Task<PlcResult> WriteStringAsync(string address, string value, ushort characterLength, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null)
+        {
+            if (characterLength == 0)
+            {
+                return Task.FromResult(PlcResult.Fail("Character length must be greater than zero."));
+            }
+
+            ushort[] words = ByteTransformHelper.StringToWords(value, characterLength, dataFormat, encoding);
             return WriteWordsAsync(address, words, slaveId);
         }
 

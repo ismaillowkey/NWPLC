@@ -8,8 +8,8 @@
     <Authors>Ismail Lowkey</Authors>
     <Company>NW</Company>
     <Product>NWPLC</Product>
-    <Description>Unified Industrial PLC &amp; Modbus Communication Library for C# (.NET). Supports Modbus TCP (Multi-Slave RS485 Gateway), Omron (FINS TCP/UDP, HostLink Serial, Direct USB), Haiwell (TCP/UDP/Serial RTU), Keyence (HostLink TCP/UDP), IDEC (FC6A/MicroSmart/Micro), and Schneider Modicon (M221/M241/M251) with a single unified interface (IPlcClient), Result Pattern (IsSuccess, Data, ErrorMessage), Batch/Multiple Read, Sync/Async, and Deadlock-Free AutoReconnect.</Description>
-    <PackageTags>plc;modbus;omron;haiwell;keyence;idec;schneider;scada;automation;iot;fins;hostlink</PackageTags>
+    <Description>Unified Industrial PLC &amp; Modbus Communication Library for C# (.NET). Supports Modbus TCP (Multi-Slave RS485 Gateway), Omron (FINS TCP/UDP, HostLink Serial, Direct USB), Haiwell (TCP/UDP/Serial RTU), Keyence (HostLink TCP/UDP), IDEC (FC6A/MicroSmart/Micro), Schneider Modicon (M221/M241/M251), and Mitsubishi MELSEC FX5U (MC Protocol 3E) with a single unified interface (IPlcClient), Result Pattern (IsSuccess, Data, ErrorMessage), Batch/Multiple Read, Sync/Async, and Deadlock-Free AutoReconnect.</Description>
+    <PackageTags>plc;modbus;omron;haiwell;keyence;idec;schneider;mitsubishi;mcprotocol;fx5u;scada;automation;iot;fins;hostlink</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>

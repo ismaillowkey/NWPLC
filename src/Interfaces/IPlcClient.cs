@@ -210,6 +210,16 @@ namespace NWPLC
         PlcResult WriteString(string address, string value, byte? slaveId = null, Encoding? encoding = null);
         Task<PlcResult> WriteStringAsync(string address, string value, byte? slaveId = null, Encoding? encoding = null);
 
+        /// <summary>
+        /// Writes a string into a fixed character area. Shorter text is padded with 0x00 and longer text is truncated.
+        /// </summary>
+        PlcResult WriteString(string address, string value, ushort characterLength, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null);
+
+        /// <summary>
+        /// Writes a string into a fixed character area. Shorter text is padded with 0x00 and longer text is truncated.
+        /// </summary>
+        Task<PlcResult> WriteStringAsync(string address, string value, ushort characterLength, StringDataFormat dataFormat, byte? slaveId = null, Encoding? encoding = null);
+
         PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null);
         Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null);
 

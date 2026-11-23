@@ -24,9 +24,10 @@ namespace NWPLC.ExampleConsole
             Console.WriteLine(" 10. Keyence KV UDP       (KeyenceExample.cs)");
             Console.WriteLine(" 11. IDEC FC6A TCP        (IdecExample.cs)");
             Console.WriteLine(" 12. Schneider M221 TCP   (SchneiderExample.cs)");
+            Console.WriteLine(" 13. Mitsubishi FX5U TCP  (MitsubishiExample.cs)");
             Console.WriteLine("  0. Keluar");
             Console.WriteLine("============================================================");
-            Console.Write("Pilih nomor contoh protokol (0-12): ");
+            Console.Write("Pilih nomor contoh protokol (0-13): ");
 
             string? input = Console.ReadLine();
             if (string.IsNullOrWhiteSpace(input))
@@ -84,6 +85,10 @@ namespace NWPLC.ExampleConsole
             else if (choice == "12")
             {
                 await SchneiderExample.RunM221TcpAsync();
+            }
+            else if (choice == "13")
+            {
+                await MitsubishiExample.RunFx5UEthernetAsync();
             }
             else
             {

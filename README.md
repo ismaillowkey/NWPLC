@@ -29,8 +29,9 @@ NWPLC/
 │   │   ├── Idec/                     # NWIdecFC6ATcp, NWIdecMicroSmartTcp, NWIdecMicroTcp
 │   │   ├── Keyence/                  # NWKeyenceTcp, NWKeyenceUdp
 │   │   ├── Schneider/                # NWSchneiderM221Tcp, NWSchneiderM241Tcp, NWSchneiderM251Tcp
+│   │   ├── Mitsubishi/               # NWMitsubishiFX5UEthernet (MC Protocol 3E), MitsubishiAddress
 │   │   └── Omron/                    # NWOmronFinsTcp, NWOmronFinsUdp, NWOmronSerial, NWOmronUsb
-│   ├── NWPlcRootShortcuts.cs         # Root-level shortcuts (NWModbus, NWOmron, NWHaiwell, NWIdec, NWKeyence, NWSchneider)
+│   ├── NWPlcRootShortcuts.cs         # Root-level shortcuts (NWModbus, NWOmron, NWHaiwell, NWIdec, NWKeyence, NWSchneider, NWMitsubishi)
 │   └── NWPLC.csproj                  # Multi-target library (net47, net472, netstandard2.0, net6.0, net8.0, net10.0)
 ├── NWPLC.Demo/                       # Interactive WinForms GUI Test Tool (.NET Framework 4.7.2)
 ├── exampleConsole/                   # Console examples per PLC protocol (.NET 8.0)
@@ -59,6 +60,7 @@ NWPLC/
 | **Schneider M221 TCP** | `NWSchneiderM221Tcp` | `NWSchneider`, `SchneiderM221` | `CDAB` |
 | **Schneider M241 TCP** | `NWSchneiderM241Tcp` | `SchneiderM241` | `CDAB` |
 | **Schneider M251 TCP** | `NWSchneiderM251Tcp` | `SchneiderM251` | `CDAB` |
+| **Mitsubishi FX5U (MC 3E)** | `NWMitsubishiFX5UEthernet` | `NWMitsubishi`, `NWMitsubishiFx5u` | `ABCD` |
 
 ---
 
@@ -69,6 +71,7 @@ NWPLC/
 using NWPLC;
 
 IPlcClient plc = new NWOmronFinsTcp("192.168.250.1", 9600);
+plc.AutoReconnect = false;
 // Can be swapped seamlessly with any other PLC driver:
 // IPlcClient plc = new NWModbusTcp("192.168.1.10", 502, slaveId: 1);
 // IPlcClient plc = new NWHaiwellTcp("192.168.1.111", 502);
@@ -76,21 +79,21 @@ IPlcClient plc = new NWOmronFinsTcp("192.168.250.1", 9600);
 // IPlcClient plc = new NWIdecFC6ATcp("192.168.0.1", 502);
 // IPlcClient plc = new NWSchneiderM221Tcp("192.168.0.10", 502);
 
-PlcResult conn = await plc.ConnectAsync();
+var conn = await plc.ConnectAsync();
 if (conn.IsSuccess)
 {
     // Single Read (Sync & Async)
-    PlcResult<bool> bitRes = await plc.ReadBoolAsync("D100.0");
-    PlcResult<short> i16Res = await plc.ReadInt16Async("D100");
-    PlcResult<int> i32Res = await plc.ReadInt32Async("D102");
-    PlcResult<float> fltRes = await plc.ReadFloatAsync("D104");
+    var bitRes = await plc.ReadBoolAsync("D100.0");
+    var i16Res = await plc.ReadInt16Async("D100");
+    var i32Res = await plc.ReadInt32Async("D102");
+    var fltRes = await plc.ReadFloatAsync("D104");
     // length is the number of 16-bit registers; default: one character from each register's high byte.
-    PlcResult<string> strRes = await plc.ReadStringAsync("D110", length: 10);
+    var strRes = await plc.ReadStringAsync("D110", length: 10);
 
     // Select another register layout when needed:
-    PlcResult<string> twoCharsPerRegister = await plc.ReadStringAsync(
+    var twoCharsPerRegister = await plc.ReadStringAsync(
         "D110", length: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap);
-    PlcResult<string> swappedTwoCharsPerRegister = await plc.ReadStringAsync(
+    var swappedTwoCharsPerRegister = await plc.ReadStringAsync(
         "D110", length: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap);
 
     if (fltRes.IsSuccess)
@@ -103,8 +106,8 @@ if (conn.IsSuccess)
     }
 
     // Multiple / Batch Read (quantity)
-    PlcResult<short[]> batchI16 = await plc.ReadInt16Async("D200", quantity: 10);
-    PlcResult<float[]> batchFlt = await plc.ReadFloatAsync("D220", quantity: 5);
+    var batchI16 = await plc.ReadInt16Async("D200", quantity: 10);
+    var batchFlt = await plc.ReadFloatAsync("D220", quantity: 5);
 }
 
 await plc.DisconnectAsync();
@@ -131,12 +134,663 @@ var pm1b = await gateway.ReadFloatAsync("400001", quantity: 3, slaveId: 1); // R
 var pm2b = await gateway.ReadFloatAsync("400001", quantity: 3, slaveId: 2); // Read Power Meter Slave 2
 var pm3b = await gateway.ReadFloatAsync("400001", quantity: 3, slaveId: 3); // Read Power Meter Slave 3
 
-// Method 2: Use Weintek ("2#4x1") or HslCommunication ("s=2;4x1") inline station prefixes
-var v1 = gateway.ReadFloat("1#4x1");
-var v2 = gateway.ReadFloat("2#4x1");
-var v3 = gateway.ReadFloat("s=3;4x1");
+// Method 2: Use inline station prefixes
+var v1 = gateway.ReadFloat("1#4x1"); // 1# = slave 1, 4x1 = 400001
+var v2 = gateway.ReadFloat("2#4x1"); // 2# = slave 2, 4x1 = 400001
+var v3 = gateway.ReadFloat("s=3;4x1"); // s=3 = slave 3, 4x1 = 400001
 
 // Station prefixes also work with Modicon notation ("2#400001" = slave 2, holding register 1)
-var v4 = gateway.ReadFloat("2#400001");
-var v5 = gateway.ReadFloat("s=3;400001");
+var v4 = gateway.ReadFloat("2#400001"); // 2# = slave 2, 400001 = holding register 1
+var v5 = gateway.ReadFloat("s=3;400001"); // s=3 = slave 3, 400001 = holding register 1
 ```
+
+## 3. Protocol Examples
+
+All protocols use `IPlcClient`, `PlcResult`, synchronous methods, and `*Async` methods.
+
+### 3.1 Modbus TCP
+
+```csharp
+using NWPLC;
+
+using var plc = new NWModbusTcp(
+    "192.168.1.10",
+    port: 502,
+    slaveId: 1,
+    zeroBasedAddressing: false);
+
+plc.AutoReconnect = false;
+
+await plc.ConnectAsync();
+// Write Coil 1
+var writeCoil = await plc.WriteBoolAsync("0x1", true);
+// Read Coil 1
+var readCoil = await plc.ReadBoolAsync("0x1");
+if (readCoil.IsSuccess)
+{
+    Console.WriteLine($"Coil 1: {readCoil.Data}");
+}
+else
+{
+    Console.WriteLine($"Read Coil 1 failed: {readCoil.ErrorMessage}");
+}
+// Write Int16 to Holding Register 10
+var writeInt16 = await plc.WriteInt16Async("4x10", 1234);
+// Read Int16 from Holding Register 10
+var readInt16 = await plc.ReadInt16Async("4x10");
+if (readInt16.IsSuccess)
+{
+    Console.WriteLine($"Register 10: {readInt16.Data}");
+}
+else
+{
+    Console.WriteLine($"Read Register 10 failed: {readInt16.ErrorMessage}");
+}
+// Write Float to Holding Registers 30 and 31
+var writeFloat = await plc.WriteFloatAsync("4x30", 123.45f);
+// Read Float from Holding Registers 30 and 31
+var readFloat = await plc.ReadFloatAsync("4x30");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"Float: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read Float failed: {readFloat.ErrorMessage}");
+}
+await plc.DisconnectAsync();
+```
+
+### 3.2 Haiwell
+
+```csharp
+using NWPLC;
+
+using var plc = new NWHaiwellTcp("192.168.1.111", 502, stationId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read Internal Relay M0
+var writeRelay = await plc.WriteBoolAsync("M0", true);
+var readRelay = await plc.ReadBoolAsync("M0");
+if (readRelay.IsSuccess)
+{
+    Console.WriteLine($"M0: {readRelay.Data}");
+}
+else
+{
+    Console.WriteLine($"Read M0 failed: {readRelay.ErrorMessage}");
+}
+// Write and read Register V0
+var writeWord = await plc.WriteInt16Async("V0", 2500);
+var readWord = await plc.ReadInt16Async("V0");
+if (readWord.IsSuccess)
+{
+    Console.WriteLine($"V0: {readWord.Data}");
+}
+else
+{
+    Console.WriteLine($"Read V0 failed: {readWord.ErrorMessage}");
+}
+// Write and read Float at V10
+var writeFloat = await plc.WriteFloatAsync("V10", 50.75f);
+var readFloat = await plc.ReadFloatAsync("V10");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"V10: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read V10 failed: {readFloat.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+Other Haiwell transports:
+
+```csharp
+using var udp = new NWHaiwellUdp("192.168.1.111", 502, stationId: 1);
+using var serial = new NWHaiwellSerial("COM3", 19200, stationId: 1);
+```
+
+### 3.3 Omron
+
+```csharp
+using NWPLC;
+
+using var plc = new NWOmronFinsTcp(
+    "192.168.250.1",
+    9600,
+    destinationNode: 0,
+    sourceNode: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read Work Area bit W0.00
+var writeBit = await plc.WriteBoolAsync("W0.00", true);
+var readBit = await plc.ReadBoolAsync("W0.00");
+if (readBit.IsSuccess)
+{
+    Console.WriteLine($"W0.00: {readBit.Data}");
+}
+else
+{
+    Console.WriteLine($"Read W0.00 failed: {readBit.ErrorMessage}");
+}
+// Write and read Data Memory word D0
+var writeWord = await plc.WriteInt16Async("D0", 2026);
+var readWord = await plc.ReadInt16Async("D0");
+if (readWord.IsSuccess)
+{
+    Console.WriteLine($"D0: {readWord.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D0 failed: {readWord.ErrorMessage}");
+}
+// Write and read Float at D10
+var writeFloat = await plc.WriteFloatAsync("D10", 98.6f);
+var readFloat = await plc.ReadFloatAsync("D10");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"D10: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D10 failed: {readFloat.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+Other Omron transports:
+
+```csharp
+using var udp = new NWOmronFinsUdp("192.168.2.32", 9600);
+using var serial = new NWOmronSerial("COM1", 9600);
+using var usb = new NWOmronUsb();
+```
+
+### 3.4 Keyence KV
+
+```csharp
+using NWPLC;
+
+using var plc = new NWKeyenceTcp("192.168.0.10", 8501);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read Internal Relay MR0
+var writeRelay = await plc.WriteBoolAsync("MR0", true);
+var readRelay = await plc.ReadBoolAsync("MR0");
+if (readRelay.IsSuccess)
+{
+    Console.WriteLine($"MR0: {readRelay.Data}");
+}
+else
+{
+    Console.WriteLine($"Read MR0 failed: {readRelay.ErrorMessage}");
+}
+// Write and read Data Memory word DM100
+var writeWord = await plc.WriteInt16Async("DM100", 4500);
+var readWord = await plc.ReadInt16Async("DM100");
+if (readWord.IsSuccess)
+{
+    Console.WriteLine($"DM100: {readWord.Data}");
+}
+else
+{
+    Console.WriteLine($"Read DM100 failed: {readWord.ErrorMessage}");
+}
+// Write and read Float at DM110
+var writeFloat = await plc.WriteFloatAsync("DM110", 3.14159f);
+var readFloat = await plc.ReadFloatAsync("DM110");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"DM110: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read DM110 failed: {readFloat.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+UDP transport:
+
+```csharp
+using var udp = new NWKeyenceUdp("192.168.0.10", 8501);
+```
+
+### 3.5 IDEC
+
+```csharp
+using NWPLC;
+
+using var plc = new NWIdecFC6ATcp("192.168.0.1", 502, stationId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read Internal Relay M0
+var writeRelay = await plc.WriteBoolAsync("M0", true);
+var readRelay = await plc.ReadBoolAsync("M0");
+if (readRelay.IsSuccess)
+{
+    Console.WriteLine($"M0: {readRelay.Data}");
+}
+else
+{
+    Console.WriteLine($"Read M0 failed: {readRelay.ErrorMessage}");
+}
+// Write and read Data Register D100
+var writeWord = await plc.WriteInt16Async("D100", 3210);
+var readWord = await plc.ReadInt16Async("D100");
+if (readWord.IsSuccess)
+{
+    Console.WriteLine($"D100: {readWord.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D100 failed: {readWord.ErrorMessage}");
+}
+// Write and read Float at D110
+var writeFloat = await plc.WriteFloatAsync("D110", 75.25f);
+var readFloat = await plc.ReadFloatAsync("D110");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"D110: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D110 failed: {readFloat.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+Other IDEC TCP classes:
+
+```csharp
+using var microSmart = new NWIdecMicroSmartTcp("192.168.0.1", 502);
+using var micro = new NWIdecMicroTcp("192.168.0.1", 502);
+```
+
+### 3.6 Schneider Modicon
+
+```csharp
+using NWPLC;
+
+using var plc = new NWSchneiderM221Tcp("192.168.0.10", 502, unitId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read Memory Bit %M0
+var writeMemoryBit = await plc.WriteBoolAsync("%M0", true);
+var readMemoryBit = await plc.ReadBoolAsync("%M0");
+if (readMemoryBit.IsSuccess)
+{
+    Console.WriteLine($"%M0: {readMemoryBit.Data}");
+}
+else
+{
+    Console.WriteLine($"Read %M0 failed: {readMemoryBit.ErrorMessage}");
+}
+// Write and read Memory Word %MW0
+var writeWord = await plc.WriteInt16Async("%MW0", 1500);
+var readWord = await plc.ReadInt16Async("%MW0");
+if (readWord.IsSuccess)
+{
+    Console.WriteLine($"%MW0: {readWord.Data}");
+}
+else
+{
+    Console.WriteLine($"Read %MW0 failed: {readWord.ErrorMessage}");
+}
+// Write and read Float at %MW20
+var writeFloat = await plc.WriteFloatAsync("%MW20", 60.0f);
+var readFloat = await plc.ReadFloatAsync("%MW20");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"%MW20: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read %MW20 failed: {readFloat.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+Other Schneider TCP classes:
+
+```csharp
+using var m241 = new NWSchneiderM241Tcp("192.168.0.10", 502);
+using var m251 = new NWSchneiderM251Tcp("192.168.0.10", 502);
+```
+
+### 3.7 Mitsubishi FX5U (MC Protocol 3E)
+
+```csharp
+using NWPLC;
+using System.Text;
+
+using var plc = new NWMitsubishiFX5UEthernet("192.168.0.10", port: 5007);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read internal relay M0 (bit device)
+var writeBit = await plc.WriteBoolAsync("M0", true);
+var readBit = await plc.ReadBoolAsync("M0");
+if (readBit.IsSuccess)
+{
+    Console.WriteLine($"M0: {readBit.Data}");
+}
+else
+{
+    Console.WriteLine($"Read M0 failed: {readBit.ErrorMessage}");
+}
+// Write and read input X0 and output Y0 (X and Y are OCTAL: X7 -> X10 -> X11)
+var readInput = await plc.ReadBoolAsync("X0");
+if (readInput.IsSuccess)
+{
+    Console.WriteLine($"X0: {readInput.Data}");
+}
+else
+{
+    Console.WriteLine($"Read X0 failed: {readInput.ErrorMessage}");
+}
+var writeOutput = await plc.WriteBoolAsync("Y0", true);
+// Write and read data register D100 (word device)
+var writeWord = await plc.WriteInt16Async("D100", 1234);
+var readWord = await plc.ReadInt16Async("D100");
+if (readWord.IsSuccess)
+{
+    Console.WriteLine($"D100: {readWord.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D100 failed: {readWord.ErrorMessage}");
+}
+// Write and read one bit inside a word device (D100.5 = bit 5 of D100)
+var writeWordBit = await plc.WriteBoolAsync("D100.5", true);
+var readWordBit = await plc.ReadBoolAsync("D100.5");
+if (readWordBit.IsSuccess)
+{
+    Console.WriteLine($"D100.5: {readWordBit.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D100.5 failed: {readWordBit.ErrorMessage}");
+}
+// Write and read Float at D110 (spans D110-D111, ByteOrder default ABCD)
+var writeFloat = await plc.WriteFloatAsync("D110", 123.45f);
+var readFloat = await plc.ReadFloatAsync("D110");
+if (readFloat.IsSuccess)
+{
+    Console.WriteLine($"D110: {readFloat.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D110 failed: {readFloat.ErrorMessage}");
+}
+// Write and read a string in D120 with an explicit character length (10 characters)
+var writeText = await plc.WriteStringAsync(
+    "D120",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+var readText = await plc.ReadStringAsync("D120", length: 10, encoding: Encoding.ASCII);
+if (readText.IsSuccess)
+{
+    Console.WriteLine($"D120: {readText.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D120 failed: {readText.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+Supported device names, radix, and address ranges:
+
+| Device | Name | Type | Radix | Range | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Internal Relay | `M` | Bit | Decimal | 0 - 32767 | `M0`, `M100` |
+| Latch Relay | `L` | Bit | Decimal | 0 - 32767 | `L0` |
+| Annunciator | `F` | Bit | Decimal | 0 - 32767 | `F0` |
+| Input | `X` | Bit | **Octal** | 0 - 1023 | `X0`, `X7`, `X10` (octal, not decimal) |
+| Output | `Y` | Bit | **Octal** | 0 - 1023 | `Y0`, `Y7`, `Y10` (octal, not decimal) |
+| Link Relay | `B` | Bit | **Hex** | 0 - 32767 | `B1F`, `BFF` |
+| Step Relay | `S` | Bit | Decimal | 0 - 4095 | `S0` |
+| Special Relay | `SM` | Bit | Decimal | 0 - 9999 | `SM400` (always ON) |
+| Link Special Relay | `SB` | Bit | **Hex** | 0 - 32767 | `SB1F` |
+| Data Register | `D` | Word | Decimal | 0 - 7999 | `D100`, bit access `D100.5` |
+| File Register | `R` | Word | Decimal | 0 - 32767 | `R100`, bit access `R100.5` |
+| Link Register | `W` | Word | **Hex** | 0 - 32767 | `W1F0`, bit access `W1F0.5` |
+| Special Register | `SD` | Word | Decimal | 0 - 11999 | `SD1000`, bit access `SD1000.5` |
+| Link Special Register | `SW` | Word | **Hex** | 0 - 32767 | `SW1F0`, bit access `SW1F0.5` |
+| Index Register | `Z` | Word | Decimal | 0 - 19 | `Z0` |
+| Timer (contact / coil / current) | `TS` / `TC` / `TN` | Bit / Bit / Word | Decimal | 0 - 1023 | `TS0`, `TC0`, `TN0` |
+| Counter (contact / coil / current) | `CS` / `CC` / `CN` | Bit / Bit / Word | Decimal | 0 - 1023 | `CS0`, `CC0`, `CN0` |
+| Link relay local / other / register | `LCS` / `LCC` / `LCN` | Bit / Bit / Word | Decimal | 0 - 1023 | `LCS0`, `LCC0`, `LCN0` |
+| Link special relay / register | `SS` / `SC` / `SN` / `LZ` | Bit / Bit / Word / Word | Decimal | 0 - 1023 / 0 - 1 | `SS0`, `SC0`, `SN0`, `LZ0` |
+
+Address rules:
+
+- Device names are case-insensitive: `d100` and `D100` are the same address.
+- `X` and `Y` are **octal**. After `X7` comes `X10`, which is decimal 8 on the wire.
+- `B`, `W`, `SB`, and `SW` are **hexadecimal**, so `W1F0` means W + 0x1F0.
+- Bit inside a word device uses a dot suffix: `D100.5`, `R200.15`, `W1F0.3`.
+- Station number can be prefixed with `1#D100` or `s=1;D100` when the PLC is behind a network module.
+
+Transport settings (all exposed as properties, never as constructor arguments except `ipAddress` and `port`):
+
+```csharp
+using var plc = new NWMitsubishiFX5UEthernet("192.168.0.10", port: 5007);
+plc.NetworkNumber = 0;             // Network number in the MC 3E header
+plc.PcNumber = 0xFF;               // PC number in the MC 3E header (0xFF = own station)
+plc.DestinationModuleIo = 0x03FF;  // Destination module I/O number (0x03FF = own station)
+plc.DestinationModuleStation = 0;  // Destination module station number
+plc.MonitoringTimer = 0x0010;      // PLC monitoring timer, unit 250 ms (0x0010 = 4 seconds)
+```
+
+Root shortcut:
+
+```csharp
+using var plc = new NWMitsubishi("192.168.0.10", 5007);
+```
+
+## 4. Reading and Writing Strings
+
+A string is stored inside 16-bit PLC registers. Three layouts are supported through `StringDataFormat`:
+
+| `StringDataFormat` | Layout | Example `"AB"` |
+| :--- | :--- | :--- |
+| `OneRegisterIs1Character` | 1 register = 1 character, character in high byte, low byte ignored | Register 1 = `0x4100`, Register 2 = `0x4200` |
+| `OneRegisterIs2CharacterNonSwap` | 1 register = 2 characters, high byte first | Register 1 = `0x4142` |
+| `OneRegisterIs2CharacterSwap` | 1 register = 2 characters, low byte first | Register 1 = `0x4241` |
+
+`length` is always the number of registers read. Two-character formats therefore return up to two characters per register.
+
+### 4.1 Read String
+
+```csharp
+using NWPLC;
+using System.Text;
+
+using var plc = new NWModbusTcp("192.168.1.10", 502, slaveId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// 1 register = 1 character (default)
+var readOneChar = await plc.ReadStringAsync(
+    "4x100",
+    length: 10,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+if (readOneChar.IsSuccess)
+{
+    Console.WriteLine($"OneRegisterIs1Character: {readOneChar.Data}");
+}
+else
+{
+    Console.WriteLine($"Read failed: {readOneChar.ErrorMessage}");
+}
+
+// 1 register = 2 characters, high byte first (no swap)
+var readNoSwap = await plc.ReadStringAsync(
+    "4x100",
+    length: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap,
+    encoding: Encoding.ASCII);
+if (readNoSwap.IsSuccess)
+{
+    Console.WriteLine($"OneRegisterIs2CharacterNonSwap: {readNoSwap.Data}");
+}
+else
+{
+    Console.WriteLine($"Read failed: {readNoSwap.ErrorMessage}");
+}
+
+// 1 register = 2 characters, low byte first (swap)
+var readSwap = await plc.ReadStringAsync(
+    "4x100",
+    length: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap,
+    encoding: Encoding.ASCII);
+if (readSwap.IsSuccess)
+{
+    Console.WriteLine($"OneRegisterIs2CharacterSwap: {readSwap.Data}");
+}
+else
+{
+    Console.WriteLine($"Read failed: {readSwap.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+Omitting `dataFormat` uses `OneRegisterIs1Character`:
+
+```csharp
+var readDefault = await plc.ReadStringAsync("4x100", length: 10);
+```
+
+### 4.2 Write String
+
+Point the address at the fixed character area of your PLC and pass `characterLength`:
+
+- shorter text is padded with `0x00` up to `characterLength`
+- longer text is truncated to `characterLength`
+- the written register count always matches the declared area
+
+```csharp
+using NWPLC;
+using System.Text;
+
+using var plc = new NWModbusTcp("192.168.1.10", 502, slaveId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// The PLC field at 4x100 holds 10 characters.
+// "HELLO" is 5 characters, so the remaining 5 are padded with 0x00.
+var writeText = await plc.WriteStringAsync(
+    "4x100",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+if (writeText.IsSuccess)
+{
+    Console.WriteLine("Write string succeeded.");
+}
+else
+{
+    Console.WriteLine($"Write failed: {writeText.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+The same call works with the other two layouts:
+
+```csharp
+// 1 register = 2 characters, high byte first -> 5 registers for 10 characters
+var writeNoSwap = await plc.WriteStringAsync(
+    "4x200",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap,
+    encoding: Encoding.ASCII);
+
+// 1 register = 2 characters, low byte first -> 5 registers for 10 characters
+var writeSwap = await plc.WriteStringAsync(
+    "4x300",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap,
+    encoding: Encoding.ASCII);
+```
+
+Calling `WriteString` without `characterLength` keeps the old behaviour: the text length itself defines the area, stored as 1 register = 2 characters non-swap.
+
+```csharp
+var writeDefault = await plc.WriteStringAsync("4x100", "HELLO");
+```
+
+### 4.3 Read Back After Write
+
+Use the same `characterLength` and `dataFormat` on read and write so the text round-trips exactly. Trailing `0x00` padding is trimmed automatically.
+
+```csharp
+using NWPLC;
+using System.Text;
+
+using var plc = new NWModbusTcp("192.168.1.10", 502, slaveId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// The PLC field at 4x100 holds 10 characters.
+var writeText = await plc.WriteStringAsync(
+    "4x100",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+if (writeText.IsSuccess)
+{
+    Console.WriteLine("Write string succeeded.");
+}
+else
+{
+    Console.WriteLine($"Write failed: {writeText.ErrorMessage}");
+}
+
+// Read the same area back: length = number of registers, not characters.
+var readText = await plc.ReadStringAsync(
+    "4x100",
+    length: 10,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+if (readText.IsSuccess)
+{
+    // Prints "HELLO" (the 5 padding characters are trimmed)
+    Console.WriteLine($"Read back: {readText.Data}");
+}
+else
+{
+    Console.WriteLine($"Read failed: {readText.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+| `StringDataFormat` | `characterLength: 10` needs |
+| :--- | :--- |
+| `OneRegisterIs1Character` | `length: 10` registers |
+| `OneRegisterIs2CharacterNonSwap` | `length: 5` registers |
+| `OneRegisterIs2CharacterSwap` | `length: 5` registers |

@@ -492,6 +492,66 @@ namespace NWPLC
             return RawBytesToWords(textBytes);
         }
 
+        /// <summary>
+        /// Converts a string into 16-bit registers using the specified character storage format.
+        /// The result always covers <paramref name="characterLength"/> characters (encoded bytes),
+        /// so shorter text is padded with 0x00 and longer text is truncated.
+        /// </summary>
+        public static ushort[] StringToWords(string value, ushort characterLength, StringDataFormat dataFormat, Encoding? encoding = null)
+        {
+            if (characterLength == 0)
+            {
+                return new ushort[0];
+            }
+
+            Encoding enc;
+            if (encoding != null)
+            {
+                enc = encoding;
+            }
+            else
+            {
+                enc = Encoding.ASCII;
+            }
+
+            string text = value ?? string.Empty;
+            byte[] textBytes = enc.GetBytes(text);
+
+            // The target area is fixed, so text is truncated or padded with 0x00 up to characterLength bytes.
+            byte[] area = new byte[characterLength];
+            int copyLength = textBytes.Length;
+            if (copyLength > characterLength)
+            {
+                copyLength = characterLength;
+            }
+            Array.Copy(textBytes, 0, area, 0, copyLength);
+
+            if (dataFormat == StringDataFormat.OneRegisterIs1Character)
+            {
+                // One character per register, stored in the high byte.
+                ushort[] oneCharWords = new ushort[characterLength];
+                for (int i = 0; i < characterLength; i++)
+                {
+                    oneCharWords[i] = (ushort)(area[i] << 8);
+                }
+                return oneCharWords;
+            }
+
+            ushort[] words = RawBytesToWords(area);
+            if (dataFormat == StringDataFormat.OneRegisterIs2CharacterSwap)
+            {
+                // Two characters per register, low byte first then high byte.
+                for (int i = 0; i < words.Length; i++)
+                {
+                    ushort word = words[i];
+                    words[i] = (ushort)(((word & 0xFF) << 8) | ((word >> 8) & 0xFF));
+                }
+            }
+
+            // OneRegisterIs2CharacterNonSwap keeps the high byte first order from RawBytesToWords.
+            return words;
+        }
+
         #endregion
     }
 }
