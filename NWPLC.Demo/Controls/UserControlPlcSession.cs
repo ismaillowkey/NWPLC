@@ -52,6 +52,9 @@ namespace NWPLC.Demo.Controls
         // USB Controls
         private TextBox? _txtUsbPath;
 
+        // NetToCXSim.Core Status Label
+        private Label? _lblSimStatus;
+
         // Connect / Disconnect Buttons
         private Button _btnConnect = null!;
         private Button _btnDisconnect = null!;
@@ -118,7 +121,7 @@ namespace NWPLC.Demo.Controls
             // 1. Read/Write Workspace (Dock Fill, added first so Top and Bottom panels dock around it)
             _rwControl = new UserControlReadWriteOp();
             _rwControl.Dock = DockStyle.Fill;
-            _rwControl.MinimumSize = new Size(760, 340);
+            _rwControl.MinimumSize = new Size(760, 290);
             _rwControl.Enabled = false;
             this.Controls.Add(_rwControl);
 
@@ -212,6 +215,14 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "Omron CP Usb Direct")
             {
                 BuildOmronUsbConnectionPanel();
+            }
+            else if (_protocolKey == "NetToCXSim.Core")
+            {
+                BuildNetToCxSimConnectionPanel();
+            }
+            else if (_protocolKey == "NetToGXSim3.Core")
+            {
+                BuildNetToGxSim3ConnectionPanel();
             }
             else if (_protocolKey == "Keyence Kv Tcp")
             {
@@ -565,6 +576,66 @@ namespace NWPLC.Demo.Controls
             });
 
             AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 3E. NetToCXSim.Core: Local Omron CX-Simulator direct process memory attach (CxCpuMain.exe / CxCpuMainCS2.exe).
+        /// </summary>
+        private void BuildNetToCxSimConnectionPanel()
+        {
+            CreateConnectDisconnectButtons(12, 8);
+
+            _lblSimStatus = new Label
+            {
+                Text = "Status: Disconnected",
+                Location = new Point(214, 13),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.Firebrick
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Namespace: NetToCXSim.Core (IOmronSimulatorEngine / OmronSimulatorEngine) — Direct local CX-Simulator attach (No IP/Port required)",
+                Location = new Point(12, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                _lblSimStatus, lblInfo
+            });
+        }
+
+        /// <summary>
+        /// 3F. NetToGXSim3.Core: Local Mitsubishi GX Simulator 3 direct shared memory / COM attach.
+        /// </summary>
+        private void BuildNetToGxSim3ConnectionPanel()
+        {
+            CreateConnectDisconnectButtons(12, 8);
+
+            _lblSimStatus = new Label
+            {
+                Text = "Status: Disconnected",
+                Location = new Point(214, 13),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.Firebrick
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Namespace: NetToGXSim3.Core (GxSimulatorEngine) — Direct local Mitsubishi GX Simulator 3 attach (No IP/Port required)",
+                Location = new Point(12, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                _lblSimStatus, lblInfo
+            });
         }
 
         /// <summary>
@@ -956,6 +1027,20 @@ namespace NWPLC.Demo.Controls
                 defaultWriteAddr = "D0";
                 supportsSlaveOverride = false;
             }
+            else if (_protocolKey == "NetToCXSim.Core")
+            {
+                exampleAddr = "D0  (or D100, D100.5, CIO0.00, W0.0, H0.0, T0, C0)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey == "NetToGXSim3.Core")
+            {
+                exampleAddr = "D0  (or D100, D100.5, M0, L0, X0, Y0, R0, W0)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = false;
+            }
             else if (_protocolKey == "Omron HostLink Serial")
             {
                 exampleAddr = "D0  (or D100, D100.5, CIO0.00, W0.00, H0, A0)";
@@ -1005,17 +1090,20 @@ namespace NWPLC.Demo.Controls
                     _rwControl.Enabled = true;
                     _btnDisconnect.Enabled = true;
                     SetConnectionInputsEnabled(false);
+                    UpdateSimStatusLabel();
                     MessageBox.Show("Connected successfully to " + _protocolKey + "!", "NWPLC Connect", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 else
                 {
                     _btnConnect.Enabled = true;
+                    UpdateSimStatusLabel();
                     MessageBox.Show("Connection Failed:\r\n" + res.ErrorMessage, "NWPLC Connect Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
             catch (Exception ex)
             {
                 _btnConnect.Enabled = true;
+                UpdateSimStatusLabel();
                 MessageBox.Show("Error creating connection:\r\n" + ex.Message, "NWPLC Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -1027,13 +1115,38 @@ namespace NWPLC.Demo.Controls
             _btnConnect.Enabled = true;
             _btnDisconnect.Enabled = false;
             SetConnectionInputsEnabled(true);
+            UpdateSimStatusLabel();
+        }
+
+        private void UpdateSimStatusLabel()
+        {
+            if (_lblSimStatus == null)
+            {
+                return;
+            }
+
+            if (_plcClient is NetToCXSim.Core.OmronSimulatorEngine sim && sim.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (" + sim.DetectedCpuType + ", PID: " + sim.ProcessId + ")";
+                _lblSimStatus.ForeColor = Color.ForestGreen;
+            }
+            else if (_plcClient is NetToGXSim3.Core.GxSimulatorEngine gx3 && gx3.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (" + gx3.ConnectedEngineName + ")";
+                _lblSimStatus.ForeColor = Color.ForestGreen;
+            }
+            else
+            {
+                _lblSimStatus.Text = "Status: Disconnected";
+                _lblSimStatus.ForeColor = Color.Firebrick;
+            }
         }
 
         private void SetConnectionInputsEnabled(bool enabled)
         {
             foreach (Control ctrl in _pnlConnection.Controls)
             {
-                if (ctrl != _btnConnect && ctrl != _btnDisconnect && ctrl != _cmbDataFormat && ctrl != _chkAutoReconnect)
+                if (ctrl != _btnConnect && ctrl != _btnDisconnect && ctrl != _cmbDataFormat && ctrl != _chkAutoReconnect && ctrl != _lblSimStatus)
                 {
                     ctrl.Enabled = enabled;
                 }
@@ -1219,6 +1332,16 @@ namespace NWPLC.Demo.Controls
                 }
                 client = new NWOmronUsb(usbPath, 0, 1, autoReconnect);
             }
+            else if (_protocolKey == "NetToCXSim.Core")
+            {
+                client = new NetToCXSim.Core.OmronSimulatorEngine();
+                client.AutoReconnect = autoReconnect;
+            }
+            else if (_protocolKey == "NetToGXSim3.Core")
+            {
+                client = new NetToGXSim3.Core.GxSimulatorEngine();
+                client.AutoReconnect = autoReconnect;
+            }
             else if (_protocolKey == "Keyence Kv Tcp")
             {
                 client = new NWKeyenceTcp(ip, port, autoReconnect);
@@ -1270,7 +1393,7 @@ namespace NWPLC.Demo.Controls
             _pnlHowToContainer = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 205,
+                Height = 300,
                 Padding = new Padding(4, 2, 4, 4),
                 BackColor = Color.FromArgb(245, 246, 250)
             };
@@ -1591,6 +1714,28 @@ namespace NWPLC.Demo.Controls
                 strAddr = "D20";
                 hasMultiSlaveExample = false;
             }
+            else if (_protocolKey == "NetToCXSim.Core")
+            {
+                className = "NetToCXSim.Core.OmronSimulatorEngine";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "W0.00";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "NetToGXSim3.Core")
+            {
+                className = "NetToGXSim3.Core.GxSimulatorEngine";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
             else if (_protocolKey == "Keyence Kv Tcp")
             {
                 className = "NWKeyenceTcp";
@@ -1687,8 +1832,23 @@ namespace NWPLC.Demo.Controls
                 "PlcResult<short>  rI16 = await plc.ReadInt16Async(\"" + wordAddr + "\");\r\n" +
                 "PlcResult<ushort> rU16 = await plc.ReadUInt16Async(\"" + wordAddr + "\");\r\n" +
                 "PlcResult<int>    rI32 = await plc.ReadInt32Async(\"" + wordAddr + "\");\r\n" +
-                "PlcResult<float>  rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\r\n" +
-                "PlcResult<string> rStr = await plc.ReadStringAsync(\"" + strAddr + "\", length: 10);\r\n\r\n" +
+                "PlcResult<float>  rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\r\n\r\n" +
+                "// --- STRING READ (length = number of 16-bit registers to read) ---\r\n" +
+                "// Example: start at " + strAddr + " with length: 5 reads 5 consecutive 16-bit registers.\r\n" +
+                "// 1) 1 register = 1 character -> length: 5 reads up to 5 characters (high byte of each register).\r\n" +
+                "PlcResult<string> rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
+                "// 2) 1 register = 2 characters (non-swap, high byte then low byte) -> length: 5 reads up to 10 characters.\r\n" +
+                "PlcResult<string> rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
+                "// 3) 1 register = 2 characters (swap, low byte then high byte) -> length: 5 reads up to 10 characters.\r\n" +
+                "PlcResult<string> rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                "if (rStr2ChSwap.IsSuccess)\r\n" +
+                "{\r\n" +
+                "    Console.WriteLine(\"String: \" + rStr2ChSwap.Data);\r\n" +
+                "}\r\n" +
+                "else\r\n" +
+                "{\r\n" +
+                "    Console.WriteLine(\"String Read Error: \" + rStr2ChSwap.ErrorMessage);\r\n" +
+                "}\r\n\r\n" +
                 "if (rI16.IsSuccess)\r\n" +
                 "{\r\n" +
                 "    Console.WriteLine(\"Value: \" + rI16.Data);\r\n" +
@@ -1720,8 +1880,18 @@ namespace NWPLC.Demo.Controls
                 "PlcResult wBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", true);\r\n" +
                 "PlcResult wI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", 1234);\r\n" +
                 "PlcResult wI32 = await plc.WriteInt32Async(\"" + wordAddr + "\", 100000);\r\n" +
-                "PlcResult wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\r\n" +
-                "PlcResult wStr = await plc.WriteStringAsync(\"" + strAddr + "\", \"NWPLC\");\r\n\r\n" +
+                "PlcResult wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\r\n\r\n" +
+                "// --- STRING WRITE (characterLength = total PLC field width in characters; remaining bytes padded with 0x00) ---\r\n" +
+                "// 1) 1 register = 1 character -> characterLength: 5 writes 5 registers (read back with length: 5).\r\n" +
+                "PlcResult wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
+                "// 2) 1 register = 2 characters (non-swap, high byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
+                "PlcResult wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
+                "// 3) 1 register = 2 characters (swap, low byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
+                "PlcResult wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                "if (!wStr2ChSwap.IsSuccess)\r\n" +
+                "{\r\n" +
+                "    Console.WriteLine(\"String Write Error: \" + wStr2ChSwap.ErrorMessage);\r\n" +
+                "}\r\n\r\n" +
                 "if (!wI16.IsSuccess)\r\n" +
                 "{\r\n" +
                 "    Console.WriteLine(\"Write Error: \" + wI16.ErrorMessage);\r\n" +
@@ -1771,7 +1941,7 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Analog Input / Output", "AI / AQ", "AI0, AQ0", "Word (16-bit)", "Read / Write", "AI (Read Only), AQ (Read/Write)");
                 _dgvAddressList.Rows.Add("System Bit / Register", "SM / SV", "SM0, SV0", "Bit / Word", "Read / Write", "Special System Relays and Registers");
             }
-            else if (_protocolKey.StartsWith("Omron", StringComparison.OrdinalIgnoreCase))
+            else if (_protocolKey.StartsWith("Omron", StringComparison.OrdinalIgnoreCase) || _protocolKey == "NetToCXSim.Core")
             {
                 _dgvAddressList.Rows.Add("Data Memory (DM)", "D / DM", "D0, D100, DM200", "Word / Int32 / Float / String", "Read / Write", "Data Memory Words (D0..D32767)");
                 _dgvAddressList.Rows.Add("Data Memory Bit (DM.b)", "D.bit / DM.bit", "D100.00, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access in Data Memory");
@@ -1817,6 +1987,17 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Input Word (%IW)", "%IW / 3x", "%IW0, %IW1", "Word (16-bit)", "Read Only", "Analog / Physical Input Words");
                 _dgvAddressList.Rows.Add("Output Word (%QW)", "%QW", "%QW0, %QW1", "Word (16-bit)", "Read / Write", "Analog / Physical Output Words");
                 _dgvAddressList.Rows.Add("System Bit / Word", "%S / %SW", "%S0, %SW0", "Bit / Word", "Read / Write", "Modicon System Bits (%S) and System Words (%SW)");
+            }
+            else if (_protocolKey == "NetToGXSim3.Core")
+            {
+                _dgvAddressList.Rows.Add("Data Register (D)", "D", "D0, D100, D7999", "Word / Int32 / Float / String", "Read / Write", "Data Registers (D0..D7999)");
+                _dgvAddressList.Rows.Add("Data Register Bit (D.b)", "D.bit", "D100.0, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside D Register");
+                _dgvAddressList.Rows.Add("File Register (R / ZR)", "R / ZR", "R0, R100, ZR0", "Word / Int32 / Float", "Read / Write", "File Registers (R0..R32767)");
+                _dgvAddressList.Rows.Add("Link Register (W)", "W", "W0, W100", "Word (16-bit)", "Read / Write", "Link Registers (W0..W511)");
+                _dgvAddressList.Rows.Add("Internal Relay (M)", "M", "M0, M100, M7679", "Bit (Bool)", "Read / Write", "Internal Relays (Decimal Bit)");
+                _dgvAddressList.Rows.Add("Latch Relay (L)", "L", "L0, L100, L7679", "Bit (Bool)", "Read / Write", "Latch Relays (Decimal Bit)");
+                _dgvAddressList.Rows.Add("Input Relay (X)", "X", "X0, X7, X10", "Bit (Bool)", "Read / Write (Sim)", "Input Relays (Octal Bit)");
+                _dgvAddressList.Rows.Add("Output Relay (Y)", "Y", "Y0, Y7, Y10", "Bit (Bool)", "Read / Write", "Output Relays (Octal Bit)");
             }
         }
     }

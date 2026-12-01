@@ -33,8 +33,8 @@ namespace NWPLC.Demo
         private void InitializeWindowLayout()
         {
             this.Text = "NWPLC Test Tool - Unified Industrial PLC & Modbus Tester";
-            this.Size = new Size(1260, 820);
-            this.MinimumSize = new Size(1060, 720);
+            this.Size = new Size(1260, 880);
+            this.MinimumSize = new Size(1060, 760);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
 
@@ -173,6 +173,7 @@ namespace NWPLC.Demo
             nodeOmron.Nodes.Add(CreateProtocolNode("Omron Fins Udp"));
             nodeOmron.Nodes.Add(CreateProtocolNode("Omron HostLink Serial"));
             nodeOmron.Nodes.Add(CreateProtocolNode("Omron CP Usb Direct"));
+            nodeOmron.Nodes.Add(CreateProtocolNode("NetToCXSim.Core"));
             _treeDevices.Nodes.Add(nodeOmron);
 
             // 4. Keyence
@@ -195,9 +196,22 @@ namespace NWPLC.Demo
             nodeSchneider.Nodes.Add(CreateProtocolNode("Schneider M251 Tcp"));
             _treeDevices.Nodes.Add(nodeSchneider);
 
+            // 7. Mitsubishi
+            TreeNode nodeMitsubishi = CreateCategoryNode("Mitsubishi");
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("NetToGXSim3.Core"));
+            _treeDevices.Nodes.Add(nodeMitsubishi);
+
+            // 8. Server (slave) modes - these live outside IPlcClient.
+            TreeNode nodeServer = CreateCategoryNode("Server");
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.MitsubishiServerKey));
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.IdecServerKey));
+            _treeDevices.Nodes.Add(nodeServer);
+
             nodeModbus.Expand();
             nodeHaiwell.Expand();
             nodeOmron.Expand();
+            nodeMitsubishi.Expand();
+            nodeServer.Expand();
             _treeDevices.EndUpdate();
         }
 
@@ -239,9 +253,10 @@ namespace NWPLC.Demo
             Label lblSub = new Label
             {
                 Text = "Select any PLC protocol on the left Device List (click or double-click) to open a new test tab.\r\n" +
-                       "You can open multiple tabs simultaneously (e.g., Modbus TCP, Haiwell TCP, Omron FINS UDP, Keyence KV, IDEC FC6A, Schneider M221).",
+                       "You can open multiple tabs simultaneously (e.g., Modbus TCP, Haiwell TCP, Omron FINS UDP, Keyence KV, IDEC FC6A, Schneider M221).\r\n" +
+                       "The Server group opens slave/server tabs (Mitsubishi MC 3E, IDEC Modbus/Maintenance) which run outside IPlcClient.",
                 Location = new Point(26, 56),
-                Size = new Size(860, 44),
+                Size = new Size(860, 60),
                 Font = new Font("Segoe UI", 9.5F),
                 ForeColor = Color.DimGray
             };
@@ -250,14 +265,16 @@ namespace NWPLC.Demo
             {
                 Text = "Quick Launch Protocol Tab",
                 Location = new Point(26, 112),
-                Size = new Size(880, 180)
+                Size = new Size(880, 226)
             };
 
             string[] quickProtocols = new string[]
             {
                 "Modbus Tcp", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
-                "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp"
+                "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
+                UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey,
+                "NetToCXSim.Core", "NetToGXSim3.Core"
             };
 
             for (int i = 0; i < quickProtocols.Length; i++)
@@ -307,9 +324,19 @@ namespace NWPLC.Demo
             TabPage page = new TabPage(tabTitle);
             page.Tag = protocolKey;
 
-            UserControlPlcSession sessionControl = new UserControlPlcSession(protocolKey);
-            sessionControl.Dock = DockStyle.Fill;
-            page.Controls.Add(sessionControl);
+            // Server (slave) keys belong to the PlcLibServer layer, which sits outside IPlcClient.
+            if (UserControlPlcServerSession.IsServerKey(protocolKey))
+            {
+                UserControlPlcServerSession serverControl = new UserControlPlcServerSession(protocolKey);
+                serverControl.Dock = DockStyle.Fill;
+                page.Controls.Add(serverControl);
+            }
+            else
+            {
+                UserControlPlcSession sessionControl = new UserControlPlcSession(protocolKey);
+                sessionControl.Dock = DockStyle.Fill;
+                page.Controls.Add(sessionControl);
+            }
 
             _tabWorkspace.TabPages.Add(page);
             _tabWorkspace.SelectedTab = page;
@@ -393,6 +420,11 @@ namespace NWPLC.Demo
                 {
                     session.CloseSession();
                 }
+
+                if (ctrl is UserControlPlcServerSession serverSession)
+                {
+                    serverSession.CloseSession();
+                }
             }
 
             _tabWorkspace.TabPages.RemoveAt(index);
@@ -419,6 +451,8 @@ namespace NWPLC.Demo
         {
             int totalSessions = Math.Max(0, _tabWorkspace.TabPages.Count - 1);
             int connectedCount = 0;
+            int runningServerCount = 0;
+
             for (int i = 1; i < _tabWorkspace.TabPages.Count; i++)
             {
                 foreach (Control ctrl in _tabWorkspace.TabPages[i].Controls)
@@ -427,9 +461,18 @@ namespace NWPLC.Demo
                     {
                         connectedCount++;
                     }
+
+                    // Server tabs are counted separately because they are not PLC clients.
+                    if (ctrl is UserControlPlcServerSession serverSession && serverSession.IsServerRunning)
+                    {
+                        runningServerCount++;
+                    }
                 }
             }
-            _lblTabStatus.Text = "AutoReconnect Default: False  |  Tabs: " + totalSessions + "  |  Connected: " + connectedCount;
+
+            _lblTabStatus.Text = "AutoReconnect Default: False  |  Tabs: " + totalSessions +
+                                 "  |  Connected: " + connectedCount +
+                                 "  |  Servers Running: " + runningServerCount;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

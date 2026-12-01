@@ -136,8 +136,8 @@ namespace NWPLC.Demo.Controls
             this.SuspendLayout();
             this.BackColor = Color.FromArgb(245, 246, 250);
             this.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-            this.Size = new Size(980, 380);
-            this.MinimumSize = new Size(760, 335);
+            this.Size = new Size(980, 360);
+            this.MinimumSize = new Size(760, 290);
 
             TableLayoutPanel splitMain = new TableLayoutPanel();
             splitMain.Dock = DockStyle.Fill;
