@@ -30,6 +30,8 @@ NWPLC/
 │   │   ├── Keyence/                  # NWKeyenceTcp, NWKeyenceUdp
 │   │   ├── Schneider/                # NWSchneiderM221Tcp, NWSchneiderM241Tcp, NWSchneiderM251Tcp
 │   │   ├── Mitsubishi/               # NWMitsubishiFX5UEthernet (MC Protocol 3E), MitsubishiAddress
+│   │   ├── NetToCXSim.Core/          # IOmronSimulatorEngine, OmronSimulatorEngine (namespace NetToCXSim.Core)
+│   │   ├── NetToGXSim3.Core/         # GxSimulatorEngine, GxSimMemoryBridge, PlcMemoryMirror (namespace NetToGXSim3.Core)
 │   │   └── Omron/                    # NWOmronFinsTcp, NWOmronFinsUdp, NWOmronSerial, NWOmronUsb
 │   ├── NWPlcRootShortcuts.cs         # Root-level shortcuts (NWModbus, NWOmron, NWHaiwell, NWIdec, NWKeyence, NWSchneider, NWMitsubishi)
 │   └── NWPLC.csproj                  # Multi-target library (net47, net472, netstandard2.0, net6.0, net8.0, net10.0)
@@ -794,3 +796,251 @@ await plc.DisconnectAsync();
 | `OneRegisterIs1Character` | `length: 10` registers |
 | `OneRegisterIs2CharacterNonSwap` | `length: 5` registers |
 | `OneRegisterIs2CharacterSwap` | `length: 5` registers |
+
+---
+
+## 5. NetToCXSim.Core (Omron CX-Simulator Direct Memory Access)
+
+`NetToCXSim.Core` is bundled inside `NWPLC.dll` under its own dedicated namespace (`NetToCXSim.Core`) with its original class name (`OmronSimulatorEngine`) and interface (`IOmronSimulatorEngine`). `OmronSimulatorEngine` inherits `PlcClientBase` (`IPlcClient`), so it uses the exact same `ConnectAsync`, `Read*Async`, `Write*Async`, and `PlcResult` API as every other PLC client in `NWPLC`, while keeping all original `IOmronSimulatorEngine` methods (`Attach`, `Detach`, `ReadBit`, `ReadWord`, `ReadBytes`, `WriteBytes`) intact.
+
+> **Platform note:** Direct process memory access (`CxCpuMain.exe` / `CxCpuMainCS2.exe`) is Windows-only and requires a running CX-Simulator instance on the same machine.
+
+### 5.1 Connect, Read, Write, and Disconnect (`IPlcClient`)
+
+```csharp
+using System;
+using System.Text;
+using NWPLC;
+using NetToCXSim.Core;
+
+using IPlcClient plc = new OmronSimulatorEngine();
+plc.AutoReconnect = false;
+
+var conn = await plc.ConnectAsync();
+if (!conn.IsSuccess)
+{
+    Console.WriteLine($"Connect failed: {conn.ErrorMessage}");
+    return;
+}
+
+// Single Read (Sync & Async)
+var rBit = await plc.ReadBoolAsync("W0.00");   // W0.00 = Work Area word 0, bit 0
+var rI16 = await plc.ReadInt16Async("D0");     // D0    = Data Memory word 0
+var rI32 = await plc.ReadInt32Async("D2");     // D2    = 32-bit integer at D2..D3
+var rFlt = await plc.ReadFloatAsync("D10");    // D10   = 32-bit float at D10..D11
+// --- String Read (length = number of 16-bit registers to read, NOT character count) ---
+// Example: start at D20 with length: 5 reads 5 consecutive registers (D20..D24):
+// 1) OneRegisterIs1Character        -> 5 registers = up to 5 characters (high byte of each register)
+var rStr1Ch = await plc.ReadStringAsync(
+    "D20",
+    length: 5,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+
+// 2) OneRegisterIs2CharacterNonSwap -> 5 registers = up to 10 characters (high byte first, then low byte)
+var rStr2Ch = await plc.ReadStringAsync(
+    "D20",
+    length: 5,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap,
+    encoding: Encoding.ASCII);
+
+// 3) OneRegisterIs2CharacterSwap    -> 5 registers = up to 10 characters (low byte first, then high byte)
+var rStr2ChSwap = await plc.ReadStringAsync(
+    "D20",
+    length: 5,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap,
+    encoding: Encoding.ASCII);
+
+if (rStr2ChSwap.IsSuccess)
+{
+    Console.WriteLine($"D20..D24 string = {rStr2ChSwap.Data}");
+}
+else
+{
+    Console.WriteLine($"String read failed: {rStr2ChSwap.ErrorMessage}");
+}
+
+if (rI16.IsSuccess)
+{
+    Console.WriteLine($"D0 = {rI16.Data}");
+}
+else
+{
+    Console.WriteLine($"Read failed: {rI16.ErrorMessage}");
+}
+
+// Multiple / Batch Read (always pass quantity: by name)
+var batchWords = await plc.ReadInt16Async("D0", quantity: 10);   // D0..D9
+var batchFloats = await plc.ReadFloatAsync("D10", quantity: 5);  // 5 floats starting at D10
+
+// Single & Batch Write
+var wBit = await plc.WriteBoolAsync("W0.00", true);              // W0.00 = ON
+var wI16 = await plc.WriteInt16Async("D0", 1234);                // D0 = 1234
+// --- String Write (characterLength = total PLC field width in characters; remaining bytes padded with 0x00) ---
+// 1) OneRegisterIs1Character        -> characterLength: 5 writes 5 registers (D20..D24); read back with length: 5
+var wStr1Ch = await plc.WriteStringAsync(
+    "D20",
+    "HELLO",
+    characterLength: 5,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+
+// 2) OneRegisterIs2CharacterNonSwap -> characterLength: 10 writes 5 registers (D20..D24); read back with length: 5
+var wStr2Ch = await plc.WriteStringAsync(
+    "D20",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap,
+    encoding: Encoding.ASCII);
+
+// 3) OneRegisterIs2CharacterSwap    -> characterLength: 10 writes 5 registers (D20..D24); read back with length: 5
+var wStr2ChSwap = await plc.WriteStringAsync(
+    "D20",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap,
+    encoding: Encoding.ASCII);
+
+if (!wStr2ChSwap.IsSuccess)
+{
+    Console.WriteLine($"String write failed: {wStr2ChSwap.ErrorMessage}");
+}
+
+if (!wI16.IsSuccess)
+{
+    Console.WriteLine($"Write failed: {wI16.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+### 5.2 Supported Memory Areas (`NetToCXSim.Core`)
+
+| Area Enum (`OmronSimulatorEngine.MemoryArea`) | Address Syntax | Example | Description |
+| :--- | :--- | :--- | :--- |
+| `CIO` | `CIO<word>`, `CIO<word>.<bit>`, `<word>.<bit>` | `CIO0`, `CIO100.0`, `0.00` | Core I/O Area |
+| `WR` | `W<word>`, `W<word>.<bit>` | `W0`, `W0.0` | Work Area |
+| `HR` | `H<word>`, `H<word>.<bit>` | `H0`, `H10.5` | Holding Area |
+| `AR` | `A` (via enum `MemoryArea.AR`) | `ReadWord(MemoryArea.AR, 0)` | Auxiliary Area |
+| `DM` | `D<word>`, `D<word>.<bit>` | `D0`, `D100.5` | Data Memory Area |
+| `EM` | via enum `MemoryArea.EM` | `ReadWord(MemoryArea.EM, 0)` | Extended Memory Area |
+| `TIM_PV` / `TIM_FLAG` | `T<n>`, `TIM<n>` | `T0`, `TIM10` | Timer Present Value (word) & Completion Flag (bit) |
+| `CNT_PV` / `CNT_FLAG` | `C<n>`, `CNT<n>` | `C0`, `CNT10` | Counter Present Value (word) & Completion Flag (bit) |
+
+---
+
+## 6. NetToGXSim3.Core (Mitsubishi GX Simulator 3 Direct Memory Access)
+
+`NetToGXSim3.Core` is bundled inside `NWPLC.dll` under its own dedicated namespace (`NetToGXSim3.Core`) with its original class name (`GxSimulatorEngine`). `GxSimulatorEngine` inherits `PlcClientBase` (`IPlcClient`), so it uses the exact same `ConnectAsync`, `Read*Async`, `Write*Async`, and `PlcResult` API as every other PLC client in `NWPLC`, while preserving all original `GxSimulatorEngine` methods (`Connect(int)`, `ReadDevice`, `WriteDevice`, `ReadDeviceBlockWords`, `WriteDeviceBlockWords`, `ReadDeviceBlockBits`, `WriteDeviceBlockBits`).
+
+> **Platform note:** Direct shared-memory (`FSimRun3` / `RSimRun3` / `LSimRun3`) and COM fallback access is Windows-only and requires a running GX Simulator 3 instance on the same machine.
+
+### 6.1 Connect, Read, Write, and Disconnect (`IPlcClient`)
+
+```csharp
+using System;
+using System.Text;
+using NWPLC;
+using NetToGXSim3.Core;
+
+using IPlcClient plc = new GxSimulatorEngine();
+plc.AutoReconnect = false;
+
+var conn = await plc.ConnectAsync();
+if (!conn.IsSuccess)
+{
+    Console.WriteLine($"Connect failed: {conn.ErrorMessage}");
+    return;
+}
+
+// Single Read (Sync & Async)
+var rBit = await plc.ReadBoolAsync("M0");      // M0  = internal relay bit 0
+var rI16 = await plc.ReadInt16Async("D0");     // D0  = data register 0
+var rI32 = await plc.ReadInt32Async("D2");     // D2  = 32-bit integer at D2..D3
+var rFlt = await plc.ReadFloatAsync("D10");    // D10 = 32-bit float at D10..D11
+
+// --- String Read (length = number of 16-bit registers to read, NOT character count) ---
+// Example: start at D20 with length: 5 reads 5 consecutive registers (D20..D24):
+// 1) OneRegisterIs1Character        -> 5 registers = up to 5 characters (high byte of each register)
+var rStr1Ch = await plc.ReadStringAsync(
+    "D20",
+    length: 5,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+
+// 2) OneRegisterIs2CharacterNonSwap -> 5 registers = up to 10 characters (high byte first, then low byte)
+var rStr2Ch = await plc.ReadStringAsync(
+    "D20",
+    length: 5,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap,
+    encoding: Encoding.ASCII);
+
+// 3) OneRegisterIs2CharacterSwap    -> 5 registers = up to 10 characters (low byte first, then high byte)
+var rStr2ChSwap = await plc.ReadStringAsync(
+    "D20",
+    length: 5,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap,
+    encoding: Encoding.ASCII);
+
+if (rStr2ChSwap.IsSuccess)
+{
+    Console.WriteLine($"D20..D24 string = {rStr2ChSwap.Data}");
+}
+else
+{
+    Console.WriteLine($"String read failed: {rStr2ChSwap.ErrorMessage}");
+}
+
+// Multiple / Batch Read (always pass quantity: by name)
+var batchWords = await plc.ReadInt16Async("D0", quantity: 10);   // D0..D9
+var batchFloats = await plc.ReadFloatAsync("D10", quantity: 5);  // 5 floats starting at D10
+
+// Single & Batch Write
+var wBit = await plc.WriteBoolAsync("M0", true);                 // M0 = ON
+var wI16 = await plc.WriteInt16Async("D0", 1234);                // D0 = 1234
+
+// --- String Write (characterLength = total PLC field width in characters; remaining bytes padded with 0x00) ---
+// 1) OneRegisterIs1Character        -> characterLength: 5 writes 5 registers (D20..D24); read back with length: 5
+var wStr1Ch = await plc.WriteStringAsync(
+    "D20",
+    "HELLO",
+    characterLength: 5,
+    dataFormat: StringDataFormat.OneRegisterIs1Character,
+    encoding: Encoding.ASCII);
+
+// 2) OneRegisterIs2CharacterNonSwap -> characterLength: 10 writes 5 registers (D20..D24); read back with length: 5
+var wStr2Ch = await plc.WriteStringAsync(
+    "D20",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap,
+    encoding: Encoding.ASCII);
+
+// 3) OneRegisterIs2CharacterSwap    -> characterLength: 10 writes 5 registers (D20..D24); read back with length: 5
+var wStr2ChSwap = await plc.WriteStringAsync(
+    "D20",
+    "HELLO",
+    characterLength: 10,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap,
+    encoding: Encoding.ASCII);
+
+if (!wStr2ChSwap.IsSuccess)
+{
+    Console.WriteLine($"String write failed: {wStr2ChSwap.ErrorMessage}");
+}
+
+await plc.DisconnectAsync();
+```
+
+### 6.2 Supported Devices (`NetToGXSim3.Core`)
+
+| Device | Prefix | Example | Data Type | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Data Register** | `D` | `D0`, `D100`, `D7999` | Word / Int32 / Float / String | Decimal word registers |
+| **Data Register Bit** | `D.bit` | `D100.0`, `D100.15` | Bit (`bool`) | Bit 0..15 inside a D register |
+| **File Register** | `R` / `ZR` | `R0`, `R100`, `ZR0` | Word / Int32 / Float | File registers (`R0..R32767`) |
+| **Link Register** | `W` | `W0`, `W100` | Word (16-bit) | Link registers (`W0..W511`) |
+| **Internal Relay** | `M` | `M0`, `M100`, `M7679` | Bit (`bool`) | Decimal bit relays |
+| **Latch Relay** | `L` | `L0`, `L100`, `L7679` | Bit (`bool`) | Decimal latch bit relays |
+| **Input Relay** | `X` | `X0`, `X7`, `X10` | Bit (`bool`) | Octal input bits |
+| **Output Relay** | `Y` | `Y0`, `Y7`, `Y10` | Bit (`bool`) | Octal output bits |
