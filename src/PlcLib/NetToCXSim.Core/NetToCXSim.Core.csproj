@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net472;net8.0-windows</TargetFrameworks>
+    <RootNamespace>NetToCXSim.Core</RootNamespace>
+    <AssemblyName>NetToCXSim.Core</AssemblyName>
+    <Description>Core communication library for Omron CX-Simulator PLC memory access</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>
