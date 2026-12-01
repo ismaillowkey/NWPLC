@@ -1,0 +1,527 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using NWPLC.PlcLib.Mitsubishi;
+using NWPLC.PlcLibServer.Mitsubishi;
+
+namespace NWPLC
+{
+    /// <summary>
+    /// Ethernet <b>server</b> (slave side) that emulates a Mitsubishi MELSEC FX5U PLC
+    /// speaking MC Protocol 3E frame (binary) over TCP on port 5007.
+    /// It answers the same requests that <see cref="NWMitsubishiFX5UEthernet"/> sends,
+    /// which makes it usable as a PLC simulator, an integration-test double, or a
+    /// gateway endpoint for another system.
+    /// </summary>
+    /// <remarks>
+    /// This type is deliberately <b>outside</b> <see cref="IPlcClient"/>: it is not a client,
+    /// it never connects anywhere, and it only listens. Device values are kept in an
+    /// in-memory image exposed through <see cref="Devices"/>.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// NWMitsubishiFX5UEthernetServer server = new NWMitsubishiFX5UEthernetServer("127.0.0.1", 5007);
+    ///
+    /// PlcResult startResult = server.Start();
+    /// if (!startResult.IsSuccess)
+    /// {
+    ///     Console.WriteLine(startResult.ErrorMessage);
+    ///     return;
+    /// }
+    ///
+    /// // Seed D100 = 1234 so a client can read it back.
+    /// server.Devices.TryWriteWords(0xA8, 100, new ushort[] { 1234 });
+    ///
+    /// server.Stop();
+    /// server.Dispose();
+    /// </code>
+    /// </example>
+    public sealed class NWMitsubishiFX5UEthernetServer : IDisposable
+    {
+        private readonly object _syncLock = new object();
+        private readonly List<TcpClient> _clients = new List<TcpClient>();
+
+        private TcpListener? _listener;
+        private Thread? _acceptThread;
+        private volatile bool _running;
+        private bool _disposed;
+
+        /// <summary>
+        /// IP address the server binds to (Default: "0.0.0.0" = every local interface).
+        /// </summary>
+        public string IpAddress { get; }
+
+        /// <summary>
+        /// MC Protocol TCP port the server listens on (Default: 5007, the FX5U built-in Ethernet port).
+        /// </summary>
+        public int Port { get; }
+
+        /// <summary>
+        /// Device memory image served to every connected client.
+        /// Use it to preload values before a client connects or to inspect values after a write.
+        /// </summary>
+        public MitsubishiMcDeviceMemory Devices { get; }
+
+        /// <summary>
+        /// Raised for every request that arrives, before the response is written back.
+        /// Useful for logging or protocol tracing.
+        /// </summary>
+        public event EventHandler<MitsubishiMcServerRequest>? RequestReceived;
+
+        /// <summary>
+        /// True while the listener is accepting connections.
+        /// </summary>
+        public bool IsRunning
+        {
+            get { return _running; }
+        }
+
+        /// <summary>
+        /// Initializes a new instance of <see cref="NWMitsubishiFX5UEthernetServer"/>.
+        /// </summary>
+        /// <param name="ipAddress">Local IP address to bind. Use "0.0.0.0" to bind all interfaces.</param>
+        /// <param name="port">TCP port to listen on. Default 5007.</param>
+        public NWMitsubishiFX5UEthernetServer(string ipAddress = "0.0.0.0", int port = 5007)
+        {
+            if (ipAddress == null)
+            {
+                throw new ArgumentNullException(nameof(ipAddress));
+            }
+
+            if (port <= 0 || port > 65535)
+            {
+                throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
+            }
+
+            IpAddress = ipAddress;
+            Port = port;
+            Devices = new MitsubishiMcDeviceMemory();
+            _running = false;
+        }
+
+        #region Start / Stop
+
+        /// <summary>
+        /// Starts listening for MC Protocol connections.
+        /// Returns a failed <see cref="PlcResult"/> when the port is already in use or the
+        /// address cannot be bound; it never throws for those conditions.
+        /// </summary>
+        public PlcResult Start()
+        {
+            lock (_syncLock)
+            {
+                if (_disposed)
+                {
+                    return PlcResult.Fail("Server has already been disposed.", -201);
+                }
+
+                if (_running)
+                {
+                    return PlcResult.Ok();
+                }
+
+                try
+                {
+                    IPAddress bindAddress = ResolveBindAddress(IpAddress);
+                    TcpListener listener = new TcpListener(bindAddress, Port);
+                    listener.Start();
+
+                    _listener = listener;
+                    _running = true;
+
+                    Thread acceptThread = new Thread(AcceptLoop);
+                    acceptThread.IsBackground = true;
+                    acceptThread.Name = "NWMitsubishiFX5UEthernetServer.Accept";
+                    _acceptThread = acceptThread;
+                    acceptThread.Start();
+
+                    return PlcResult.Ok();
+                }
+                catch (SocketException ex)
+                {
+                    _listener = null;
+                    _running = false;
+                    return PlcResult.Fail(
+                        "Failed to listen on " + IpAddress + ":" + Port + " - " + ex.Message, -202);
+                }
+                catch (Exception ex)
+                {
+                    _listener = null;
+                    _running = false;
+                    return PlcResult.Fail(
+                        "Failed to start the Mitsubishi MC server: " + ex.Message, -203);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Stops the listener and closes every open client connection.
+        /// </summary>
+        public void Stop()
+        {
+            TcpListener? listenerToStop;
+            Thread? acceptThreadToStop;
+            TcpClient[] clientsToClose;
+
+            lock (_syncLock)
+            {
+                if (!_running && _listener == null)
+                {
+                    return;
+                }
+
+                _running = false;
+                listenerToStop = _listener;
+                acceptThreadToStop = _acceptThread;
+                _listener = null;
+                _acceptThread = null;
+
+                clientsToClose = _clients.ToArray();
+                _clients.Clear();
+            }
+
+            if (listenerToStop != null)
+            {
+                try
+                {
+                    listenerToStop.Stop();
+                }
+                catch (SocketException)
+                {
+                    // The listener was already torn down by the OS; nothing left to do.
+                }
+            }
+
+            for (int i = 0; i < clientsToClose.Length; i++)
+            {
+                CloseClient(clientsToClose[i]);
+            }
+
+            // Wait for the accept loop to unwind so a following Start() cannot race with it.
+            if (acceptThreadToStop != null)
+            {
+                if (acceptThreadToStop.IsAlive)
+                {
+                    acceptThreadToStop.Join(2000);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Asynchronous counterpart of <see cref="Stop"/>; the wait for the accept loop
+        /// is moved off the calling thread.
+        /// </summary>
+        public Task StopAsync()
+        {
+            return Task.Run(new Action(Stop));
+        }
+
+        /// <summary>
+        /// Stops the listener and releases the device memory.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            Stop();
+            _disposed = true;
+        }
+
+        #endregion
+
+        #region Request processing
+
+        private void AcceptLoop()
+        {
+            while (_running)
+            {
+                TcpListener? listener = _listener;
+                if (listener == null)
+                {
+                    return;
+                }
+
+                TcpClient client;
+                try
+                {
+                    client = listener.AcceptTcpClient();
+                }
+                catch (SocketException)
+                {
+                    // Stop() tears the listener down which surfaces here as a socket error.
+                    return;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
+
+                lock (_syncLock)
+                {
+                    if (!_running)
+                    {
+                        CloseClient(client);
+                        return;
+                    }
+
+                    _clients.Add(client);
+                }
+
+                Thread clientThread = new Thread(ClientLoop);
+                clientThread.IsBackground = true;
+                clientThread.Name = "NWMitsubishiFX5UEthernetServer.Client";
+                clientThread.Start(client);
+            }
+        }
+
+        private void ClientLoop(object? state)
+        {
+            TcpClient? client = state as TcpClient;
+            if (client == null)
+            {
+                return;
+            }
+
+            try
+            {
+                client.ReceiveTimeout = 10000;
+                client.SendTimeout = 10000;
+
+                NetworkStream stream = client.GetStream();
+
+                while (_running)
+                {
+                    byte[]? header = ReadExact(stream, MitsubishiMcProtocol.RequestHeaderLength);
+                    if (header == null)
+                    {
+                        break;
+                    }
+
+                    ushort declaredLength = (ushort)(header[7] | (header[8] << 8));
+                    if (declaredLength == 0)
+                    {
+                        byte[] lengthError = MitsubishiMcServerProtocol.BuildErrorResponse(
+                            MitsubishiMcServerProtocol.EndCodeLengthMismatch);
+                        stream.Write(lengthError, 0, lengthError.Length);
+                        break;
+                    }
+
+                    byte[]? body = ReadExact(stream, declaredLength);
+                    if (body == null)
+                    {
+                        break;
+                    }
+
+                    byte[] frame = new byte[header.Length + body.Length];
+                    Array.Copy(header, 0, frame, 0, header.Length);
+                    Array.Copy(body, 0, frame, header.Length, body.Length);
+
+                    byte[] response = ProcessFrame(frame);
+                    stream.Write(response, 0, response.Length);
+                    stream.Flush();
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                // Stop() closed the socket while this loop was blocked on a read.
+            }
+            catch (System.IO.IOException)
+            {
+                // Peer reset the connection or the read timed out.
+            }
+            catch (SocketException)
+            {
+                // Transport level failure; the connection is unusable.
+            }
+            finally
+            {
+                lock (_syncLock)
+                {
+                    _clients.Remove(client);
+                }
+
+                CloseClient(client);
+            }
+        }
+
+        private byte[] ProcessFrame(byte[] frame)
+        {
+            MitsubishiMcServerRequest? request;
+                        ushort parseEndCode;
+
+                        bool parsed = MitsubishiMcServerProtocol.TryParseRequest(
+                            frame,
+                            0,
+                            frame.Length,
+                            out request,
+                            out parseEndCode,
+                            out _);
+
+            if (!parsed || request == null)
+            {
+                return MitsubishiMcServerProtocol.BuildErrorResponse(parseEndCode);
+            }
+
+            EventHandler<MitsubishiMcServerRequest>? handler = RequestReceived;
+            if (handler != null)
+            {
+                try
+                {
+                    handler(this, request);
+                }
+                catch (Exception)
+                {
+                    // A subscriber fault must never break the protocol conversation.
+                }
+            }
+
+            ushort validateEndCode;
+
+                        if (!MitsubishiMcServerProtocol.ValidateRequest(request, out validateEndCode, out _))
+                        {
+                return MitsubishiMcServerProtocol.BuildResponse(request, validateEndCode, null);
+            }
+
+            if (request.IsRead)
+            {
+                return HandleRead(request);
+            }
+
+            return HandleWrite(request);
+        }
+
+        private byte[] HandleRead(MitsubishiMcServerRequest request)
+        {
+            if (request.IsWordUnits)
+            {
+                ushort[] words;
+                if (!Devices.TryReadWords(request.DeviceCode, request.DeviceNumber, request.Points, out words))
+                {
+                    return MitsubishiMcServerProtocol.BuildResponse(
+                        request, MitsubishiMcServerProtocol.EndCodeDeviceOutOfRange, null);
+                }
+
+                byte[] wordPayload = MitsubishiMcServerProtocol.EncodeWordPayload(words);
+                return MitsubishiMcServerProtocol.BuildResponse(
+                    request, MitsubishiMcServerProtocol.EndCodeSuccess, wordPayload);
+            }
+
+            bool[] bits;
+            if (!Devices.TryReadBits(request.DeviceCode, request.DeviceNumber, request.Points, out bits))
+            {
+                return MitsubishiMcServerProtocol.BuildResponse(
+                    request, MitsubishiMcServerProtocol.EndCodeDeviceOutOfRange, null);
+            }
+
+            byte[] bitPayload = MitsubishiMcServerProtocol.EncodeBitReadPayload(bits);
+            return MitsubishiMcServerProtocol.BuildResponse(
+                request, MitsubishiMcServerProtocol.EndCodeSuccess, bitPayload);
+        }
+
+        private byte[] HandleWrite(MitsubishiMcServerRequest request)
+        {
+            if (request.IsWordUnits)
+            {
+                ushort[] words = MitsubishiMcServerProtocol.DecodeWordPayload(request.Payload, request.Points);
+
+                if (!Devices.TryWriteWords(request.DeviceCode, request.DeviceNumber, words))
+                {
+                    return MitsubishiMcServerProtocol.BuildResponse(
+                        request, MitsubishiMcServerProtocol.EndCodeDeviceOutOfRange, null);
+                }
+
+                // A batch write responses carries no data section, only the end code.
+                return MitsubishiMcServerProtocol.BuildResponse(
+                    request, MitsubishiMcServerProtocol.EndCodeSuccess, null);
+            }
+
+            bool[] bits = MitsubishiMcServerProtocol.DecodeBitWritePayload(request.Payload, request.Points);
+
+            if (!Devices.TryWriteBits(request.DeviceCode, request.DeviceNumber, bits))
+            {
+                return MitsubishiMcServerProtocol.BuildResponse(
+                    request, MitsubishiMcServerProtocol.EndCodeDeviceOutOfRange, null);
+            }
+
+            return MitsubishiMcServerProtocol.BuildResponse(
+                request, MitsubishiMcServerProtocol.EndCodeSuccess, null);
+        }
+
+        #endregion
+
+        #region Helpers
+
+        private static IPAddress ResolveBindAddress(string ipAddress)
+        {
+            IPAddress? parsed;
+            if (IPAddress.TryParse(ipAddress, out parsed) && parsed != null)
+            {
+                return parsed;
+            }
+
+            // "localhost" and machine names are resolved through DNS.
+            IPAddress[] addresses = Dns.GetHostAddresses(ipAddress);
+            if (addresses.Length == 0)
+            {
+                throw new ArgumentException("Cannot resolve the bind address '" + ipAddress + "'.", nameof(ipAddress));
+            }
+
+            for (int i = 0; i < addresses.Length; i++)
+            {
+                if (addresses[i].AddressFamily == AddressFamily.InterNetwork)
+                {
+                    return addresses[i];
+                }
+            }
+
+            return addresses[0];
+        }
+
+        private static byte[]? ReadExact(NetworkStream stream, int count)
+        {
+            byte[] buffer = new byte[count];
+            int offset = 0;
+
+            while (offset < count)
+            {
+                int read = stream.Read(buffer, offset, count - offset);
+                if (read <= 0)
+                {
+                    return null;
+                }
+
+                offset += read;
+            }
+
+            return buffer;
+        }
+
+        private static void CloseClient(TcpClient client)
+        {
+            try
+            {
+                client.Close();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Already closed.
+            }
+            catch (SocketException)
+            {
+                // Already closed by the peer.
+            }
+        }
+
+        #endregion
+    }
+}
