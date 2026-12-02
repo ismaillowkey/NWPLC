@@ -39,7 +39,7 @@ namespace NWPLC
     /// server.Dispose();
     /// </code>
     /// </example>
-    public sealed class NWMitsubishiFX5UEthernetServer : IDisposable
+    public sealed class NWMitsubishiFX5UEthernetServer : PlcClientBase
     {
         private readonly object _syncLock = new object();
         private readonly List<TcpClient> _clients = new List<TcpClient>();
@@ -75,6 +75,12 @@ namespace NWPLC
         /// True while the listener is accepting connections.
         /// </summary>
         public bool IsRunning
+        {
+            get { return _running; }
+        }
+
+        /// <inheritdoc/>
+        public override bool IsConnected
         {
             get { return _running; }
         }
@@ -219,10 +225,217 @@ namespace NWPLC
             return Task.Run(new Action(Stop));
         }
 
+        /// <inheritdoc/>
+        public override PlcResult Connect()
+        {
+            return Start();
+        }
+
+        /// <inheritdoc/>
+        public override Task<PlcResult> ConnectAsync()
+        {
+            return Task.Run(new Func<PlcResult>(Start));
+        }
+
+        /// <inheritdoc/>
+        public override void Disconnect()
+        {
+            Stop();
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult<bool[]> ReadBool(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+            }
+
+            MitsubishiAddress parsed;
+            try
+            {
+                parsed = MitsubishiAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<bool[]>(ex.Message);
+            }
+
+            if (parsed.IsBitInWord)
+            {
+                int totalBits = parsed.BitIndex + quantity;
+                ushort wordCount = (ushort)((totalBits + 15) / 16);
+                ushort[] words;
+                if (!Devices.TryReadWords(parsed.DeviceCode, parsed.DeviceIndex, wordCount, out words))
+                {
+                    return PlcResult.Fail<bool[]>("Mitsubishi address out of range: " + address);
+                }
+
+                bool[] bits = new bool[quantity];
+                for (int i = 0; i < quantity; i++)
+                {
+                    int linear = parsed.BitIndex + i;
+                    bits[i] = ((words[linear / 16] >> (linear % 16)) & 1) != 0;
+                }
+                return PlcResult.Ok(bits);
+            }
+
+            bool[] rawBits;
+            if (!Devices.TryReadBits(parsed.DeviceCode, parsed.DeviceIndex, quantity, out rawBits))
+            {
+                return PlcResult.Fail<bool[]>("Mitsubishi bit address out of range: " + address);
+            }
+            return PlcResult.Ok(rawBits);
+        }
+
+        /// <inheritdoc/>
+        public override Task<PlcResult<bool[]>> ReadBoolAsync(string address, ushort quantity, byte? slaveId = null)
+        {
+            return Task.FromResult(ReadBool(address, quantity, slaveId));
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteBool(string address, bool value, byte? slaveId = null)
+        {
+            return WriteBool(address, new bool[] { value }, slaveId);
+        }
+
+        /// <inheritdoc/>
+        public override Task<PlcResult> WriteBoolAsync(string address, bool value, byte? slaveId = null)
+        {
+            return Task.FromResult(WriteBool(address, value, slaveId));
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteBool(string address, bool[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            MitsubishiAddress parsed;
+            try
+            {
+                parsed = MitsubishiAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail(ex.Message);
+            }
+
+            if (parsed.IsBitInWord)
+            {
+                int totalBits = parsed.BitIndex + values.Length;
+                ushort wordCount = (ushort)((totalBits + 15) / 16);
+                ushort[] words;
+                if (!Devices.TryReadWords(parsed.DeviceCode, parsed.DeviceIndex, wordCount, out words))
+                {
+                    return PlcResult.Fail("Mitsubishi address out of range: " + address);
+                }
+
+                for (int i = 0; i < values.Length; i++)
+                {
+                    int linear = parsed.BitIndex + i;
+                    int wIdx = linear / 16;
+                    int bIdx = linear % 16;
+                    if (values[i])
+                    {
+                        words[wIdx] = (ushort)(words[wIdx] | (1 << bIdx));
+                    }
+                    else
+                    {
+                        words[wIdx] = (ushort)(words[wIdx] & ~(1 << bIdx));
+                    }
+                }
+
+                if (!Devices.TryWriteWords(parsed.DeviceCode, parsed.DeviceIndex, words))
+                {
+                    return PlcResult.Fail("Failed to write Mitsubishi bit-in-word: " + address);
+                }
+                return PlcResult.Ok();
+            }
+
+            if (!Devices.TryWriteBits(parsed.DeviceCode, parsed.DeviceIndex, values))
+            {
+                return PlcResult.Fail("Mitsubishi bit address out of range: " + address);
+            }
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        public override Task<PlcResult> WriteBoolAsync(string address, bool[] values, byte? slaveId = null)
+        {
+            return Task.FromResult(WriteBool(address, values, slaveId));
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null)
+        {
+            if (quantity == 0)
+            {
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+            }
+
+            MitsubishiAddress parsed;
+            try
+            {
+                parsed = MitsubishiAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<ushort[]>(ex.Message);
+            }
+
+            ushort[] words;
+            if (!Devices.TryReadWords(parsed.DeviceCode, parsed.DeviceIndex, quantity, out words))
+            {
+                return PlcResult.Fail<ushort[]>("Mitsubishi word address out of range: " + address);
+            }
+            return PlcResult.Ok(words);
+        }
+
+        /// <inheritdoc/>
+        public override Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null)
+        {
+            return Task.FromResult(ReadWords(address, quantity, slaveId));
+        }
+
+        /// <inheritdoc/>
+        public override PlcResult WriteWords(string address, ushort[] values, byte? slaveId = null)
+        {
+            if (values == null || values.Length == 0)
+            {
+                return PlcResult.Fail("Values array cannot be null or empty.");
+            }
+
+            MitsubishiAddress parsed;
+            try
+            {
+                parsed = MitsubishiAddress.Parse(address);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail(ex.Message);
+            }
+
+            if (!Devices.TryWriteWords(parsed.DeviceCode, parsed.DeviceIndex, values))
+            {
+                return PlcResult.Fail("Mitsubishi word address out of range: " + address);
+            }
+            return PlcResult.Ok();
+        }
+
+        /// <inheritdoc/>
+        public override Task<PlcResult> WriteWordsAsync(string address, ushort[] values, byte? slaveId = null)
+        {
+            return Task.FromResult(WriteWords(address, values, slaveId));
+        }
+
         /// <summary>
         /// Stops the listener and releases the device memory.
         /// </summary>
-        public void Dispose()
+        public new void Dispose()
         {
             if (_disposed)
             {
@@ -231,6 +444,7 @@ namespace NWPLC
 
             Stop();
             _disposed = true;
+            base.Dispose();
         }
 
         #endregion
