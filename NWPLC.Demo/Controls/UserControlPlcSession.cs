@@ -41,6 +41,7 @@ namespace NWPLC.Demo.Controls
         private ComboBox? _cmbIdecMode;
         private CheckBox? _chkAutoReconnect;
         private CheckBox? _chkAddressFromZero;
+        private CheckBox? _chkUseUdp;
 
         // Serial Controls
         private ComboBox? _cmbComPort;
@@ -219,6 +220,22 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "NetToCXSim.Core")
             {
                 BuildNetToCxSimConnectionPanel();
+            }
+            else if (_protocolKey == "FX5U Ethernet")
+            {
+                BuildMitsubishiFx5uEthernetConnectionPanel();
+            }
+            else if (_protocolKey == "FX3U Ethernet")
+            {
+                BuildMitsubishiFx3uEthernetConnectionPanel();
+            }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                BuildMitsubishiQj71EthernetConnectionPanel();
+            }
+            else if (_protocolKey == "NetToGXSim2.Core")
+            {
+                BuildNetToGxSim2ConnectionPanel();
             }
             else if (_protocolKey == "NetToGXSim3.Core")
             {
@@ -609,7 +626,193 @@ namespace NWPLC.Demo.Controls
         }
 
         /// <summary>
-        /// 3F. NetToGXSim3.Core: Local Mitsubishi GX Simulator 3 direct shared memory / COM attach.
+        /// 3E-2. Mitsubishi FX5U Ethernet (MC Protocol 3E Binary over TCP): IP (192.168.0.10), Port (5007), Conn-Time, Recv-Time, ByteOrder, AutoReconnect.
+        /// </summary>
+        private void BuildMitsubishiFx5uEthernetConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 130, Text = "192.168.0.10" };
+
+            Label lblPort = new Label { Text = "MC Port:", Location = new Point(226, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(282, 10), Width = 58, Text = "5007" };
+
+            Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(356, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(456, 10), Width = 54, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(524, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(620, 10), Width = 54, Text = "3000" };
+
+            CreateConnectDisconnectButtons(692, 8);
+
+            Label lblFmt = new Label { Text = "ByteOrder (32/64-bit):", Location = new Point(12, 46), AutoSize = true };
+            _cmbDataFormat = new ComboBox { Location = new Point(142, 43), Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbDataFormat.Items.AddRange(new object[] { "ABCD", "CDAB", "BADC", "DCBA" });
+            _cmbDataFormat.SelectedIndex = 0;
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(236, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Mitsubishi MELSEC FX5U MC Protocol 3E Binary over TCP (Default Port 5007)",
+                Location = new Point(445, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                lblFmt, _cmbDataFormat, _chkAutoReconnect, lblInfo
+            });
+        }
+
+        /// <summary>
+        /// 3E-3. Mitsubishi FX3U Ethernet (MC Protocol 1E Binary over TCP): IP (192.168.0.10), Port (5000), Conn-Time, Recv-Time, ByteOrder, AutoReconnect.
+        /// </summary>
+        private void BuildMitsubishiFx3uEthernetConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 130, Text = "192.168.0.10" };
+
+            Label lblPort = new Label { Text = "MC 1E Port:", Location = new Point(226, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(302, 10), Width = 58, Text = "5000" };
+
+            Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(374, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(474, 10), Width = 54, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(542, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(638, 10), Width = 54, Text = "3000" };
+
+            CreateConnectDisconnectButtons(708, 8);
+
+            Label lblFmt = new Label { Text = "ByteOrder (32/64-bit):", Location = new Point(12, 46), AutoSize = true };
+            _cmbDataFormat = new ComboBox { Location = new Point(142, 43), Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbDataFormat.Items.AddRange(new object[] { "ABCD", "CDAB", "BADC", "DCBA" });
+            _cmbDataFormat.SelectedIndex = 0;
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(236, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Mitsubishi MELSEC FX3U MC Protocol 1E Binary over TCP (FX3U-ENET / Default Port 5000)",
+                Location = new Point(445, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                lblFmt, _cmbDataFormat, _chkAutoReconnect, lblInfo
+            });
+        }
+
+        /// <summary>
+        /// 3E-4. Mitsubishi QJ71E71 Ethernet (MC Protocol 3E Binary over TCP): IP (192.168.0.10), Port (5000), Conn-Time, Recv-Time, ByteOrder, AutoReconnect.
+        /// </summary>
+        private void BuildMitsubishiQj71EthernetConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 130, Text = "192.168.0.10" };
+
+            Label lblPort = new Label { Text = "MC 3E Port:", Location = new Point(226, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(302, 10), Width = 58, Text = "5000" };
+
+            Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(374, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(474, 10), Width = 54, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(542, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(638, 10), Width = 54, Text = "3000" };
+
+            CreateConnectDisconnectButtons(708, 8);
+
+            Label lblFmt = new Label { Text = "ByteOrder (32/64-bit):", Location = new Point(12, 46), AutoSize = true };
+            _cmbDataFormat = new ComboBox { Location = new Point(142, 43), Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbDataFormat.Items.AddRange(new object[] { "ABCD", "CDAB", "BADC", "DCBA" });
+            _cmbDataFormat.SelectedIndex = 0;
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(236, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _chkUseUdp = new CheckBox
+            {
+                Text = "Is UDP",
+                Location = new Point(435, 45),
+                AutoSize = true,
+                Checked = false
+            };
+            _chkUseUdp.CheckedChanged += (s, e) => PopulateHowToTabs();
+
+            string qInfoText = "Protocol: QJ71E71 MC 3E Binary (TCP / UDP, Hex X/Y/B/W, Default Port 5000)";
+            if (_protocolKey == "MELSEC-Q Ethernet")
+            {
+                qInfoText = "Protocol: MELSEC-Q Built-in Ethernet MC 3E Binary (TCP / UDP, Hex X/Y/B/W, Default Port 5000)";
+            }
+
+            Label lblInfo = new Label
+            {
+                Text = qInfoText,
+                Location = new Point(505, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                lblFmt, _cmbDataFormat, _chkAutoReconnect, _chkUseUdp, lblInfo
+            });
+        }
+
+        /// <summary>
+        /// 3F. NetToGXSim2.Core: Local Mitsubishi GX Simulator 2 direct memory attach (Windows only).
+        /// </summary>
+        private void BuildNetToGxSim2ConnectionPanel()
+        {
+            CreateConnectDisconnectButtons(12, 8);
+
+            _lblSimStatus = new Label
+            {
+                Text = "Status: Disconnected",
+                Location = new Point(214, 13),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.Firebrick
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Namespace: NetToGXSim2.Core (GxSimulatorEngine) — Direct local Mitsubishi GX Simulator 2 attach (No IP/Port required, Windows only)",
+                Location = new Point(12, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                _lblSimStatus, lblInfo
+            });
+        }
+
+        /// <summary>
+        /// 3G. NetToGXSim3.Core: Local Mitsubishi GX Simulator 3 direct shared memory / COM attach.
         /// </summary>
         private void BuildNetToGxSim3ConnectionPanel()
         {
@@ -1034,7 +1237,28 @@ namespace NWPLC.Demo.Controls
                 defaultWriteAddr = "D0";
                 supportsSlaveOverride = false;
             }
-            else if (_protocolKey == "NetToGXSim3.Core")
+            else if (_protocolKey == "FX5U Ethernet")
+            {
+                exampleAddr = "D0  (or D100.5, M0, L0, F0, X0, Y0, B0, W0, R0, SM400, SD1000)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey == "FX3U Ethernet")
+            {
+                exampleAddr = "D0  (or D100.5, M0, S0, X0, Y0, T0, C0, TV0, CV0, SM8000, SD8000, R0)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                exampleAddr = "D0  (or D100.5, M0, L0, F0, V0, X1F, Y1F, B1F, W1F, R0, ZR0, SM400, SD0)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey == "NetToGXSim2.Core" || _protocolKey == "NetToGXSim3.Core")
             {
                 exampleAddr = "D0  (or D100, D100.5, M0, L0, X0, Y0, R0, W0)";
                 defaultReadAddr = "D0";
@@ -1128,6 +1352,11 @@ namespace NWPLC.Demo.Controls
             if (_plcClient is NetToCXSim.Core.OmronSimulatorEngine sim && sim.IsConnected)
             {
                 _lblSimStatus.Text = "Status: Connected (" + sim.DetectedCpuType + ", PID: " + sim.ProcessId + ")";
+                _lblSimStatus.ForeColor = Color.ForestGreen;
+            }
+            else if (_plcClient is NetToGXSim2.Core.GxSimulatorEngine gx2 && gx2.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (" + gx2.ConnectedEngineName + ")";
                 _lblSimStatus.ForeColor = Color.ForestGreen;
             }
             else if (_plcClient is NetToGXSim3.Core.GxSimulatorEngine gx3 && gx3.IsConnected)
@@ -1335,6 +1564,39 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "NetToCXSim.Core")
             {
                 client = new NetToCXSim.Core.OmronSimulatorEngine();
+                client.AutoReconnect = autoReconnect;
+            }
+            else if (_protocolKey == "FX5U Ethernet")
+            {
+                client = new NWMitsubishiFX5UEthernet(ip, port, autoReconnect);
+            }
+            else if (_protocolKey == "FX3U Ethernet")
+            {
+                client = new NWMitsubishiFX3UEthernet(ip, port, autoReconnect);
+            }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                bool isUdp = false;
+                if (_chkUseUdp != null && _chkUseUdp.Checked)
+                {
+                    isUdp = true;
+                }
+                if (_protocolKey == "MELSEC-Q Ethernet")
+                {
+                    NWMitsubishiMelsecQ qClient = new NWMitsubishiMelsecQ(ip, port, autoReconnect);
+                    qClient.UseUDP = isUdp;
+                    client = qClient;
+                }
+                else
+                {
+                    NWMitsubishiQJ71E71Ethernet qClient = new NWMitsubishiQJ71E71Ethernet(ip, port, autoReconnect);
+                    qClient.UseUDP = isUdp;
+                    client = qClient;
+                }
+            }
+            else if (_protocolKey == "NetToGXSim2.Core")
+            {
+                client = new NetToGXSim2.Core.GxSimulatorEngine();
                 client.AutoReconnect = autoReconnect;
             }
             else if (_protocolKey == "NetToGXSim3.Core")
@@ -1725,6 +1987,84 @@ namespace NWPLC.Demo.Controls
                 strAddr = "D20";
                 hasMultiSlaveExample = false;
             }
+            else if (_protocolKey == "FX5U Ethernet")
+            {
+                string fxByteOrder = "ABCD";
+                if (_cmbDataFormat != null && !string.IsNullOrWhiteSpace(_cmbDataFormat.Text))
+                {
+                    fxByteOrder = _cmbDataFormat.Text;
+                }
+                className = "NWMitsubishiFX5UEthernet";
+                ctorArgs = "\"" + ip + "\", port: " + port;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\r\nplc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";\r\nplc.ByteOrder = EndianFormat." + fxByteOrder + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "FX3U Ethernet")
+            {
+                string fxByteOrder = "ABCD";
+                if (_cmbDataFormat != null && !string.IsNullOrWhiteSpace(_cmbDataFormat.Text))
+                {
+                    fxByteOrder = _cmbDataFormat.Text;
+                }
+                className = "NWMitsubishiFX3UEthernet";
+                ctorArgs = "\"" + ip + "\", port: " + port;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\r\nplc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";\r\nplc.ByteOrder = EndianFormat." + fxByteOrder + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                string qByteOrder = "ABCD";
+                if (_cmbDataFormat != null && !string.IsNullOrWhiteSpace(_cmbDataFormat.Text))
+                {
+                    qByteOrder = _cmbDataFormat.Text;
+                }
+                string isUdpStr = "false";
+                if (_chkUseUdp != null && _chkUseUdp.Checked)
+                {
+                    isUdpStr = "true";
+                }
+                if (_protocolKey == "MELSEC-Q Ethernet")
+                {
+                    className = "NWMitsubishiMelsecQ";
+                }
+                else
+                {
+                    className = "NWMitsubishiQJ71E71Ethernet";
+                }
+                ctorArgs = "\"" + ip + "\", port: " + port;
+                extraProps =
+                    "plc.UseUDP = " + isUdpStr + "; // false = TCP, true = UDP\r\n" +
+                    "plc.NetworkNumber = 0;\r\n" +
+                    "plc.PcNumber = 0xFF;\r\n" +
+                    "plc.AutoReconnect = " + autoRecStr + ";\r\n" +
+                    "plc.ConnectTimeout = " + connTime + ";\r\n" +
+                    "plc.ReceiveTimeout = " + recvTime + ";\r\n" +
+                    "plc.ByteOrder = EndianFormat." + qByteOrder + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "NetToGXSim2.Core")
+            {
+                className = "NetToGXSim2.Core.GxSimulatorEngine";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
             else if (_protocolKey == "NetToGXSim3.Core")
             {
                 className = "NetToGXSim3.Core.GxSimulatorEngine";
@@ -1804,12 +2144,18 @@ namespace NWPLC.Demo.Controls
             }
 
             // 1. Connect Tab Content
+            string plcDeclType = "IPlcClient";
+            if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                plcDeclType = "var";
+            }
+
             _txtHowToConnect.Text =
                 "// ==========================================================================\r\n" +
                 "// HOW TO CONNECT (" + _protocolKey + ")\r\n" +
                 "// ==========================================================================\r\n" +
                 "using NWPLC;\r\n\r\n" +
-                "IPlcClient plc = new " + className + "(" + ctorArgs + ");\r\n" +
+                plcDeclType + " plc = new " + className + "(" + ctorArgs + ");\r\n" +
                 extraProps + "\r\n\r\n" +
                 "// Connect Asynchronously (or use plc.Connect() for Synchronous)\r\n" +
                 "PlcResult connRes = await plc.ConnectAsync();\r\n" +
@@ -1988,7 +2334,33 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Output Word (%QW)", "%QW", "%QW0, %QW1", "Word (16-bit)", "Read / Write", "Analog / Physical Output Words");
                 _dgvAddressList.Rows.Add("System Bit / Word", "%S / %SW", "%S0, %SW0", "Bit / Word", "Read / Write", "Modicon System Bits (%S) and System Words (%SW)");
             }
-            else if (_protocolKey == "NetToGXSim3.Core")
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                _dgvAddressList.Rows.Add("Data Register (D)", "D", "D0, D100, D10000", "Word / Int32 / Float / String", "Read / Write", "Data Registers (Decimal)");
+                _dgvAddressList.Rows.Add("Data Register Bit (D.b)", "D.bit", "D100.0, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside D Register");
+                _dgvAddressList.Rows.Add("File Register (R / ZR)", "R / ZR", "R0, ZR0, ZR1000", "Word / Int32 / Float", "Read / Write", "File Registers (R / Serial ZR)");
+                _dgvAddressList.Rows.Add("Link Register (W / SW)", "W / SW", "W0, W1F0, SW0", "Word (16-bit)", "Read / Write", "Link Registers (Hexadecimal)");
+                _dgvAddressList.Rows.Add("Special Register (SD)", "SD", "SD0, SD2047", "Word (16-bit)", "Read / Write", "Q-Series Special Registers (0..2047)");
+                _dgvAddressList.Rows.Add("Internal / Latch / Edge", "M / L / F / V / S", "M0, L0, F0, V0, S0", "Bit (Bool)", "Read / Write", "Decimal Bit Relays");
+                _dgvAddressList.Rows.Add("Input / Output (X / Y)", "X / Y / DX / DY", "X0, X1F, Y0, Y1F", "Bit (Bool)", "Read / Write", "Q-Series Hexadecimal I/O (0..1FFF)");
+                _dgvAddressList.Rows.Add("Link Relay (B / SB)", "B / SB", "B0, B1F, SB0", "Bit (Bool)", "Read / Write", "Link Relays (Hexadecimal)");
+                _dgvAddressList.Rows.Add("Special Relay (SM)", "SM", "SM0, SM400", "Bit (Bool)", "Read / Write", "Q-Series Special Relays (0..2047)");
+                _dgvAddressList.Rows.Add("Timer / Counter / Index", "TS/TC/TN, CS/CC/CN, Z", "TS0, TN0, CS0, CN0, Z0", "Bit / Word", "Read / Write", "Timers, Counters & Index Registers (Z0..Z15)");
+            }
+            else if (_protocolKey == "FX3U Ethernet")
+            {
+                _dgvAddressList.Rows.Add("Data Register (D)", "D", "D0, D100, D7999", "Word / Int32 / Float / String", "Read / Write", "Data Registers (D0..D7999)");
+                _dgvAddressList.Rows.Add("Data Register Bit (D.b)", "D.bit", "D100.0, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside D Register");
+                _dgvAddressList.Rows.Add("Special Register (SD)", "SD", "SD8000, SD8511", "Word (16-bit)", "Read / Write", "FX3U Special Data Registers (8000..8511)");
+                _dgvAddressList.Rows.Add("Extension Register (R)", "R", "R0, R100, R32767", "Word / Int32 / Float", "Read / Write", "Extension Registers (R0..R32767)");
+                _dgvAddressList.Rows.Add("Internal Relay (M)", "M", "M0, M100, M7999", "Bit (Bool)", "Read / Write", "Internal Relays (Decimal Bit)");
+                _dgvAddressList.Rows.Add("Special Relay (SM)", "SM", "SM8000, SM8511", "Bit (Bool)", "Read / Write", "FX3U Special Relays (8000..8511)");
+                _dgvAddressList.Rows.Add("State Relay (S)", "S", "S0, S100, S4095", "Bit (Bool)", "Read / Write", "State Relays (S0..S4095)");
+                _dgvAddressList.Rows.Add("Input / Output (X/Y)", "X / Y", "X0, X377, Y0, Y377", "Bit (Bool)", "Read / Write", "Octal I/O Relays (0..377 octal)");
+                _dgvAddressList.Rows.Add("Timer Contact / Value", "T / TV (TN)", "T0, TV0, TN0", "Bit / Word", "Read / Write", "Timer Contact (0..511) & Present Value (TV/TN)");
+                _dgvAddressList.Rows.Add("Counter Contact / Value", "C / CV / CV2", "C0, CV0, CV200", "Bit / Word", "Read / Write", "Counter Contact (0..255), 16-bit CV (0..199), 32-bit CV2 (200..255)");
+            }
+            else if (_protocolKey == "FX5U Ethernet" || _protocolKey == "NetToGXSim2.Core" || _protocolKey == "NetToGXSim3.Core")
             {
                 _dgvAddressList.Rows.Add("Data Register (D)", "D", "D0, D100, D7999", "Word / Int32 / Float / String", "Read / Write", "Data Registers (D0..D7999)");
                 _dgvAddressList.Rows.Add("Data Register Bit (D.b)", "D.bit", "D100.0, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside D Register");

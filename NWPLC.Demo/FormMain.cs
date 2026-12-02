@@ -32,11 +32,12 @@ namespace NWPLC.Demo
 
         private void InitializeWindowLayout()
         {
-            this.Text = "NWPLC Test Tool - Unified Industrial PLC & Modbus Tester";
+            this.Text = "NWPLC Test Tool - Unified Industrial PLC & Modbus Tester by Ismail Lowkey";
             this.Size = new Size(1260, 880);
             this.MinimumSize = new Size(1060, 760);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            LoadWindowIcon();
 
             // 1. Top Header Bar (Dark Slate Blue like HslCommunication Test Tool)
             Panel pnlTopBar = new Panel
@@ -46,27 +47,35 @@ namespace NWPLC.Demo
                 BackColor = Color.FromArgb(62, 73, 94)
             };
 
-            Label lblMenu = new Label
+            // Menu: File, Help, About
+            ContextMenuStrip fileMenu = new ContextMenuStrip();
+            fileMenu.Items.Add("Start Page", null, (s, e) => SelectStartPage());
+            fileMenu.Items.Add("Disconnect All Sessions", null, (s, e) => DisconnectAllSessions());
+            fileMenu.Items.Add("Close All Tabs", null, (s, e) => CloseAllTabs());
+            fileMenu.Items.Add(new ToolStripSeparator());
+            fileMenu.Items.Add("Exit", null, (s, e) => this.Close());
+
+            Label lblFile = CreateTopBarMenuLabel("File", 12);
+            lblFile.Click += (s, e) => fileMenu.Show(lblFile, new Point(0, lblFile.Height + 4));
+
+            Label lblHelp = CreateTopBarMenuLabel("Help", 56);
+            lblHelp.Click += (s, e) => ShowHelpDialog();
+
+            Label lblAbout = CreateTopBarMenuLabel("About", 106);
+            lblAbout.Click += (s, e) => ShowAboutDialog();
+
+            Label lblVersion = new Label
             {
-                Text = "  Language(EN/ID)    Debug(D)    Setting(S)    Help(H)    Version: 1.0.0",
-                Location = new Point(6, 7),
+                Text = "Version: 0.5.0",
+                Location = new Point(168, 7),
                 AutoSize = true,
                 ForeColor = Color.White
-            };
-
-            Label lblActivated = new Label
-            {
-                Text = "Unified IPlcClient Active!",
-                Location = new Point(415, 7),
-                AutoSize = true,
-                ForeColor = Color.LimeGreen,
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
             _lblRamStatus = new Label
             {
                 Text = "Ram: 25.0 MB",
-                Location = new Point(630, 7),
+                Location = new Point(275, 7),
                 AutoSize = true,
                 ForeColor = Color.Yellow
             };
@@ -74,13 +83,15 @@ namespace NWPLC.Demo
             _lblTabStatus = new Label
             {
                 Text = "AutoReconnect Default: False  |  Active Sessions: 0",
-                Location = new Point(760, 7),
+                Location = new Point(390, 7),
                 AutoSize = true,
                 ForeColor = Color.White
             };
 
-            pnlTopBar.Controls.Add(lblMenu);
-            pnlTopBar.Controls.Add(lblActivated);
+            pnlTopBar.Controls.Add(lblFile);
+            pnlTopBar.Controls.Add(lblHelp);
+            pnlTopBar.Controls.Add(lblAbout);
+            pnlTopBar.Controls.Add(lblVersion);
             pnlTopBar.Controls.Add(_lblRamStatus);
             pnlTopBar.Controls.Add(_lblTabStatus);
 
@@ -198,6 +209,11 @@ namespace NWPLC.Demo
 
             // 7. Mitsubishi
             TreeNode nodeMitsubishi = CreateCategoryNode("Mitsubishi");
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("FX5U Ethernet"));
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("FX3U Ethernet"));
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("QJ71E71 Ethernet"));
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("MELSEC-Q Ethernet"));
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("NetToGXSim2.Core"));
             nodeMitsubishi.Nodes.Add(CreateProtocolNode("NetToGXSim3.Core"));
             _treeDevices.Nodes.Add(nodeMitsubishi);
 
@@ -265,7 +281,7 @@ namespace NWPLC.Demo
             {
                 Text = "Quick Launch Protocol Tab",
                 Location = new Point(26, 112),
-                Size = new Size(880, 226)
+                Size = new Size(880, 272)
             };
 
             string[] quickProtocols = new string[]
@@ -274,7 +290,7 @@ namespace NWPLC.Demo
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
                 UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey,
-                "NetToCXSim.Core", "NetToGXSim3.Core"
+                "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core"
             };
 
             for (int i = 0; i < quickProtocols.Length; i++)
@@ -404,6 +420,114 @@ namespace NWPLC.Demo
         private static Rectangle GetCloseButtonRect(Rectangle tabRect)
         {
             return new Rectangle(tabRect.Right - 20, tabRect.Top + 4, 16, 16);
+        }
+
+        private void LoadWindowIcon()
+        {
+            try
+            {
+                System.Reflection.Assembly asm = typeof(FormMain).Assembly;
+                using (System.IO.Stream? stream = asm.GetManifestResourceStream("NWPLC.Demo.Assets.nwplc.ico"))
+                {
+                    if (stream != null)
+                    {
+                        this.Icon = new Icon(stream);
+                        return;
+                    }
+                }
+
+                Icon? associated = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (associated != null)
+                {
+                    this.Icon = associated;
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static Label CreateTopBarMenuLabel(string text, int x)
+        {
+            Label lbl = new Label
+            {
+                Text = text,
+                Location = new Point(x, 7),
+                AutoSize = true,
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand
+            };
+            lbl.MouseEnter += (s, e) => lbl.ForeColor = Color.FromArgb(255, 212, 96);
+            lbl.MouseLeave += (s, e) => lbl.ForeColor = Color.White;
+            return lbl;
+        }
+
+        private void SelectStartPage()
+        {
+            if (_tabWorkspace.TabPages.Count > 0)
+            {
+                _tabWorkspace.SelectedIndex = 0;
+            }
+        }
+
+        private void DisconnectAllSessions()
+        {
+            for (int i = 1; i < _tabWorkspace.TabPages.Count; i++)
+            {
+                foreach (Control ctrl in _tabWorkspace.TabPages[i].Controls)
+                {
+                    if (ctrl is UserControlPlcSession session)
+                    {
+                        session.CloseSession();
+                    }
+                    else if (ctrl is UserControlPlcServerSession serverSession)
+                    {
+                        serverSession.CloseSession();
+                    }
+                }
+            }
+            UpdateStatusCounters();
+        }
+
+        private void CloseAllTabs()
+        {
+            for (int i = _tabWorkspace.TabPages.Count - 1; i >= 1; i--)
+            {
+                CloseTabAt(i);
+            }
+            SelectStartPage();
+        }
+
+        private void ShowHelpDialog()
+        {
+            string helpText =
+                "Quick Guide:\r\n" +
+                "1. Pick any PLC protocol or Simulator from the left Device List (or Start Page).\r\n" +
+                "2. Enter connection settings and click Connect.\r\n" +
+                "3. Use Read / Write controls to test single values, arrays, strings, or timer polling.\r\n" +
+                "4. Check the bottom 'How To & Protocol Reference' panel for ready-to-copy C# code.\r\n\r\n" +
+                "Common Address Formats:\r\n" +
+                "- Modbus TCP : 4x1, 0x1, 1x1, 3x1, 4x1.5, 2#4x1\r\n" +
+                "- Haiwell    : V0, V100.5, M0, X0, Y0, TV0, CV0\r\n" +
+                "- Omron      : D0, D100.5, CIO0.00, W0.00, H0, A0\r\n" +
+                "- Keyence    : DM100, DM100.5, MR0, R0, EM0\r\n" +
+                "- IDEC       : D0, D100.5, M0, I0, Q0\r\n" +
+                "- Schneider  : %MW0, %MW0.5, %M0, %I0.0, %Q0.0\r\n" +
+                "- Mitsubishi : D0, D100.5, M0, L0, X0, Y0, R0, W0";
+
+            MessageBox.Show(this, helpText, "NWPLC Help", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void ShowAboutDialog()
+        {
+            string aboutText =
+                "NWPLC Test Tool by Ismail Lowkey\r\n" +
+                "Version : 0.5.0\r\n" +
+                "Runtime : .NET Framework 4.7.2\r\n\r\n" +
+                "Unified Industrial PLC & Modbus Tester powered by NWPLC.\r\n" +
+                "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi Simulators, and Server modes.";
+
+            MessageBox.Show(this, aboutText, "About NWPLC Test Tool", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void CloseTabAt(int index)
