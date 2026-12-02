@@ -232,6 +232,8 @@ namespace NWPLC.DemoAvalonia
 
             // 8. Server
             TreeViewItem nodeServer = CreateCategoryNode("Server", expanded: true);
+            nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.ModbusServerKey));
+            nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.OmronServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.MitsubishiServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.IdecServerKey));
             _treeDevices.Items.Add(nodeServer);
@@ -328,7 +330,7 @@ namespace NWPLC.DemoAvalonia
                 "Modbus Tcp", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
-                PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey,
+                PlcServerSessionView.ModbusServerKey, PlcServerSessionView.OmronServerKey, PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey,
                 "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core"
             };
 

@@ -219,6 +219,8 @@ namespace NWPLC.Demo
 
             // 8. Server (slave) modes - these live outside IPlcClient.
             TreeNode nodeServer = CreateCategoryNode("Server");
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.ModbusServerKey));
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.OmronServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.MitsubishiServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.IdecServerKey));
             _treeDevices.Nodes.Add(nodeServer);
@@ -289,7 +291,7 @@ namespace NWPLC.Demo
                 "Modbus Tcp", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
-                UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey,
+                UserControlPlcServerSession.ModbusServerKey, UserControlPlcServerSession.OmronServerKey, UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey,
                 "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core"
             };
 

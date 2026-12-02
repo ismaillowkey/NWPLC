@@ -5,6 +5,8 @@ using System.Text;
 using System.Windows.Forms;
 using NWPLC.PlcLibServer.Idec;
 using NWPLC.PlcLibServer.Mitsubishi;
+using NWPLC.PlcLibServer.Modbus;
+using NWPLC.PlcLibServer.Omron;
 
 namespace NWPLC.Demo.Controls
 {
@@ -16,6 +18,12 @@ namespace NWPLC.Demo.Controls
     /// </summary>
     public class UserControlPlcServerSession : UserControl
     {
+        /// <summary>Protocol key of the Multi-Slave Modbus TCP Server tab.</summary>
+        public const string ModbusServerKey = "Modbus TCP Server";
+
+        /// <summary>Protocol key of the Omron FINS TCP Server tab.</summary>
+        public const string OmronServerKey = "Omron FINS Tcp Server";
+
         /// <summary>Protocol key of the Mitsubishi MC 3E server tab.</summary>
         public const string MitsubishiServerKey = "Mitsubishi FX5U Ethernet Server";
 
@@ -24,8 +32,15 @@ namespace NWPLC.Demo.Controls
 
         private readonly string _serverKey;
 
+        private ModbusTCPServer? _modbusServer;
+        private NWOmronFinsTcpServer? _omronServer;
         private NWMitsubishiFX5UEthernetServer? _mitsubishiServer;
         private NWIdecTcpServer? _idecServer;
+
+        // Multi-slave Modbus UI controls
+        private TextBox? _txtSlaveCount;
+        private ComboBox? _cmbSlaveId;
+        private CheckBox? _chkSlaveOnline;
 
         // Device image used while no listener exists yet (before Start / after Stop).
         private MitsubishiMcDeviceMemory? _detachedMitsubishiMemory;
@@ -88,7 +103,25 @@ namespace NWPLC.Demo.Controls
 
         private void CreateServerInstance(string ip, int port)
         {
-            if (_serverKey == MitsubishiServerKey)
+            if (_serverKey == ModbusServerKey)
+            {
+                int slaveCount = ParseSlaveCountOrDefault();
+                ModbusTCPServer server = new ModbusTCPServer(ip, port, slaveCount);
+                server.RequestReceived += ModbusServer_RequestReceived;
+                server.ClientConnected += (s, c) => AppendLog("[CLIENT CONNECTED] " + c.ClientId);
+                server.ClientDisconnected += (s, c) => AppendLog("[CLIENT DISCONNECTED] " + c.ClientId);
+                _modbusServer = server;
+                RefreshModbusSlaveDropdown();
+            }
+            else if (_serverKey == OmronServerKey)
+            {
+                NWOmronFinsTcpServer server = new NWOmronFinsTcpServer(ip, port);
+                server.RequestReceived += OmronServer_RequestReceived;
+                server.ClientConnected += (ep) => AppendLog("[CLIENT CONNECTED] " + ep);
+                server.ClientDisconnected += (ep) => AppendLog("[CLIENT DISCONNECTED] " + ep);
+                _omronServer = server;
+            }
+            else if (_serverKey == MitsubishiServerKey)
             {
                 NWMitsubishiFX5UEthernetServer server = new NWMitsubishiFX5UEthernetServer(ip, port);
                 server.RequestReceived += MitsubishiServer_RequestReceived;
@@ -104,11 +137,83 @@ namespace NWPLC.Demo.Controls
             }
         }
 
+        private int ParseSlaveCountOrDefault()
+        {
+            if (_txtSlaveCount != null)
+            {
+                int cnt;
+                if (int.TryParse(_txtSlaveCount.Text.Trim(), out cnt) && cnt >= 1 && cnt <= 247)
+                {
+                    return cnt;
+                }
+            }
+            return 5;
+        }
+
+        private byte GetSelectedModbusSlaveId()
+        {
+            if (_cmbSlaveId != null && _cmbSlaveId.SelectedItem != null)
+            {
+                byte id;
+                if (byte.TryParse(_cmbSlaveId.SelectedItem.ToString(), out id))
+                {
+                    return id;
+                }
+            }
+            return 1;
+        }
+
+        private void RefreshModbusSlaveDropdown()
+        {
+            if (_cmbSlaveId == null || _modbusServer == null)
+            {
+                return;
+            }
+            byte prev = GetSelectedModbusSlaveId();
+            _cmbSlaveId.Items.Clear();
+            ModbusSlaveDataStore[] slaves = _modbusServer.GetAllSlaves();
+            int selIdx = 0;
+            for (int i = 0; i < slaves.Length; i++)
+            {
+                _cmbSlaveId.Items.Add(slaves[i].SlaveId.ToString());
+                if (slaves[i].SlaveId == prev)
+                {
+                    selIdx = i;
+                }
+            }
+            if (_cmbSlaveId.Items.Count > 0)
+            {
+                _cmbSlaveId.SelectedIndex = selIdx;
+            }
+            SyncModbusSlaveOnlineCheckbox();
+        }
+
+        private void SyncModbusSlaveOnlineCheckbox()
+        {
+            if (_chkSlaveOnline == null || _modbusServer == null)
+            {
+                return;
+            }
+            ModbusSlaveDataStore? store = _modbusServer.GetSlave(GetSelectedModbusSlaveId());
+            if (store != null)
+            {
+                _chkSlaveOnline.Checked = store.IsActive;
+            }
+        }
+
         /// <summary>True while the underlying listener is accepting connections.</summary>
         public bool IsServerRunning
         {
             get
             {
+                if (_modbusServer != null)
+                {
+                    return _modbusServer.IsRunning;
+                }
+                if (_omronServer != null)
+                {
+                    return _omronServer.IsRunning;
+                }
                 if (_mitsubishiServer != null)
                 {
                     return _mitsubishiServer.IsRunning;
@@ -124,6 +229,14 @@ namespace NWPLC.Demo.Controls
         /// <summary>Returns true when <paramref name="protocolKey"/> belongs to a server tab.</summary>
         public static bool IsServerKey(string protocolKey)
         {
+            if (protocolKey == ModbusServerKey)
+            {
+                return true;
+            }
+            if (protocolKey == OmronServerKey)
+            {
+                return true;
+            }
             if (protocolKey == MitsubishiServerKey)
             {
                 return true;
@@ -140,6 +253,18 @@ namespace NWPLC.Demo.Controls
         {
             try
             {
+                if (_modbusServer != null)
+                {
+                    _modbusServer.Stop();
+                    _modbusServer.Dispose();
+                    _modbusServer = null;
+                }
+                if (_omronServer != null)
+                {
+                    _omronServer.Stop();
+                    _omronServer.Dispose();
+                    _omronServer = null;
+                }
                 if (_mitsubishiServer != null)
                 {
                     _mitsubishiServer.Stop();
@@ -234,6 +359,42 @@ namespace NWPLC.Demo.Controls
                 FlatStyle = FlatStyle.System
             };
             _btnGet.Click += BtnGet_Click;
+
+            if (_serverKey == ModbusServerKey)
+            {
+                Label lblSlaveId = new Label { Text = "Slave ID:", Location = new Point(734, 26), AutoSize = true };
+                _cmbSlaveId = new ComboBox
+                {
+                    Location = new Point(794, 23),
+                    Width = 60,
+                    DropDownStyle = ComboBoxStyle.DropDownList
+                };
+                _cmbSlaveId.SelectedIndexChanged += (s, e) =>
+                {
+                    SyncModbusSlaveOnlineCheckbox();
+                    RefreshDump();
+                };
+
+                _chkSlaveOnline = new CheckBox
+                {
+                    Text = "Online",
+                    Location = new Point(864, 25),
+                    AutoSize = true,
+                    Checked = true
+                };
+                _chkSlaveOnline.CheckedChanged += (s, e) =>
+                {
+                    if (_modbusServer != null)
+                    {
+                        byte sid = GetSelectedModbusSlaveId();
+                        _modbusServer.SetSlaveActive(sid, _chkSlaveOnline.Checked);
+                    }
+                };
+
+                grp.Controls.Add(lblSlaveId);
+                grp.Controls.Add(_cmbSlaveId);
+                grp.Controls.Add(_chkSlaveOnline);
+            }
 
             _txtDump = new TextBox
             {
@@ -343,6 +504,18 @@ namespace NWPLC.Demo.Controls
             _pnlConnection.Controls.Add(_txtIp);
             _pnlConnection.Controls.Add(lblPort);
             _pnlConnection.Controls.Add(_txtPort);
+
+            if (_serverKey == ModbusServerKey)
+            {
+                Label lblSlaves = new Label { Text = "Slaves (1..247):", Location = new Point(322, 13), AutoSize = true };
+                _txtSlaveCount = new TextBox { Location = new Point(416, 10), Width = 44, Text = "5" };
+                _btnStart.Location = new Point(474, 8);
+                _btnStop.Location = new Point(576, 8);
+                _lblState.Location = new Point(684, 13);
+                _pnlConnection.Controls.Add(lblSlaves);
+                _pnlConnection.Controls.Add(_txtSlaveCount);
+            }
+
             _pnlConnection.Controls.Add(_btnStart);
             _pnlConnection.Controls.Add(_btnStop);
             _pnlConnection.Controls.Add(_lblState);
@@ -386,6 +559,14 @@ namespace NWPLC.Demo.Controls
 
         private string GetDefaultPortText()
         {
+            if (_serverKey == ModbusServerKey)
+            {
+                return "502";
+            }
+            if (_serverKey == OmronServerKey)
+            {
+                return "9600";
+            }
             if (_serverKey == IdecServerKey)
             {
                 return "2101";
@@ -419,7 +600,15 @@ namespace NWPLC.Demo.Controls
             EnsureServerInstance(ip, port);
 
             PlcResult result;
-            if (_mitsubishiServer != null)
+            if (_modbusServer != null)
+            {
+                result = _modbusServer.Start();
+            }
+            else if (_omronServer != null)
+            {
+                result = _omronServer.Start();
+            }
+            else if (_mitsubishiServer != null)
             {
                 result = _mitsubishiServer.Start();
             }
@@ -449,7 +638,33 @@ namespace NWPLC.Demo.Controls
 
         private void EnsureServerInstance(string ip, int port)
         {
-            if (_mitsubishiServer != null)
+            if (_modbusServer != null)
+            {
+                int slaveCount = ParseSlaveCountOrDefault();
+                if (string.Equals(_modbusServer.IpAddress, ip, StringComparison.Ordinal) &&
+                    _modbusServer.Port == port &&
+                    _modbusServer.SlaveCount == slaveCount)
+                {
+                    return;
+                }
+
+                _modbusServer.Stop();
+                _modbusServer.Dispose();
+                _modbusServer = null;
+            }
+            else if (_omronServer != null)
+            {
+                if (string.Equals(_omronServer.IpAddress, ip, StringComparison.Ordinal) &&
+                    _omronServer.Port == port)
+                {
+                    return;
+                }
+
+                _omronServer.Stop();
+                _omronServer.Dispose();
+                _omronServer = null;
+            }
+            else if (_mitsubishiServer != null)
             {
                 if (string.Equals(_mitsubishiServer.IpAddress, ip, StringComparison.Ordinal) &&
                     _mitsubishiServer.Port == port)
@@ -482,6 +697,14 @@ namespace NWPLC.Demo.Controls
         {
             // Stop only the listener; the instance (and its device image) stays alive so
             // the tab can be started again without losing the seeded values.
+            if (_modbusServer != null)
+            {
+                _modbusServer.Stop();
+            }
+            if (_omronServer != null)
+            {
+                _omronServer.Stop();
+            }
             if (_mitsubishiServer != null)
             {
                 _mitsubishiServer.Stop();
@@ -503,6 +726,10 @@ namespace NWPLC.Demo.Controls
             _btnStop.Enabled = running;
             _txtIp.ReadOnly = running;
             _txtPort.ReadOnly = running;
+            if (_txtSlaveCount != null)
+            {
+                _txtSlaveCount.ReadOnly = running;
+            }
 
             if (running)
             {
@@ -514,6 +741,26 @@ namespace NWPLC.Demo.Controls
                 _lblState.Text = "State: Stopped";
                 _lblState.ForeColor = Color.Firebrick;
             }
+        }
+
+        private void ModbusServer_RequestReceived(object? sender, ModbusTcpServerRequest request)
+        {
+            string status = "OK";
+            if (!request.IsAccepted)
+            {
+                status = "EX=0x" + request.ExceptionCode.ToString("X2");
+            }
+            AppendLog("Modbus [" + request.RemoteEndPoint + "] Slave=" + request.SlaveId +
+                      " FC=0x" + request.FunctionCode.ToString("X2") +
+                      " Addr=" + request.StartAddress +
+                      " Qty=" + request.Quantity + " -> " + status);
+            RequestDumpRefresh();
+        }
+
+        private void OmronServer_RequestReceived(object? sender, OmronFinsServerRequest request)
+        {
+            AppendLog(request.ToString());
+            RequestDumpRefresh();
         }
 
         private void MitsubishiServer_RequestReceived(object? sender, MitsubishiMcServerRequest request)
@@ -569,7 +816,24 @@ namespace NWPLC.Demo.Controls
         {
             _cmbDevice.Items.Clear();
 
-            if (_serverKey == MitsubishiServerKey)
+            if (_serverKey == ModbusServerKey)
+            {
+                _cmbDevice.Items.Add("4x Holding Register");
+                _cmbDevice.Items.Add("3x Input Register");
+                _cmbDevice.Items.Add("0x Coil");
+                _cmbDevice.Items.Add("1x Discrete Input");
+            }
+            else if (_serverKey == OmronServerKey)
+            {
+                _cmbDevice.Items.Add("DM");
+                _cmbDevice.Items.Add("CIO");
+                _cmbDevice.Items.Add("WR");
+                _cmbDevice.Items.Add("HR");
+                _cmbDevice.Items.Add("AR");
+                _cmbDevice.Items.Add("TIM");
+                _cmbDevice.Items.Add("CNT");
+            }
+            else if (_serverKey == MitsubishiServerKey)
             {
                 MitsubishiMcDeviceInfo[] devices = MitsubishiMcDeviceCatalog.All;
                 for (int i = 0; i < devices.Length; i++)
@@ -692,7 +956,15 @@ namespace NWPLC.Demo.Controls
             }
 
             bool ok;
-            if (_serverKey == MitsubishiServerKey)
+            if (_serverKey == ModbusServerKey)
+            {
+                ok = SetModbusValue(index);
+            }
+            else if (_serverKey == OmronServerKey)
+            {
+                ok = SetOmronValue(index);
+            }
+            else if (_serverKey == MitsubishiServerKey)
             {
                 ok = SetMitsubishiValue(index);
             }
@@ -709,6 +981,72 @@ namespace NWPLC.Demo.Controls
             }
 
             RefreshDump();
+        }
+
+        private bool SetModbusValue(int index)
+        {
+            if (_modbusServer == null || index < 0 || index > 65535)
+            {
+                return false;
+            }
+            byte slaveId = GetSelectedModbusSlaveId();
+            string area = _cmbDevice.SelectedItem as string ?? "4x Holding Register";
+            ushort addr = (ushort)index;
+
+            if (area.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                bool bit;
+                if (!TryParseBitValue(_txtValue.Text, out bit)) return false;
+                return _modbusServer.WriteCoil(slaveId, addr, bit);
+            }
+            if (area.StartsWith("1x", StringComparison.OrdinalIgnoreCase))
+            {
+                bool bit;
+                if (!TryParseBitValue(_txtValue.Text, out bit)) return false;
+                return _modbusServer.WriteDiscreteInput(slaveId, addr, bit);
+            }
+            if (area.StartsWith("3x", StringComparison.OrdinalIgnoreCase))
+            {
+                ushort word;
+                if (!TryParseWordValue(_txtValue.Text, out word)) return false;
+                return _modbusServer.WriteInputRegister(slaveId, addr, word);
+            }
+            ushort holdWord;
+            if (!TryParseWordValue(_txtValue.Text, out holdWord)) return false;
+            return _modbusServer.WriteHoldingRegister(slaveId, addr, holdWord);
+        }
+
+        private bool SetOmronValue(int index)
+        {
+            if (_omronServer == null) return false;
+            OmronFinsServerArea area = MapOmronArea(_cmbDevice.SelectedItem as string ?? "DM");
+            ushort word;
+            if (!TryParseWordValue(_txtValue.Text, out word)) return false;
+            return _omronServer.Devices.TryWriteWords(area, index, new ushort[] { word });
+        }
+
+        private bool GetOmronValue(int index, out bool isBit, out ushort wordValue, out bool bitValue)
+        {
+            isBit = false;
+            wordValue = 0;
+            bitValue = false;
+            if (_omronServer == null) return false;
+            OmronFinsServerArea area = MapOmronArea(_cmbDevice.SelectedItem as string ?? "DM");
+            ushort[] words;
+            if (!_omronServer.Devices.TryReadWords(area, index, 1, out words)) return false;
+            wordValue = words[0];
+            return true;
+        }
+
+        private static OmronFinsServerArea MapOmronArea(string name)
+        {
+            if (name == "CIO") return OmronFinsServerArea.CIO;
+            if (name == "WR") return OmronFinsServerArea.WR;
+            if (name == "HR") return OmronFinsServerArea.HR;
+            if (name == "AR") return OmronFinsServerArea.AR;
+            if (name == "TIM") return OmronFinsServerArea.TIM;
+            if (name == "CNT") return OmronFinsServerArea.CNT;
+            return OmronFinsServerArea.DM;
         }
 
         private bool SetMitsubishiValue(int index)
@@ -802,7 +1140,15 @@ namespace NWPLC.Demo.Controls
             bool bitValue;
             bool ok;
 
-            if (_serverKey == MitsubishiServerKey)
+            if (_serverKey == ModbusServerKey)
+            {
+                ok = GetModbusValue(index, out isBit, out wordValue, out bitValue);
+            }
+            else if (_serverKey == OmronServerKey)
+            {
+                ok = GetOmronValue(index, out isBit, out wordValue, out bitValue);
+            }
+            else if (_serverKey == MitsubishiServerKey)
             {
                 ok = GetMitsubishiValue(index, out isBit, out wordValue, out bitValue);
             }
@@ -835,6 +1181,48 @@ namespace NWPLC.Demo.Controls
             }
 
             RefreshDump();
+        }
+
+        private bool GetModbusValue(int index, out bool isBit, out ushort wordValue, out bool bitValue)
+        {
+            isBit = false;
+            wordValue = 0;
+            bitValue = false;
+            if (_modbusServer == null || index < 0 || index > 65535)
+            {
+                return false;
+            }
+            byte slaveId = GetSelectedModbusSlaveId();
+            string area = _cmbDevice.SelectedItem as string ?? "4x Holding Register";
+            ushort addr = (ushort)index;
+
+            if (area.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                isBit = true;
+                bool? v = _modbusServer.ReadCoil(slaveId, addr);
+                if (!v.HasValue) return false;
+                bitValue = v.Value;
+                return true;
+            }
+            if (area.StartsWith("1x", StringComparison.OrdinalIgnoreCase))
+            {
+                isBit = true;
+                bool? v = _modbusServer.ReadDiscreteInput(slaveId, addr);
+                if (!v.HasValue) return false;
+                bitValue = v.Value;
+                return true;
+            }
+            if (area.StartsWith("3x", StringComparison.OrdinalIgnoreCase))
+            {
+                ushort? v = _modbusServer.ReadInputRegister(slaveId, addr);
+                if (!v.HasValue) return false;
+                wordValue = v.Value;
+                return true;
+            }
+            ushort? hv = _modbusServer.ReadHoldingRegister(slaveId, addr);
+            if (!hv.HasValue) return false;
+            wordValue = hv.Value;
+            return true;
         }
 
         private bool GetMitsubishiValue(int index, out bool isBit, out ushort wordValue, out bool bitValue)
@@ -1052,7 +1440,15 @@ namespace NWPLC.Demo.Controls
                 return;
             }
 
-            if (_serverKey == MitsubishiServerKey)
+            if (_serverKey == ModbusServerKey)
+            {
+                _txtDump.Text = BuildModbusDump();
+            }
+            else if (_serverKey == OmronServerKey)
+            {
+                _txtDump.Text = BuildOmronDump();
+            }
+            else if (_serverKey == MitsubishiServerKey)
             {
                 _txtDump.Text = BuildMitsubishiDump();
             }
@@ -1062,7 +1458,94 @@ namespace NWPLC.Demo.Controls
             }
         }
 
+        private string BuildModbusDump()
+        {
+            if (_modbusServer == null)
+            {
+                return string.Empty;
+            }
+            byte slaveId = GetSelectedModbusSlaveId();
+            ModbusSlaveDataStore? store = _modbusServer.GetSlave(slaveId);
+            if (store == null)
+            {
+                return "Slave " + slaveId + " not found.";
+            }
+
+            string area = _cmbDevice.SelectedItem as string ?? "4x Holding Register";
+            StringBuilder sb = new StringBuilder();
+            string statusText = "ONLINE";
+            if (!store.IsActive) statusText = "OFFLINE";
+            sb.AppendLine("=== Slave ID: " + slaveId + " (" + statusText + ") - " + area + " (0-based 0..63) ===");
+
+            if (area.StartsWith("0x", StringComparison.OrdinalIgnoreCase) || area.StartsWith("1x", StringComparison.OrdinalIgnoreCase))
+            {
+                bool[] bits;
+                bool ok;
+                if (area.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                {
+                    ok = store.TryReadCoils(0, DumpPointCount, out bits);
+                }
+                else
+                {
+                    ok = store.TryReadDiscreteInputs(0, DumpPointCount, out bits);
+                }
+                if (ok)
+                {
+                    for (int i = 0; i < bits.Length; i++)
+                    {
+                        string bitChar = "0";
+                        if (bits[i]) bitChar = "1";
+                        sb.Append("[" + i.ToString("D2") + "]=" + bitChar + "  ");
+                        if ((i + 1) % 8 == 0) sb.AppendLine();
+                    }
+                }
+            }
+            else
+            {
+                ushort[] words;
+                bool ok;
+                if (area.StartsWith("3x", StringComparison.OrdinalIgnoreCase))
+                {
+                    ok = store.TryReadInputRegisters(0, DumpPointCount, out words);
+                }
+                else
+                {
+                    ok = store.TryReadHoldingRegisters(0, DumpPointCount, out words);
+                }
+                if (ok)
+                {
+                    for (int i = 0; i < words.Length; i++)
+                    {
+                        sb.Append("[" + i.ToString("D2") + "]=" + words[i].ToString("D5") + " (0x" + words[i].ToString("X4") + ")  ");
+                        if ((i + 1) % 4 == 0) sb.AppendLine();
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
         private const int DumpPointCount = 64;
+
+        private string BuildOmronDump()
+        {
+            if (_omronServer == null) return string.Empty;
+            string name = _cmbDevice.SelectedItem as string ?? "DM";
+            OmronFinsServerArea area = MapOmronArea(name);
+            ushort[] words;
+            if (!_omronServer.Devices.TryReadWords(area, 0, DumpPointCount, out words))
+            {
+                return name + ": image not available.";
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("=== Omron FINS Server - " + name + " (0..63) ===");
+            for (int i = 0; i < words.Length; i++)
+            {
+                sb.Append(name + i.ToString("D2") + "=" + words[i].ToString("D5") + " (0x" + words[i].ToString("X4") + ")  ");
+                if ((i + 1) % 4 == 0) sb.AppendLine();
+            }
+            return sb.ToString();
+        }
 
         private string BuildMitsubishiDump()
         {
