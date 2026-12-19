@@ -507,8 +507,8 @@ namespace NWPLC.PlcLibServer.Idec
                 return false;
             }
 
-            // Shortest valid frame: ENQ + station(2) + cmd(2) + device(1) + addr(4) + count(2) + BCC(2) + CR.
-            if (count < 15)
+            // Shortest valid frame: ENQ + station(2) + cmd(2) + device(1) + BCC(2) + CR (e.g. 0RS probe).
+            if (count < 9)
             {
                 errorMessage = "Maintenance frame is too short.";
                 return false;
@@ -539,6 +539,115 @@ namespace NWPLC.PlcLibServer.Idec
                 return false;
             }
 
+            if (payload.Length < 5)
+            {
+                errorCode = "03";
+                errorMessage = "Maintenance payload '" + payload + "' is too short.";
+                return false;
+            }
+
+            string probeStation = payload.Substring(0, 2);
+            string probeCommand = payload.Substring(2, 2);
+            char probeDevice = payload[4];
+            string probeRest = payload.Substring(5);
+
+            byte parsedProbeStation;
+            bool probeStationValid = byte.TryParse(probeStation, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out parsedProbeStation);
+
+            // Handle 1-bit lowercase commands (FC6A / MicroSmart / EasyBuilder Pro):
+            // x, y, m, a, r, d, e. Note: 'a' maps to Internal Relay M with hexadecimal address.
+            bool isOneBitCommand =
+                probeDevice == 'x' ||
+                probeDevice == 'y' ||
+                probeDevice == 'm' ||
+                probeDevice == 'a' ||
+                probeDevice == 'r' ||
+                probeDevice == 'd' ||
+                probeDevice == 'e';
+
+            bool isReadProbe = string.Equals(probeCommand, "0R", StringComparison.OrdinalIgnoreCase);
+            bool isWriteProbe = string.Equals(probeCommand, "0W", StringComparison.OrdinalIgnoreCase);
+
+            if (isOneBitCommand && (isReadProbe || isWriteProbe))
+            {
+                if (!probeStationValid)
+                {
+                    errorCode = "05";
+                    errorMessage = "Station '" + probeStation + "' is not a valid hexadecimal station number.";
+                    return false;
+                }
+
+                IdecServerArea bitArea;
+                if (!TryMapOneBitDevice(probeDevice, out bitArea))
+                {
+                    errorCode = "04";
+                    errorMessage = "Device code '" + probeDevice + "' is not supported by this server.";
+                    return false;
+                }
+
+                NumberStyles addrStyle = NumberStyles.Integer;
+                if (probeDevice == 'a')
+                {
+                    addrStyle = NumberStyles.HexNumber;
+                }
+
+                if (isReadProbe)
+                {
+                    int oneBitAddr;
+                    if (int.TryParse(probeRest, addrStyle, CultureInfo.InvariantCulture, out oneBitAddr) && oneBitAddr >= 0)
+                    {
+                        IdecServerRequest oneBitRead = new IdecServerRequest();
+                        oneBitRead.Transport = IdecServerTransport.MaintenanceAscii;
+                        oneBitRead.Station = parsedProbeStation;
+                        oneBitRead.IsRead = true;
+                        oneBitRead.IsBitAccess = true;
+                        oneBitRead.Area = bitArea;
+                        oneBitRead.DeviceCode = probeDevice.ToString();
+                        oneBitRead.RawAddress = oneBitAddr;
+                        oneBitRead.StartIndex = oneBitAddr;
+                        oneBitRead.Count = 1;
+                        oneBitRead.RawText = payload;
+
+                        request = oneBitRead;
+                        errorCode = string.Empty;
+                        return true;
+                    }
+                }
+                else
+                {
+                    if (probeRest.Length >= 5 && (probeRest[probeRest.Length - 1] == '0' || probeRest[probeRest.Length - 1] == '1'))
+                    {
+                        string addrText = probeRest.Substring(0, probeRest.Length - 1);
+                        int oneBitAddr;
+                        if (int.TryParse(addrText, addrStyle, CultureInfo.InvariantCulture, out oneBitAddr) && oneBitAddr >= 0)
+                        {
+                            bool bitVal = probeRest[probeRest.Length - 1] == '1';
+
+                            IdecServerRequest oneBitWrite = new IdecServerRequest();
+                            oneBitWrite.Transport = IdecServerTransport.MaintenanceAscii;
+                            oneBitWrite.Station = parsedProbeStation;
+                            oneBitWrite.IsRead = false;
+                            oneBitWrite.IsBitAccess = true;
+                            oneBitWrite.Area = bitArea;
+                            oneBitWrite.DeviceCode = probeDevice.ToString();
+                            oneBitWrite.RawAddress = oneBitAddr;
+                            oneBitWrite.StartIndex = oneBitAddr;
+                            oneBitWrite.Count = 1;
+                            oneBitWrite.BitValues = new bool[] { bitVal };
+                            oneBitWrite.RawText = payload;
+
+                            request = oneBitWrite;
+                            errorCode = string.Empty;
+                            return true;
+                        }
+                    }
+                }
+
+                errorCode = "03";
+                errorMessage = "One-bit maintenance payload '" + payload + "' is not valid.";
+                return false;
+            }
+
             string stationText;
             string command;
             char deviceCode;
@@ -561,6 +670,54 @@ namespace NWPLC.PlcLibServer.Idec
             }
 
             bool isWrite = string.Equals(command, "0W", StringComparison.OrdinalIgnoreCase);
+
+            // Timer ('_') and Counter ('`') N-item info read used by EasyBuilder Pro and WindLDR.
+            if (deviceCode == '_' || deviceCode == '`')
+            {
+                if (isWrite)
+                {
+                    errorCode = "04";
+                    errorMessage = "Write is not supported for device code '" + deviceCode + "'.";
+                    return false;
+                }
+
+                if (countField < 1)
+                {
+                    errorCode = "06";
+                    errorMessage = "Timer/Counter info count must be at least 1.";
+                    return false;
+                }
+
+                byte tcStation;
+                if (!byte.TryParse(stationText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out tcStation))
+                {
+                    errorCode = "05";
+                    errorMessage = "Station '" + stationText + "' is not a valid hexadecimal station number.";
+                    return false;
+                }
+
+                IdecServerArea tcArea = IdecServerArea.TimerWordT;
+                if (deviceCode == '`')
+                {
+                    tcArea = IdecServerArea.CounterWordC;
+                }
+
+                IdecServerRequest tcRequest = new IdecServerRequest();
+                tcRequest.Transport = IdecServerTransport.MaintenanceAscii;
+                tcRequest.Station = tcStation;
+                tcRequest.IsRead = true;
+                tcRequest.IsBitAccess = false;
+                tcRequest.Area = tcArea;
+                tcRequest.DeviceCode = deviceCode.ToString();
+                tcRequest.RawAddress = addressNumber;
+                tcRequest.StartIndex = addressNumber;
+                tcRequest.Count = countField;
+                tcRequest.RawText = payload;
+
+                request = tcRequest;
+                errorCode = string.Empty;
+                return true;
+            }
 
             bool isBitAccess;
             IdecServerArea area;
@@ -591,21 +748,64 @@ namespace NWPLC.PlcLibServer.Idec
             parsed.StartIndex = addressNumber;
             parsed.RawText = payload;
 
+            bool isPackedByteBit = IsPackedByteBitDevice(deviceCode);
+
             if (isBitAccess)
             {
                 if (isWrite)
                 {
-                    parsed.Count = 1;
-                    parsed.BitValues = new bool[] { dataPart.Length > 0 && dataPart[0] == '1' };
+                    if (isPackedByteBit && dataPart.Length == countField * 2)
+                    {
+                        bool[] packedBits = new bool[countField * 8];
+                        for (int byteIdx = 0; byteIdx < countField; byteIdx++)
+                        {
+                            string byteHex = dataPart.Substring(byteIdx * 2, 2);
+                            byte packedByte;
+                            if (!byte.TryParse(byteHex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out packedByte))
+                            {
+                                errorCode = "06";
+                                errorMessage = "Bit byte value '" + byteHex + "' is not valid hexadecimal.";
+                                return false;
+                            }
+
+                            for (int bitIdx = 0; bitIdx < 8; bitIdx++)
+                            {
+                                packedBits[(byteIdx * 8) + bitIdx] = ((packedByte >> bitIdx) & 1) == 1;
+                            }
+                        }
+
+                        parsed.Count = packedBits.Length;
+                        parsed.BitValues = packedBits;
+                    }
+                    else
+                    {
+                        bool[] writeBits = new bool[dataPart.Length];
+                        for (int i = 0; i < dataPart.Length; i++)
+                        {
+                            writeBits[i] = dataPart[i] == '1';
+                        }
+
+                        parsed.Count = writeBits.Length;
+                        parsed.BitValues = writeBits;
+                    }
                 }
                 else
                 {
-                    parsed.Count = countField;
-                    if (parsed.Count < 1)
+                    if (countField < 1)
                     {
                         errorCode = "06";
                         errorMessage = "Bit count must be at least 1.";
                         return false;
+                    }
+
+                    if (isPackedByteBit)
+                    {
+                        // N-byte bit reads specify byte count (8 bits per byte, LSB-first).
+                        parsed.Count = countField * 8;
+                    }
+                    else
+                    {
+                        parsed.Count = countField;
                     }
                 }
             }
@@ -613,47 +813,170 @@ namespace NWPLC.PlcLibServer.Idec
             {
                 if (isWrite)
                 {
-                    int wordCount = dataPart.Length / 4;
-                    if (wordCount < 1)
+                    if (dataPart.Length < 2 || (dataPart.Length % 2) != 0)
                     {
                         errorCode = "06";
-                        errorMessage = "Word write payload '" + dataPart + "' does not contain any value.";
+                        errorMessage = "Word write payload '" + dataPart + "' does not contain valid byte pairs.";
                         return false;
                     }
 
-                    ushort[] values = new ushort[wordCount];
-                    for (int i = 0; i < wordCount; i++)
+                    int wordCount = dataPart.Length / 4;
+                    if (wordCount > 0)
                     {
-                        string hexWord = dataPart.Substring(i * 4, 4);
-                        ushort value;
-                        if (!ushort.TryParse(hexWord, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+                        ushort[] values = new ushort[wordCount];
+                        for (int i = 0; i < wordCount; i++)
                         {
-                            errorCode = "06";
-                            errorMessage = "Word value '" + hexWord + "' is not valid hexadecimal.";
-                            return false;
+                            string hexWord = dataPart.Substring(i * 4, 4);
+                            ushort value;
+                            if (!ushort.TryParse(hexWord, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+                            {
+                                errorCode = "06";
+                                errorMessage = "Word value '" + hexWord + "' is not valid hexadecimal.";
+                                return false;
+                            }
+                            values[i] = value;
                         }
-                        values[i] = value;
-                    }
 
-                    parsed.Count = wordCount;
-                    parsed.WordValues = values;
+                        parsed.Count = wordCount;
+                        parsed.WordValues = values;
+                    }
+                    else
+                    {
+                        // Single trailing high byte write (odd byte count). Handled in NWIdecTcpServer.
+                        parsed.Count = 1;
+                        parsed.WordValues = new ushort[0];
+                    }
                 }
                 else
                 {
-                    if (countField < 2)
+                    if (countField < 1)
                     {
                         errorCode = "06";
-                        errorMessage = "Word read byte count must be at least 2.";
+                        errorMessage = "Word read byte count must be at least 1.";
                         return false;
                     }
 
-                    parsed.Count = countField / 2;
+                    parsed.Count = (countField + 1) / 2;
                 }
             }
 
             request = parsed;
             errorCode = string.Empty;
             return true;
+        }
+
+        /// <summary>
+        /// Handles Maintenance ASCII handshake / status probes sent by HMIs such as EasyBuilder Pro
+        /// (<c>0RS</c>, <c>0RE</c>, <c>0RK</c>, <c>0RN</c>).
+        /// </summary>
+        public static bool TryHandleMaintenanceProbe(
+            byte[] frame,
+            int offset,
+            int count,
+            out byte[]? response)
+        {
+            response = null;
+            if (frame == null || count < 9 || offset < 0 || offset + count > frame.Length)
+            {
+                return false;
+            }
+
+            if (frame[offset] != Enq || frame[offset + count - 1] != Cr)
+            {
+                return false;
+            }
+
+            int payloadLength = count - 4;
+            if (payloadLength != 5)
+            {
+                return false;
+            }
+
+            string payload = Encoding.ASCII.GetString(frame, offset + 1, payloadLength);
+            string receivedBcc = Encoding.ASCII.GetString(frame, offset + 1 + payloadLength, 2);
+            string computedBcc = IdecMaintenanceProtocol.CalculateBcc(frame, offset, 1 + payloadLength);
+            if (!string.Equals(receivedBcc, computedBcc, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string station = payload.Substring(0, 2);
+            string command = payload.Substring(2, 2);
+            char dev = payload[4];
+
+            if (!string.Equals(command, "0R", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (dev == 'S')
+            {
+                response = BuildAck(station, "1");
+                return true;
+            }
+
+            if (dev == 'E')
+            {
+                response = BuildAck(station, "0000");
+                return true;
+            }
+
+            if (dev == 'K')
+            {
+                response = BuildAck(station, "00010001");
+                return true;
+            }
+
+            if (dev == 'N')
+            {
+                response = BuildAck(station, "0100");
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Returns true when the device code carries N-byte packed bit data (8 bits per byte, LSB-first).
+        /// </summary>
+        public static bool IsPackedByteBitDevice(char deviceCode)
+        {
+            if (deviceCode == 'l')
+            {
+                return true;
+            }
+
+            char upper = char.ToUpperInvariant(deviceCode);
+            return upper == 'X' || upper == 'Y' || upper == 'M' || upper == 'R';
+        }
+
+        private static bool TryMapOneBitDevice(char deviceCode, out IdecServerArea area)
+        {
+            switch (deviceCode)
+            {
+                case 'x':
+                    area = IdecServerArea.InputX;
+                    return true;
+                case 'y':
+                    area = IdecServerArea.OutputY;
+                    return true;
+                case 'm':
+                case 'a':
+                    area = IdecServerArea.InternalRelayM;
+                    return true;
+                case 'r':
+                    area = IdecServerArea.ShiftRegisterR;
+                    return true;
+                case 'd':
+                    area = IdecServerArea.TimerContactT;
+                    return true;
+                case 'e':
+                    area = IdecServerArea.CounterContactC;
+                    return true;
+                default:
+                    area = IdecServerArea.InternalRelayM;
+                    return false;
+            }
         }
 
         /// <summary>
@@ -689,10 +1012,23 @@ namespace NWPLC.PlcLibServer.Idec
             string rest = payload.Substring(5);
             bool isRead = string.Equals(command, "0R", StringComparison.OrdinalIgnoreCase);
 
+            // Lowercase 'l' addresses Internal Relay M using hexadecimal numbering in WindLDR/EBPro.
+            bool isHexAddress = deviceCode == 'l';
+
             for (int addressLength = 4; addressLength <= rest.Length - 2; addressLength++)
             {
                 string addressPart = rest.Substring(0, addressLength);
-                if (!IsAllDigits(addressPart))
+                bool validAddress;
+                if (isHexAddress)
+                {
+                    validAddress = IsAllHexDigits(addressPart);
+                }
+                else
+                {
+                    validAddress = IsAllDigits(addressPart);
+                }
+
+                if (!validAddress)
                 {
                     continue;
                 }
@@ -713,7 +1049,7 @@ namespace NWPLC.PlcLibServer.Idec
                 }
                 else
                 {
-                    // Bit writes carry one character per point, word writes carry four characters per word.
+                    // Bit writes carry one character per point or two hex chars per byte; word writes carry two hex chars per byte.
                     consistent = candidateData.Length == parsedCount || candidateData.Length == parsedCount * 2;
                 }
 
@@ -722,7 +1058,14 @@ namespace NWPLC.PlcLibServer.Idec
                     continue;
                 }
 
-                addressNumber = int.Parse(addressPart, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                if (isHexAddress)
+                {
+                    addressNumber = int.Parse(addressPart, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    addressNumber = int.Parse(addressPart, NumberStyles.Integer, CultureInfo.InvariantCulture);
+                }
                 countField = parsedCount;
                 dataPart = candidateData;
                 return true;
@@ -753,6 +1096,15 @@ namespace NWPLC.PlcLibServer.Idec
 
             bool isWrite = string.Equals(command, "0W", StringComparison.OrdinalIgnoreCase);
 
+            // Lowercase 'l' (0x6C) MUST be checked before ToUpperInvariant:
+            // In WindLDR SimPLC and EasyBuilder Pro it addresses Internal Relay M (hex index).
+            if (deviceCode == 'l')
+            {
+                isBitAccess = true;
+                area = IdecServerArea.InternalRelayM;
+                return true;
+            }
+
             switch (char.ToUpperInvariant(deviceCode))
             {
                 case 'X':
@@ -776,6 +1128,7 @@ namespace NWPLC.PlcLibServer.Idec
                     return true;
 
                 case 'D':
+                case 'A':
                     isBitAccess = false;
                     area = IdecServerArea.DataRegisterD;
                     return true;
@@ -835,6 +1188,28 @@ namespace NWPLC.PlcLibServer.Idec
             for (int i = 0; i < text.Length; i++)
             {
                 if (text[i] < '0' || text[i] > '9')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsAllHexDigits(string text)
+        {
+            if (text.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                bool isDigit = c >= '0' && c <= '9';
+                bool isUpperHex = c >= 'A' && c <= 'F';
+                bool isLowerHex = c >= 'a' && c <= 'f';
+                if (!isDigit && !isUpperHex && !isLowerHex)
                 {
                     return false;
                 }
@@ -960,7 +1335,7 @@ namespace NWPLC.PlcLibServer.Idec
         #region Maintenance response building
 
         /// <summary>
-        /// Builds a Maintenance ASCII ACK response carrying word values as 4 hex characters each.
+        /// Builds a Maintenance ASCII ACK response carrying word values as 4 hex characters each (big-endian).
         /// </summary>
         public static byte[] BuildMaintenanceReadWordsResponse(string stationText, ushort[] values)
         {
@@ -968,6 +1343,95 @@ namespace NWPLC.PlcLibServer.Idec
             for (int i = 0; i < values.Length; i++)
             {
                 builder.Append(values[i].ToString("X4", CultureInfo.InvariantCulture));
+            }
+
+            return BuildAck(stationText, builder.ToString());
+        }
+
+        /// <summary>
+        /// Builds a Maintenance ASCII ACK response carrying word values truncated to an exact byte count
+        /// (supports odd byte reads for D/A registers).
+        /// </summary>
+        public static byte[] BuildMaintenanceReadWordsByByteCountResponse(string stationText, ushort[] values, int byteCount)
+        {
+            StringBuilder builder = new StringBuilder(values.Length * 4);
+            for (int i = 0; i < values.Length; i++)
+            {
+                builder.Append(values[i].ToString("X4", CultureInfo.InvariantCulture));
+            }
+
+            string data = builder.ToString();
+            int expectedHexChars = byteCount * 2;
+            if (expectedHexChars > 0 && data.Length > expectedHexChars)
+            {
+                data = data.Substring(0, expectedHexChars);
+            }
+
+            return BuildAck(stationText, data);
+        }
+
+        /// <summary>
+        /// Builds a Maintenance ASCII ACK response carrying Timer ('_') or Counter ('`') N-item info.
+        /// Each item is 10 hex characters: current(4 BE) + preset(4 BE) + flags(2).
+        /// </summary>
+        public static byte[] BuildMaintenanceReadTimerCounterInfoResponse(
+            string stationText,
+            ushort[] currents,
+            ushort[] presets,
+            bool[] contacts)
+        {
+            int count = currents.Length;
+            StringBuilder builder = new StringBuilder(count * 10);
+
+            for (int i = 0; i < count; i++)
+            {
+                ushort currentVal = currents[i];
+                ushort presetVal = 0;
+                if (presets != null && i < presets.Length)
+                {
+                    presetVal = presets[i];
+                }
+
+                byte flags = 0x00;
+                if (contacts != null && i < contacts.Length && contacts[i])
+                {
+                    flags = (byte)(flags | 0x80);
+                }
+
+                builder.Append(currentVal.ToString("X4", CultureInfo.InvariantCulture));
+                builder.Append(presetVal.ToString("X4", CultureInfo.InvariantCulture));
+                builder.Append(flags.ToString("X2", CultureInfo.InvariantCulture));
+            }
+
+            return BuildAck(stationText, builder.ToString());
+        }
+
+        /// <summary>
+        /// Builds a Maintenance ASCII ACK response carrying raw payload text (e.g. 1-bit "0"/"1").
+        /// </summary>
+        public static byte[] BuildMaintenanceRawAck(string stationText, string payload)
+        {
+            return BuildAck(stationText, payload);
+        }
+
+        /// <summary>
+        /// Builds a Maintenance ASCII ACK response carrying bit values packed into bytes (LSB-first hex).
+        /// </summary>
+        public static byte[] BuildMaintenanceReadPackedBitsResponse(string stationText, bool[] values, int byteCount)
+        {
+            StringBuilder builder = new StringBuilder(byteCount * 2);
+            for (int byteIdx = 0; byteIdx < byteCount; byteIdx++)
+            {
+                int bVal = 0;
+                for (int bitIdx = 0; bitIdx < 8; bitIdx++)
+                {
+                    int pos = (byteIdx * 8) + bitIdx;
+                    if (pos < values.Length && values[pos])
+                    {
+                        bVal = bVal | (1 << bitIdx);
+                    }
+                }
+                builder.Append(bVal.ToString("X2", CultureInfo.InvariantCulture));
             }
 
             return BuildAck(stationText, builder.ToString());
@@ -1003,18 +1467,24 @@ namespace NWPLC.PlcLibServer.Idec
         }
 
         /// <summary>
-        /// Builds a Maintenance ASCII NAK response with a two character error code.
+        /// Builds a Maintenance ASCII NAK response with station, two-character error code, BCC, and CR.
         /// </summary>
         public static byte[] BuildMaintenanceNak(string stationText, string errorCode)
         {
+            string station = stationText;
+            if (string.IsNullOrEmpty(station) || station.Length != 2)
+            {
+                station = "FF";
+            }
+
             string code = errorCode;
             if (string.IsNullOrEmpty(code) || code.Length != 2)
             {
                 code = "01";
             }
 
-            string text = new string((char)Nak, 1) + code + (char)Cr;
-            return Encoding.ASCII.GetBytes(text);
+            string bodyText = new string((char)Nak, 1) + station + code;
+            return AppendBccAndCr(bodyText);
         }
 
         private static byte[] BuildAck(string stationText, string payload)
@@ -1025,13 +1495,26 @@ namespace NWPLC.PlcLibServer.Idec
                 station = "FF";
             }
 
-            string text = new string((char)Ack, 1)
+            string bodyText = new string((char)Ack, 1)
                 + station
                 + StatusNormal
-                + payload
-                + (char)Cr;
+                + payload;
 
-            return Encoding.ASCII.GetBytes(text);
+            return AppendBccAndCr(bodyText);
+        }
+
+        private static byte[] AppendBccAndCr(string bodyText)
+        {
+            byte[] body = Encoding.ASCII.GetBytes(bodyText);
+            string bcc = IdecMaintenanceProtocol.CalculateBcc(body, 0, body.Length);
+            byte[] bccBytes = Encoding.ASCII.GetBytes(bcc);
+
+            byte[] frame = new byte[body.Length + 3];
+            Array.Copy(body, 0, frame, 0, body.Length);
+            frame[body.Length] = bccBytes[0];
+            frame[body.Length + 1] = bccBytes[1];
+            frame[frame.Length - 1] = Cr;
+            return frame;
         }
 
         #endregion

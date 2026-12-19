@@ -561,7 +561,6 @@ namespace NWPLC
 
             try
             {
-                client.ReceiveTimeout = 10000;
                 client.SendTimeout = 10000;
 
                 NetworkStream stream = client.GetStream();
@@ -700,6 +699,13 @@ namespace NWPLC
 
         private byte[] ProcessMaintenanceFrame(byte[] frame)
         {
+            // Answer EasyBuilder Pro / HMI handshake probes (0RS, 0RE, 0RK, 0RN) before standard parsing.
+            byte[]? probeResponse;
+            if (IdecServerProtocol.TryHandleMaintenanceProbe(frame, 0, frame.Length, out probeResponse) && probeResponse != null)
+            {
+                return probeResponse;
+            }
+
             string stationText = ReadMaintenanceStation(frame);
 
             IdecServerRequest? request;
@@ -726,12 +732,63 @@ namespace NWPLC
 
         private byte[] HandleMaintenanceRead(string stationText, IdecServerRequest request)
         {
+            // Timer ('_') and Counter ('`') N-item info read (10 hex chars per item, big-endian).
+            if (request.DeviceCode == "_" || request.DeviceCode == "`")
+            {
+                IdecServerArea contactArea = IdecServerArea.TimerContactT;
+                if (request.DeviceCode == "`")
+                {
+                    contactArea = IdecServerArea.CounterContactC;
+                }
+
+                ushort[] currents;
+                bool[] contacts;
+                if (!Devices.TryReadWords(request.Area, request.StartIndex, request.Count, out currents))
+                {
+                    return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                }
+
+                if (!Devices.TryReadBits(contactArea, request.StartIndex, request.Count, out contacts))
+                {
+                    return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                }
+
+                ushort[] presets = new ushort[currents.Length];
+                return IdecServerProtocol.BuildMaintenanceReadTimerCounterInfoResponse(
+                    stationText, currents, presets, contacts);
+            }
+
             if (request.IsBitAccess)
             {
                 bool[] bits;
                 if (!Devices.TryReadBits(request.Area, request.StartIndex, request.Count, out bits))
                 {
                     return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                }
+
+                char devChar = ' ';
+                if (!string.IsNullOrEmpty(request.DeviceCode))
+                {
+                    devChar = request.DeviceCode[0];
+                }
+
+                // 1-bit lowercase commands return a single "0" or "1".
+                if (devChar == 'x' || devChar == 'y' || devChar == 'm' || devChar == 'a' ||
+                    devChar == 'r' || devChar == 'd' || devChar == 'e')
+                {
+                    string bitText = "0";
+                    if (bits.Length > 0 && bits[0])
+                    {
+                        bitText = "1";
+                    }
+                    return IdecServerProtocol.BuildMaintenanceRawAck(stationText, bitText);
+                }
+
+                // N-byte packed bit areas return LSB-first hex bytes.
+                if (IdecServerProtocol.IsPackedByteBitDevice(devChar))
+                {
+                    int byteCount = (bits.Length + 7) / 8;
+                    return IdecServerProtocol.BuildMaintenanceReadPackedBitsResponse(stationText, bits, byteCount);
                 }
 
                 return IdecServerProtocol.BuildMaintenanceReadBitsResponse(stationText, bits);
@@ -741,6 +798,19 @@ namespace NWPLC
             if (!Devices.TryReadWords(request.Area, request.StartIndex, request.Count, out words))
             {
                 return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+            }
+
+            // Support odd byte count word reads on D/A using the trailing two-hex count field from RawText.
+            if (!string.IsNullOrEmpty(request.RawText) && request.RawText.Length >= 11)
+            {
+                string countHex = request.RawText.Substring(request.RawText.Length - 2, 2);
+                int requestedBytes;
+                if (int.TryParse(countHex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out requestedBytes) &&
+                    requestedBytes > 0 &&
+                    (requestedBytes % 2) == 1)
+                {
+                    return IdecServerProtocol.BuildMaintenanceReadWordsByByteCountResponse(stationText, words, requestedBytes);
+                }
             }
 
             return IdecServerProtocol.BuildMaintenanceReadWordsResponse(stationText, words);
@@ -757,9 +827,55 @@ namespace NWPLC
             }
             else
             {
-                if (!Devices.TryWriteWords(request.Area, request.StartIndex, request.WordValues))
+                if (request.WordValues.Length > 0)
                 {
-                    return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                    if (!Devices.TryWriteWords(request.Area, request.StartIndex, request.WordValues))
+                    {
+                        return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                    }
+                }
+
+                // Handle odd trailing high byte write for D/A (when data length mod 4 == 2).
+                if (!string.IsNullOrEmpty(request.RawText) && request.RawText.Length >= 13)
+                {
+                    int fullWords = request.WordValues.Length;
+                    string rest = request.RawText.Substring(5);
+                    if (rest.Length >= 8)
+                    {
+                        // Locate the 4-digit or 5-digit address boundary to read the trailing hex byte.
+                        for (int cand = 4; cand <= 5; cand++)
+                        {
+                            if (rest.Length < cand + 2)
+                            {
+                                continue;
+                            }
+                            int byteCount;
+                            if (!int.TryParse(rest.Substring(cand, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out byteCount))
+                            {
+                                continue;
+                            }
+                            string data = rest.Substring(cand + 2);
+                            if (data.Length == byteCount * 2 && (byteCount % 2) == 1)
+                            {
+                                byte highByte;
+                                if (byte.TryParse(data.Substring(fullWords * 4, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out highByte))
+                                {
+                                    int tailAddr = request.StartIndex + fullWords;
+                                    ushort[] existing;
+                                    if (!Devices.TryReadWords(request.Area, tailAddr, 1, out existing))
+                                    {
+                                        return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                                    }
+                                    ushort merged = (ushort)((highByte << 8) | (existing[0] & 0x00FF));
+                                    if (!Devices.TryWriteWords(request.Area, tailAddr, new ushort[] { merged }))
+                                    {
+                                        return IdecServerProtocol.BuildMaintenanceNak(stationText, RangeErrorCode);
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
                 }
             }
 
