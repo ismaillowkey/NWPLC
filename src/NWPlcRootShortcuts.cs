@@ -6,6 +6,7 @@ using NWPLC.PlcLib.Mitsubishi;
 using NWPLC.PlcLib.Modbus;
 using NWPLC.PlcLib.Omron;
 using NWPLC.PlcLib.Schneider;
+using NWPLC.PlcLib.Siemens;
 
 namespace NWPLC
 {
@@ -77,13 +78,12 @@ namespace NWPLC
     /// <summary>
     /// Root-level shortcut client for Keyence KV Upper Link TCP (<see cref="NWKeyenceTcp"/>).
     /// For UDP, see <see cref="NWKeyenceUdp"/>.
-    /// Aligned with KEYENCE_KV5000.dll driver specifications.
     /// </summary>
     public class NWKeyence : NWKeyenceTcp
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="NWKeyence"/> (KV TCP) client.
-        /// Compatible with KEYENCE_KV5000.dll (KV-5000 / KV-3000 / KV-7000 / KV-8000 / KV-Nano).
+        /// Supports KV-5000 / KV-3000 / KV-7000 / KV-8000 / KV-Nano.
         /// </summary>
         public NWKeyence(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
             : base(ipAddress, port, autoReconnect)
@@ -117,6 +117,27 @@ namespace NWPLC
         /// </summary>
         public NWMitsubishi(string ipAddress = "192.168.0.10", int port = 5007, bool autoReconnect = false)
             : base(ipAddress, port, autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Root-level shortcut client for Siemens S7-1200 / S7-1500 absolute addressing
+    /// (<see cref="NWSiemensS7Tcp"/>). Implements S7comm over ISO-on-TCP (port 102).
+    /// Supports M0.0, MW100, I0.0, Q0.0 and DB1.DBW0 style addresses.
+    /// </summary>
+    public class NWSiemens : NWSiemensS7Tcp
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NWSiemens"/> (S7comm TCP) client.
+        /// </summary>
+        public NWSiemens(
+            string ipAddress = "192.168.0.1",
+            int port = 102,
+            int rack = 0,
+            int slot = 1,
+            bool autoReconnect = false)
+            : base(ipAddress, port, rack, slot, autoReconnect)
         {
         }
     }
