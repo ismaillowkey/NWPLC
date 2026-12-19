@@ -175,7 +175,7 @@ namespace NWPLC
                     catch (Exception ex)
                     {
                         Disconnect();
-                        return PlcResult.Fail("Failed to connect to Omron PLC via FINS/UDP: " + ex.Message, -102);
+                        return PlcResult.Fail("Failed to connect to Omron PLC via FINS/UDP: " + ex.Message, PlcErrorCode.ConnectionFailed);
                     }
                 }
                 else if (TransportType == OmronTransportType.SerialHostLink)
@@ -194,7 +194,7 @@ namespace NWPLC
                     catch (Exception ex)
                     {
                         Disconnect();
-                        return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, -102);
+                        return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, PlcErrorCode.ConnectionFailed);
                     }
                 }
                 else
@@ -208,7 +208,7 @@ namespace NWPLC
                         if (!success)
                         {
                             client.Close();
-                            return PlcResult.Fail("Connection to Omron PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", -101);
+                            return PlcResult.Fail("Connection to Omron PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
                         }
 
                         client.EndConnect(ar);
@@ -230,7 +230,7 @@ namespace NWPLC
                     catch (Exception ex)
                     {
                         Disconnect();
-                        return PlcResult.Fail("Failed to connect to Omron PLC via FINS/TCP: " + ex.Message, -102);
+                        return PlcResult.Fail("Failed to connect to Omron PLC via FINS/TCP: " + ex.Message, PlcErrorCode.ConnectionFailed);
                     }
                 }
             }
@@ -262,7 +262,7 @@ namespace NWPLC
                     if (completedTask != connectTask)
                     {
                         client.Close();
-                        return PlcResult.Fail("Async connection to Omron PLC at " + IpAddress + ":" + Port + " timed out.", -101);
+                        return PlcResult.Fail("Async connection to Omron PLC at " + IpAddress + ":" + Port + " timed out.", PlcErrorCode.ConnectionTimeout);
                     }
                     await connectTask.ConfigureAwait(false);
 #endif
@@ -289,7 +289,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 Disconnect();
-                return PlcResult.Fail("Failed to connect async to Omron PLC: " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect async to Omron PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
             finally
             {
@@ -355,7 +355,7 @@ namespace NWPLC
                 {
                     if (_usbDriver == null || !_usbDriver.IsOpen)
                     {
-                        return PlcResult<byte[]>.Fail("Omron USB driver is not open.", -101);
+                        return PlcResult<byte[]>.Fail("Omron USB driver is not open.", PlcErrorCode.NotConnected);
                     }
 
                     PlcResult writeRes = _usbDriver.Write(request);
@@ -371,7 +371,7 @@ namespace NWPLC
                 {
                     if (_udpClient == null)
                     {
-                        return PlcResult<byte[]>.Fail("UDP socket is not initialized.", -103);
+                        return PlcResult<byte[]>.Fail("UDP socket is not initialized.", PlcErrorCode.NotConnected);
                     }
 
                     _udpClient.Send(request, request.Length);
@@ -381,7 +381,7 @@ namespace NWPLC
 
                     if (response == null || response.Length == 0)
                     {
-                        return PlcResult<byte[]>.Fail("No data received from Omron PLC via UDP.", -104);
+                        return PlcResult<byte[]>.Fail("No data received from Omron PLC via UDP.", PlcErrorCode.ReceiveTimeout);
                     }
 
                     return PlcResult<byte[]>.Ok(response);
@@ -390,7 +390,7 @@ namespace NWPLC
                 {
                     if (_serialPort == null || !_serialPort.IsOpen)
                     {
-                        return PlcResult<byte[]>.Fail("Serial port is not open.", -101);
+                        return PlcResult<byte[]>.Fail("Serial port is not open.", PlcErrorCode.NotConnected);
                     }
 
                     byte targetUnit = UnitNumber;
@@ -410,7 +410,7 @@ namespace NWPLC
                 {
                     if (_networkStream == null)
                     {
-                        return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", -103);
+                        return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", PlcErrorCode.NotConnected);
                     }
 
                     while (_networkStream.DataAvailable)
@@ -428,7 +428,7 @@ namespace NWPLC
                     if (bytesRead <= 0)
                     {
                         Disconnect();
-                        return PlcResult<byte[]>.Fail("Connection closed by Omron PLC remote host.", -104);
+                        return PlcResult<byte[]>.Fail("Connection closed by Omron PLC remote host.", PlcErrorCode.ConnectionLost);
                     }
 
                     byte[] response = new byte[bytesRead];
@@ -442,7 +442,7 @@ namespace NWPLC
                 {
                     Disconnect();
                 }
-                return PlcResult<byte[]>.Fail("Transmission error communicating with Omron PLC: " + ex.Message, -105);
+                return PlcResult<byte[]>.Fail("Transmission error communicating with Omron PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -457,7 +457,7 @@ namespace NWPLC
                 {
                     if (!AutoReconnect)
                     {
-                        return PlcResult<byte[]>.Fail("Not connected to Omron PLC. AutoReconnect is disabled, please call Connect() first.", -106);
+                        return PlcResult<byte[]>.Fail("Not connected to Omron PLC. AutoReconnect is disabled, please call Connect() first.", PlcErrorCode.NotConnected);
                     }
 
                     PlcResult connResult = Connect();
@@ -506,7 +506,7 @@ namespace NWPLC
 
                     if (udp == null)
                     {
-                        return PlcResult<byte[]>.Fail("UDP socket is not initialized.", -103);
+                        return PlcResult<byte[]>.Fail("UDP socket is not initialized.", PlcErrorCode.NotConnected);
                     }
 
                     using (CancellationTokenSource cts = new CancellationTokenSource(ReceiveTimeout))
@@ -518,13 +518,13 @@ namespace NWPLC
 
                         if (completedTask != receiveTask)
                         {
-                            return PlcResult<byte[]>.Fail("Response timeout communicating async via UDP with Omron PLC (" + ReceiveTimeout + " ms).", -101);
+                            return PlcResult<byte[]>.Fail("Response timeout communicating async via UDP with Omron PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                         }
 
                         UdpReceiveResult receiveResult = await receiveTask.ConfigureAwait(false);
                         if (receiveResult.Buffer == null || receiveResult.Buffer.Length == 0)
                         {
-                            return PlcResult<byte[]>.Fail("No data received from Omron PLC via UDP.", -104);
+                            return PlcResult<byte[]>.Fail("No data received from Omron PLC via UDP.", PlcErrorCode.ReceiveTimeout);
                         }
 
                         return PlcResult<byte[]>.Ok(receiveResult.Buffer);
@@ -532,7 +532,7 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult<byte[]>.Fail("Data transmission error communicating async via UDP with Omron PLC: " + ex.Message, -105);
+                    return PlcResult<byte[]>.Fail("Data transmission error communicating async via UDP with Omron PLC: " + ex.Message, PlcErrorCode.CommunicationError);
                 }
             }
 
@@ -546,7 +546,7 @@ namespace NWPLC
 
                 if (stream == null)
                 {
-                    return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", -103);
+                    return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", PlcErrorCode.NotConnected);
                 }
 
                 using (CancellationTokenSource cts = new CancellationTokenSource(ReceiveTimeout))
@@ -565,7 +565,7 @@ namespace NWPLC
                         if (completedTask != readTask)
                         {
                             Disconnect();
-                            return PlcResult<byte[]>.Fail("Response timeout communicating async with Omron PLC (" + ReceiveTimeout + " ms).", -101);
+                            return PlcResult<byte[]>.Fail("Response timeout communicating async with Omron PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                         }
 
                         int bytesRead = await readTask.ConfigureAwait(false);
@@ -573,7 +573,7 @@ namespace NWPLC
                         if (bytesRead <= 0)
                         {
                             Disconnect();
-                            return PlcResult<byte[]>.Fail("Connection closed by Omron PLC remote host.", -104);
+                            return PlcResult<byte[]>.Fail("Connection closed by Omron PLC remote host.", PlcErrorCode.ConnectionLost);
                         }
 
                         byte[] response = new byte[bytesRead];
@@ -583,14 +583,14 @@ namespace NWPLC
                     catch (OperationCanceledException)
                     {
                         Disconnect();
-                        return PlcResult<byte[]>.Fail("Response timeout communicating async with Omron PLC (" + ReceiveTimeout + " ms).", -101);
+                        return PlcResult<byte[]>.Fail("Response timeout communicating async with Omron PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                     }
                 }
             }
             catch (Exception ex)
             {
                 Disconnect();
-                return PlcResult<byte[]>.Fail("Data transmission error communicating async with Omron PLC: " + ex.Message, -105);
+                return PlcResult<byte[]>.Fail("Data transmission error communicating async with Omron PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -606,7 +606,7 @@ namespace NWPLC
                 {
                     if (!AutoReconnect)
                     {
-                        return PlcResult<byte[]>.Fail("Not connected to Omron PLC. AutoReconnect is disabled, please call ConnectAsync() first.", -106);
+                        return PlcResult<byte[]>.Fail("Not connected to Omron PLC. AutoReconnect is disabled, please call ConnectAsync() first.", PlcErrorCode.NotConnected);
                     }
 
                     _asyncLock.Release();
@@ -712,7 +712,7 @@ namespace NWPLC
             {
                 if (_networkStream == null)
                 {
-                    return PlcResult.Fail("NetworkStream not available for FINS/TCP handshake.", -101);
+                    return PlcResult.Fail("NetworkStream not available for FINS/TCP handshake.", PlcErrorCode.NotConnected);
                 }
 
                 byte[] nodeReq = new byte[20];
@@ -741,11 +741,11 @@ namespace NWPLC
                     return PlcResult.Ok();
                 }
 
-                return PlcResult.Fail("Invalid FINS/TCP handshake response received from PLC.", -108);
+                return PlcResult.Fail("Invalid FINS/TCP handshake response received from PLC.", PlcErrorCode.InvalidResponse);
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("FINS/TCP handshake failed: " + ex.Message, -109);
+                return PlcResult.Fail("FINS/TCP handshake failed: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -777,7 +777,7 @@ namespace NWPLC
         {
             if (response == null || response.Length < 16)
             {
-                return PlcResult<byte[]>.Fail("Invalid FINS/TCP response packet.", -107);
+                return PlcResult<byte[]>.Fail("Invalid FINS/TCP response packet.", PlcErrorCode.InvalidResponse);
             }
 
             if (response[0] == 0x46 && response[1] == 0x49 && response[2] == 0x4E && response[3] == 0x53)
@@ -827,25 +827,25 @@ namespace NWPLC
         {
             if (string.IsNullOrEmpty(hostLinkResp) || hostLinkResp.Length < 11)
             {
-                return PlcResult<byte[]>.Fail("Invalid or incomplete Host Link response from Omron PLC.", -110);
+                return PlcResult<byte[]>.Fail("Invalid or incomplete Host Link response from Omron PLC.", PlcErrorCode.InvalidResponse);
             }
 
             string clean = hostLinkResp.Trim('\r', '\n');
             if (!clean.StartsWith("@"))
             {
-                return PlcResult<byte[]>.Fail("Host Link response must start with '@': " + clean, -111);
+                return PlcResult<byte[]>.Fail("Host Link response must start with '@': " + clean, PlcErrorCode.InvalidResponse);
             }
 
             int starIndex = clean.IndexOf('*');
             if (starIndex < 0)
             {
-                return PlcResult<byte[]>.Fail("Host Link response missing '*' terminator: " + clean, -112);
+                return PlcResult<byte[]>.Fail("Host Link response missing '*' terminator: " + clean, PlcErrorCode.InvalidResponse);
             }
 
             string contentWithFcs = clean.Substring(0, starIndex);
             if (contentWithFcs.Length < 7)
             {
-                return PlcResult<byte[]>.Fail("Host Link response frame too short: " + clean, -113);
+                return PlcResult<byte[]>.Fail("Host Link response frame too short: " + clean, PlcErrorCode.InvalidResponse);
             }
 
             string textPart = contentWithFcs.Substring(0, contentWithFcs.Length - 2);
@@ -859,18 +859,18 @@ namespace NWPLC
 
             if (!string.Equals(receivedFcs, calculatedFcs.ToString("X2"), StringComparison.OrdinalIgnoreCase))
             {
-                return PlcResult<byte[]>.Fail("Host Link FCS checksum mismatch: expected " + calculatedFcs.ToString("X2") + ", got " + receivedFcs, -114);
+                return PlcResult<byte[]>.Fail("Host Link FCS checksum mismatch: expected " + calculatedFcs.ToString("X2") + ", got " + receivedFcs, PlcErrorCode.InvalidResponse);
             }
 
             if (textPart.Length < 5)
             {
-                return PlcResult<byte[]>.Fail("Host Link response body too short.", -115);
+                return PlcResult<byte[]>.Fail("Host Link response body too short.", PlcErrorCode.InvalidResponse);
             }
 
             string hexPayload = textPart.Substring(5);
             if (hexPayload.Length % 2 != 0)
             {
-                return PlcResult<byte[]>.Fail("Invalid odd-length hex payload in Host Link response.", -116);
+                return PlcResult<byte[]>.Fail("Invalid odd-length hex payload in Host Link response.", PlcErrorCode.InvalidResponse);
             }
 
             int byteCount = hexPayload.Length / 2;
@@ -890,7 +890,7 @@ namespace NWPLC
         #region Word / Register Operations
 
         /// <inheritdoc/>
-        public override PlcResult<ushort[]> ReadWords(string address, ushort count, byte? slaveId = null)
+        public override PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null)
         {
             OmronAddress addr;
             try
@@ -899,18 +899,18 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<ushort[]>.Fail("Invalid Omron address: " + ex.Message, -201);
+                return PlcResult<ushort[]>.Fail("Invalid Omron address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            if (count == 0)
+            if (quantity == 0)
             {
-                return PlcResult<ushort[]>.Fail("Word count to read must be greater than 0.", -202);
+                return PlcResult<ushort[]>.Fail("Word quantity to read must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
             byte sid = OmronFinsProtocol.NextSid();
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
-            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, 0x00, count, targetNode, SourceNode);
+            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, 0x00, quantity, targetNode, SourceNode);
 
             PlcResult<byte[]> rawRes = SendAndReceive(req, ResolveUnitOverride(addr, slaveId));
             if (!rawRes.IsSuccess || rawRes.Data == null)
@@ -938,7 +938,7 @@ namespace NWPLC
         }
 
         /// <inheritdoc/>
-        public override async Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort count, byte? slaveId = null)
+        public override async Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null)
         {
             OmronAddress addr;
             try
@@ -947,18 +947,18 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<ushort[]>.Fail("Invalid Omron address: " + ex.Message, -201);
+                return PlcResult<ushort[]>.Fail("Invalid Omron address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            if (count == 0)
+            if (quantity == 0)
             {
-                return PlcResult<ushort[]>.Fail("Word count to read must be greater than 0.", -202);
+                return PlcResult<ushort[]>.Fail("Word quantity to read must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
             byte sid = OmronFinsProtocol.NextSid();
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
-            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, 0x00, count, targetNode, SourceNode);
+            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, 0x00, quantity, targetNode, SourceNode);
 
             PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, ResolveUnitOverride(addr, slaveId)).ConfigureAwait(false);
             if (!rawRes.IsSuccess || rawRes.Data == null)
@@ -990,7 +990,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array to write cannot be empty.", -301);
+                return PlcResult.Fail("Values array to write cannot be empty.", PlcErrorCode.InvalidValue);
             }
 
             OmronAddress addr;
@@ -1000,7 +1000,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid Omron address: " + ex.Message, -302);
+                return PlcResult.Fail("Invalid Omron address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
@@ -1028,7 +1028,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array to write cannot be empty.", -301);
+                return PlcResult.Fail("Values array to write cannot be empty.", PlcErrorCode.InvalidValue);
             }
 
             OmronAddress addr;
@@ -1038,7 +1038,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid Omron address: " + ex.Message, -302);
+                return PlcResult.Fail("Invalid Omron address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
@@ -1070,7 +1070,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", -400);
+                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", PlcErrorCode.InvalidQuantity);
             }
 
             OmronAddress addr;
@@ -1080,7 +1080,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
@@ -1113,7 +1113,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", -400);
+                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", PlcErrorCode.InvalidQuantity);
             }
 
             OmronAddress addr;
@@ -1123,7 +1123,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
@@ -1168,7 +1168,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Boolean values array cannot be empty.", -405);
+                return PlcResult.Fail("Boolean values array cannot be empty.", PlcErrorCode.InvalidValue);
             }
 
             OmronAddress addr;
@@ -1178,7 +1178,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);
@@ -1206,7 +1206,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Boolean values array cannot be empty.", -405);
+                return PlcResult.Fail("Boolean values array cannot be empty.", PlcErrorCode.InvalidValue);
             }
 
             OmronAddress addr;
@@ -1216,7 +1216,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetNode = ResolveTargetNode(addr, slaveId);

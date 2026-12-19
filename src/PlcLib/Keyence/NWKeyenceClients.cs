@@ -12,7 +12,6 @@ namespace NWPLC
     /// <summary>
     /// Ethernet communication client (TCP and UDP) for Keyence KV-Series PLC (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
     /// Implements Keyence Host Link ASCII protocol on default Port 8501.
-    /// Compatible with and aligned to C++ driver specification KEYENCE_KV5000.dll (Weintek EasyBuilder Pro).
     /// </summary>
     public class NWKeyenceEthernet : PlcClientBase
     {
@@ -68,7 +67,6 @@ namespace NWPLC
 
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceEthernet"/> (Default AutoReconnect: false, Default ByteOrder: ABCD).
-        /// Protocol frames and memory addressing are aligned with C++ driver specification KEYENCE_KV5000.dll.
         /// </summary>
         public NWKeyenceEthernet(
             string ipAddress = "192.168.0.10",
@@ -119,7 +117,7 @@ namespace NWPLC
                     IPAddress? ip;
                     if (!IPAddress.TryParse(IpAddress, out ip))
                     {
-                        return PlcResult.Fail("Invalid IP address: " + IpAddress, -101);
+                        return PlcResult.Fail("Invalid IP address: " + IpAddress, PlcErrorCode.ConnectionFailed);
                     }
 
                     _remoteEndPoint = new IPEndPoint(ip, Port);
@@ -140,7 +138,7 @@ namespace NWPLC
                     if (!success)
                     {
                         client.Close();
-                        return PlcResult.Fail("Connection to Keyence PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                        return PlcResult.Fail("Connection to Keyence PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", PlcErrorCode.ConnectionTimeout);
                     }
 
                     client.EndConnect(ar);
@@ -156,7 +154,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail("Failed to connect to Keyence PLC: " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect to Keyence PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -187,7 +185,7 @@ namespace NWPLC
                     if (completed != connectTask)
                     {
                         client.Close();
-                        return PlcResult.Fail("Connection to Keyence PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                        return PlcResult.Fail("Connection to Keyence PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", PlcErrorCode.ConnectionTimeout);
                     }
                     await connectTask.ConfigureAwait(false);
 #endif
@@ -200,7 +198,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 await DisconnectCoreAsync().ConfigureAwait(false);
-                return PlcResult.Fail("Failed to connect to Keyence PLC: " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect to Keyence PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -271,7 +269,7 @@ namespace NWPLC
         {
             if (string.IsNullOrEmpty(command))
             {
-                return PlcResult.Fail<string>("Command cannot be null or empty.");
+                return PlcResult.Fail<string>("Command cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             if (!command.EndsWith("\r"))
@@ -288,56 +286,84 @@ namespace NWPLC
                     PlcResult reconn = ConnectCore();
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail<string>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail<string>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                try
+                PlcResult<string> firstResult = TransmitCommand(requestBytes);
+                if (firstResult.IsSuccess)
                 {
-                    if (IsUdp)
-                    {
-                        if (_udpClient == null || _remoteEndPoint == null)
-                        {
-                            return PlcResult.Fail<string>("UDP client is not initialized.");
-                        }
-
-                        _udpClient.Send(requestBytes, requestBytes.Length);
-
-                        IPEndPoint fromEp = new IPEndPoint(IPAddress.Any, 0);
-                        byte[] responseBytes = _udpClient.Receive(ref fromEp);
-
-                        if (responseBytes == null || responseBytes.Length == 0)
-                        {
-                            return PlcResult.Fail<string>("Received empty UDP response.");
-                        }
-
-                        string responseStr = Encoding.ASCII.GetString(responseBytes);
-                        return PlcResult<string>.Ok(responseStr);
-                    }
-                    else
-                    {
-                        if (_networkStream == null || !IsConnected)
-                        {
-                            return PlcResult.Fail<string>("Client is not connected to Keyence PLC.");
-                        }
-
-                        while (_networkStream.DataAvailable)
-                        {
-                            _networkStream.ReadByte();
-                        }
-
-                        _networkStream.Write(requestBytes, 0, requestBytes.Length);
-                        _networkStream.Flush();
-
-                        string responseStr = ReadLineFromStream(_networkStream, ReceiveTimeout);
-                        return PlcResult<string>.Ok(responseStr);
-                    }
+                    return firstResult;
                 }
-                catch (Exception ex)
+                if (!AutoReconnect || IsConnected)
                 {
-                    DisconnectCore();
-                    return PlcResult.Fail<string>("Communication error: " + ex.Message);
+                    return firstResult;
                 }
+
+                PlcResult reconnectResult = ConnectCore();
+                if (!reconnectResult.IsSuccess)
+                {
+                    return PlcResult.Fail<string>(
+                        "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
+                        reconnectResult.ErrorCode);
+                }
+
+                return TransmitCommand(requestBytes);
+            }
+        }
+
+        private PlcResult<string> TransmitCommand(byte[] requestBytes)
+        {
+            try
+            {
+                if (IsUdp)
+                {
+                    if (_udpClient == null || _remoteEndPoint == null)
+                    {
+                        return PlcResult.Fail<string>("UDP client is not initialized.", PlcErrorCode.NotConnected);
+                    }
+
+                    _udpClient.Send(requestBytes, requestBytes.Length);
+
+                    IPEndPoint fromEp = new IPEndPoint(IPAddress.Any, 0);
+                    byte[] responseBytes = _udpClient.Receive(ref fromEp);
+
+                    if (responseBytes == null || responseBytes.Length == 0)
+                    {
+                        return PlcResult.Fail<string>("Received empty UDP response.", PlcErrorCode.ReceiveTimeout);
+                    }
+
+                    string responseStr = Encoding.ASCII.GetString(responseBytes);
+                    return PlcResult<string>.Ok(responseStr);
+                }
+                else
+                {
+                    if (_networkStream == null || !IsConnected)
+                    {
+                        return PlcResult.Fail<string>("Client is not connected to Keyence PLC.", PlcErrorCode.NotConnected);
+                    }
+
+                    while (_networkStream.DataAvailable)
+                    {
+                        _networkStream.ReadByte();
+                    }
+
+                    _networkStream.Write(requestBytes, 0, requestBytes.Length);
+                    _networkStream.Flush();
+
+                    string responseStr = ReadLineFromStream(_networkStream, ReceiveTimeout);
+                    return PlcResult<string>.Ok(responseStr);
+                }
+            }
+            catch (TimeoutException tex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail<string>("Communication timeout with Keyence PLC: " + tex.Message, PlcErrorCode.ReceiveTimeout);
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail<string>("Communication error: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -348,7 +374,7 @@ namespace NWPLC
         {
             if (string.IsNullOrEmpty(command))
             {
-                return PlcResult.Fail<string>("Command cannot be null or empty.");
+                return PlcResult.Fail<string>("Command cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             if (!command.EndsWith("\r"))
@@ -366,64 +392,92 @@ namespace NWPLC
                     PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail<string>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail<string>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                try
+                PlcResult<string> firstResult = await TransmitCommandAsync(requestBytes).ConfigureAwait(false);
+                if (firstResult.IsSuccess)
                 {
-                    if (IsUdp)
-                    {
-                        if (_udpClient == null || _remoteEndPoint == null)
-                        {
-                            return PlcResult.Fail<string>("UDP client is not initialized.");
-                        }
-
-#if NET6_0_OR_GREATER
-                        await _udpClient.SendAsync(requestBytes).ConfigureAwait(false);
-#else
-                        await _udpClient.SendAsync(requestBytes, requestBytes.Length).ConfigureAwait(false);
-#endif
-                        Task<UdpReceiveResult> receiveTask = _udpClient.ReceiveAsync();
-                        Task completed = await Task.WhenAny(receiveTask, Task.Delay(ReceiveTimeout)).ConfigureAwait(false);
-
-                        if (completed != receiveTask)
-                        {
-                            return PlcResult.Fail<string>("UDP communication timed out after " + ReceiveTimeout + " ms.");
-                        }
-
-                        UdpReceiveResult result = await receiveTask.ConfigureAwait(false);
-                        string responseStr = Encoding.ASCII.GetString(result.Buffer);
-                        return PlcResult<string>.Ok(responseStr);
-                    }
-                    else
-                    {
-                        if (_networkStream == null || !IsConnected)
-                        {
-                            return PlcResult.Fail<string>("Client is not connected to Keyence PLC.");
-                        }
-
-                        while (_networkStream.DataAvailable)
-                        {
-                            _networkStream.ReadByte();
-                        }
-
-                        await _networkStream.WriteAsync(requestBytes, 0, requestBytes.Length).ConfigureAwait(false);
-                        await _networkStream.FlushAsync().ConfigureAwait(false);
-
-                        string responseStr = await ReadLineFromStreamAsync(_networkStream, ReceiveTimeout).ConfigureAwait(false);
-                        return PlcResult<string>.Ok(responseStr);
-                    }
+                    return firstResult;
                 }
-                catch (Exception ex)
+                if (!AutoReconnect || IsConnected)
                 {
-                    await DisconnectCoreAsync().ConfigureAwait(false);
-                    return PlcResult.Fail<string>("Communication error: " + ex.Message);
+                    return firstResult;
                 }
+
+                PlcResult reconnectResult = await ConnectCoreAsync().ConfigureAwait(false);
+                if (!reconnectResult.IsSuccess)
+                {
+                    return PlcResult.Fail<string>(
+                        "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
+                        reconnectResult.ErrorCode);
+                }
+
+                return await TransmitCommandAsync(requestBytes).ConfigureAwait(false);
             }
             finally
             {
                 _asyncLock.Release();
+            }
+        }
+
+        private async Task<PlcResult<string>> TransmitCommandAsync(byte[] requestBytes)
+        {
+            try
+            {
+                if (IsUdp)
+                {
+                    if (_udpClient == null || _remoteEndPoint == null)
+                    {
+                        return PlcResult.Fail<string>("UDP client is not initialized.", PlcErrorCode.NotConnected);
+                    }
+
+#if NET6_0_OR_GREATER
+                    await _udpClient.SendAsync(requestBytes).ConfigureAwait(false);
+#else
+                    await _udpClient.SendAsync(requestBytes, requestBytes.Length).ConfigureAwait(false);
+#endif
+                    Task<UdpReceiveResult> receiveTask = _udpClient.ReceiveAsync();
+                    Task completed = await Task.WhenAny(receiveTask, Task.Delay(ReceiveTimeout)).ConfigureAwait(false);
+
+                    if (completed != receiveTask)
+                    {
+                        return PlcResult.Fail<string>("UDP communication timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
+                    }
+
+                    UdpReceiveResult result = await receiveTask.ConfigureAwait(false);
+                    string responseStr = Encoding.ASCII.GetString(result.Buffer);
+                    return PlcResult<string>.Ok(responseStr);
+                }
+                else
+                {
+                    if (_networkStream == null || !IsConnected)
+                    {
+                        return PlcResult.Fail<string>("Client is not connected to Keyence PLC.", PlcErrorCode.NotConnected);
+                    }
+
+                    while (_networkStream.DataAvailable)
+                    {
+                        _networkStream.ReadByte();
+                    }
+
+                    await _networkStream.WriteAsync(requestBytes, 0, requestBytes.Length).ConfigureAwait(false);
+                    await _networkStream.FlushAsync().ConfigureAwait(false);
+
+                    string responseStr = await ReadLineFromStreamAsync(_networkStream, ReceiveTimeout).ConfigureAwait(false);
+                    return PlcResult<string>.Ok(responseStr);
+                }
+            }
+            catch (TimeoutException tex)
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+                return PlcResult.Fail<string>("Communication timeout with Keyence PLC: " + tex.Message, PlcErrorCode.ReceiveTimeout);
+            }
+            catch (Exception ex)
+            {
+                await DisconnectCoreAsync().ConfigureAwait(false);
+                return PlcResult.Fail<string>("Communication error: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -459,6 +513,11 @@ namespace NWPLC
                 {
                     Thread.Sleep(5);
                 }
+            }
+
+            if (sb.Length == 0)
+            {
+                throw new TimeoutException("No response received within " + timeoutMs + " ms.");
             }
 
             return sb.ToString();
@@ -499,6 +558,11 @@ namespace NWPLC
                 }
             }
 
+            if (sb.Length == 0)
+            {
+                throw new TimeoutException("No response received within " + timeoutMs + " ms.");
+            }
+
             return sb.ToString();
         }
 
@@ -529,7 +593,7 @@ namespace NWPLC
                 return PlcResult<string>.Ok(tokens.Data[0]);
             }
 
-            return PlcResult.Fail<string>("Empty model response received.");
+            return PlcResult.Fail<string>("Empty model response received.", PlcErrorCode.InvalidResponse);
         }
 
         /// <summary>
@@ -555,7 +619,7 @@ namespace NWPLC
                 return PlcResult<string>.Ok(tokens.Data[0]);
             }
 
-            return PlcResult.Fail<string>("Empty model response received.");
+            return PlcResult.Fail<string>("Empty model response received.", PlcErrorCode.InvalidResponse);
         }
 
         /// <summary>
@@ -578,7 +642,7 @@ namespace NWPLC
 
             if (tokens.Data.Length > 0)
             {
-                if (tokens.Data[0] == "0")
+                if (tokens.Data[0] == "1")
                 {
                     return PlcResult.Ok(KeyencePlcMode.Run);
                 }
@@ -588,7 +652,7 @@ namespace NWPLC
                 }
             }
 
-            return PlcResult.Fail<KeyencePlcMode>("Empty mode response received.");
+            return PlcResult.Fail<KeyencePlcMode>("Empty mode response received.", PlcErrorCode.InvalidResponse);
         }
 
         /// <summary>
@@ -611,7 +675,7 @@ namespace NWPLC
 
             if (tokens.Data.Length > 0)
             {
-                if (tokens.Data[0] == "0")
+                if (tokens.Data[0] == "1")
                 {
                     return PlcResult.Ok(KeyencePlcMode.Run);
                 }
@@ -621,7 +685,7 @@ namespace NWPLC
                 }
             }
 
-            return PlcResult.Fail<KeyencePlcMode>("Empty mode response received.");
+            return PlcResult.Fail<KeyencePlcMode>("Empty mode response received.", PlcErrorCode.InvalidResponse);
         }
 
         /// <summary>
@@ -678,7 +742,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string cmd = KeyenceHostLinkProtocol.BuildSetBitCommand(parsed);
@@ -709,7 +773,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string cmd = KeyenceHostLinkProtocol.BuildSetBitCommand(parsed);
@@ -740,7 +804,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string cmd = KeyenceHostLinkProtocol.BuildResetBitCommand(parsed);
@@ -771,7 +835,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string cmd = KeyenceHostLinkProtocol.BuildResetBitCommand(parsed);
@@ -804,7 +868,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -839,7 +903,7 @@ namespace NWPLC
                 return PlcResult.Ok(val);
             }
 
-            return PlcResult.Fail<bool>("Empty response received for bit read.");
+            return PlcResult.Fail<bool>("Empty response received for bit read.", PlcErrorCode.InvalidResponse);
         }
 
         /// <inheritdoc/>
@@ -852,7 +916,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -887,7 +951,7 @@ namespace NWPLC
                 return PlcResult.Ok(val);
             }
 
-            return PlcResult.Fail<bool>("Empty response received for bit read.");
+            return PlcResult.Fail<bool>("Empty response received for bit read.", PlcErrorCode.InvalidResponse);
         }
 
         /// <inheritdoc/>
@@ -895,7 +959,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             KeyenceAddress parsed;
@@ -905,7 +969,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -961,7 +1025,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             KeyenceAddress parsed;
@@ -971,7 +1035,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -1032,7 +1096,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -1076,7 +1140,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -1115,7 +1179,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             KeyenceAddress parsed;
@@ -1125,7 +1189,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -1167,7 +1231,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             KeyenceAddress parsed;
@@ -1177,7 +1241,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.BitIndex >= 0)
@@ -1219,7 +1283,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             KeyenceAddress parsed;
@@ -1229,7 +1293,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, KeyenceDataFormat.WordUnsigned);
@@ -1270,7 +1334,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             KeyenceAddress parsed;
@@ -1280,7 +1344,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, KeyenceDataFormat.WordUnsigned);
@@ -1321,7 +1385,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             KeyenceAddress parsed;
@@ -1331,7 +1395,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string[] strValues = new string[values.Length];
@@ -1361,7 +1425,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             KeyenceAddress parsed;
@@ -1371,7 +1435,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             string[] strValues = new string[values.Length];
@@ -1408,13 +1472,12 @@ namespace NWPLC
 
     /// <summary>
     /// Keyence KV-Series PLC communication client using Host Link protocol over TCP (Default Port: 8501).
-    /// Compatible with C++ driver KEYENCE_KV5000.dll (KV-5000/3000/7000/8000/Nano).
+    /// Supports KV-5000/3000/7000/8000/Nano.
     /// </summary>
     public class NWKeyenceTcp : NWKeyenceEthernet
     {
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceTcp"/>.
-        /// Compatible with C++ driver KEYENCE_KV5000.dll.
         /// </summary>
         public NWKeyenceTcp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
             : base(ipAddress, port, isUdp: false, autoReconnect: autoReconnect)
@@ -1424,13 +1487,12 @@ namespace NWPLC
 
     /// <summary>
     /// Keyence KV-Series PLC communication client using Host Link protocol over UDP (Default Port: 8501).
-    /// Compatible with C++ driver KEYENCE_KV5000.dll (KV-5000/3000/7000/8000/Nano).
+    /// Supports KV-5000/3000/7000/8000/Nano.
     /// </summary>
     public class NWKeyenceUdp : NWKeyenceEthernet
     {
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceUdp"/>.
-        /// Compatible with C++ driver KEYENCE_KV5000.dll.
         /// </summary>
         public NWKeyenceUdp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
             : base(ipAddress, port, isUdp: true, autoReconnect: autoReconnect)

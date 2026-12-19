@@ -154,7 +154,7 @@ namespace NWPLC
                     client.Close();
                     return PlcResult.Fail(
                         "Connection to Mitsubishi PLC at " + IpAddress + ":" + Port +
-                        " timed out after " + ConnectTimeout + " ms.", -101);
+                        " timed out after " + ConnectTimeout + " ms.", PlcErrorCode.ConnectionTimeout);
                 }
 
                 client.EndConnect(ar);
@@ -169,7 +169,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail("Failed to connect to Mitsubishi PLC: " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect to Mitsubishi PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -196,7 +196,7 @@ namespace NWPLC
                     client.Close();
                     return PlcResult.Fail(
                         "Connection to Mitsubishi PLC at " + IpAddress + ":" + Port +
-                        " timed out after " + ConnectTimeout + " ms.", -101);
+                        " timed out after " + ConnectTimeout + " ms.", PlcErrorCode.ConnectionTimeout);
                 }
                 await connectTask.ConfigureAwait(false);
 #endif
@@ -209,7 +209,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail("Failed to connect to Mitsubishi PLC: " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect to Mitsubishi PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -260,7 +260,7 @@ namespace NWPLC
         {
             if (request == null || request.Length == 0)
             {
-                return PlcResult.Fail<byte[]>("Request frame cannot be null or empty.");
+                return PlcResult.Fail<byte[]>("Request frame cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             lock (_syncLock)
@@ -270,39 +270,97 @@ namespace NWPLC
                     PlcResult reconn = ConnectCore();
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                if (_networkStream == null || !IsConnected)
+                PlcResult<byte[]> firstResult = TransmitRequest(request, expectedMinimumPayloadLength);
+                if (firstResult.IsSuccess)
                 {
-                    return PlcResult.Fail<byte[]>("Client is not connected to Mitsubishi PLC.");
+                    return firstResult;
                 }
-
-                try
+                if (!AutoReconnect || IsConnected)
                 {
-                    while (_networkStream.DataAvailable)
-                    {
-                        _networkStream.ReadByte();
-                    }
-
-                    _networkStream.Write(request, 0, request.Length);
-                    _networkStream.Flush();
-
-                    PlcResult<byte[]> frameResult = ReceiveFrame(_networkStream);
-                    if (!frameResult.IsSuccess)
-                    {
-                        return frameResult;
-                    }
-
-                    int minimumLength = MitsubishiMcProtocol.ResponseHeaderLength + 2 + expectedMinimumPayloadLength;
-                    return MitsubishiMcProtocol.ParseResponse(frameResult.Data, minimumLength);
+                    return firstResult;
                 }
-                catch (Exception ex)
+
+                PlcResult reconnectResult = ConnectCore();
+                if (!reconnectResult.IsSuccess)
+                {
+                    return PlcResult.Fail<byte[]>(
+                        "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
+                        reconnectResult.ErrorCode);
+                }
+
+                return TransmitRequest(request, expectedMinimumPayloadLength);
+            }
+        }
+
+        private PlcResult<byte[]> TransmitRequest(byte[] request, int expectedMinimumPayloadLength)
+        {
+            if (_networkStream == null || !IsConnected)
+            {
+                return PlcResult.Fail<byte[]>("Client is not connected to Mitsubishi PLC.", PlcErrorCode.NotConnected);
+            }
+
+            try
+            {
+                while (_networkStream.DataAvailable)
+                {
+                    _networkStream.ReadByte();
+                }
+
+                _networkStream.Write(request, 0, request.Length);
+                _networkStream.Flush();
+
+                PlcResult<byte[]> frameResult = ReceiveFrame(_networkStream);
+                if (!frameResult.IsSuccess)
                 {
                     DisconnectCore();
-                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message);
+                    return frameResult;
                 }
+
+                int minimumLength = MitsubishiMcProtocol.ResponseHeaderLength + 2 + expectedMinimumPayloadLength;
+                return MitsubishiMcProtocol.ParseResponse(frameResult.Data, minimumLength);
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, PlcErrorCode.CommunicationError);
+            }
+        }
+
+        private async Task<PlcResult<byte[]>> TransmitRequestAsync(byte[] request, int expectedMinimumPayloadLength)
+        {
+            if (_networkStream == null || !IsConnected)
+            {
+                return PlcResult.Fail<byte[]>("Client is not connected to Mitsubishi PLC.", PlcErrorCode.NotConnected);
+            }
+
+            try
+            {
+                while (_networkStream.DataAvailable)
+                {
+                    _networkStream.ReadByte();
+                }
+
+                await _networkStream.WriteAsync(request, 0, request.Length).ConfigureAwait(false);
+                await _networkStream.FlushAsync().ConfigureAwait(false);
+
+                PlcResult<byte[]> frameResult = await ReceiveFrameAsync(_networkStream).ConfigureAwait(false);
+                if (!frameResult.IsSuccess)
+                {
+                    DisconnectCore();
+                    return frameResult;
+                }
+
+                int minimumLength = MitsubishiMcProtocol.ResponseHeaderLength + 2 + expectedMinimumPayloadLength;
+                return MitsubishiMcProtocol.ParseResponse(frameResult.Data, minimumLength);
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -313,7 +371,7 @@ namespace NWPLC
         {
             if (request == null || request.Length == 0)
             {
-                return PlcResult.Fail<byte[]>("Request frame cannot be null or empty.");
+                return PlcResult.Fail<byte[]>("Request frame cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             await _asyncLock.WaitAsync().ConfigureAwait(false);
@@ -324,39 +382,29 @@ namespace NWPLC
                     PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                if (_networkStream == null || !IsConnected)
+                PlcResult<byte[]> firstResult = await TransmitRequestAsync(request, expectedMinimumPayloadLength).ConfigureAwait(false);
+                if (firstResult.IsSuccess)
                 {
-                    return PlcResult.Fail<byte[]>("Client is not connected to Mitsubishi PLC.");
+                    return firstResult;
+                }
+                if (!AutoReconnect || IsConnected)
+                {
+                    return firstResult;
                 }
 
-                try
+                PlcResult reconnectResult = await ConnectCoreAsync().ConfigureAwait(false);
+                if (!reconnectResult.IsSuccess)
                 {
-                    while (_networkStream.DataAvailable)
-                    {
-                        _networkStream.ReadByte();
-                    }
-
-                    await _networkStream.WriteAsync(request, 0, request.Length).ConfigureAwait(false);
-                    await _networkStream.FlushAsync().ConfigureAwait(false);
-
-                    PlcResult<byte[]> frameResult = await ReceiveFrameAsync(_networkStream).ConfigureAwait(false);
-                    if (!frameResult.IsSuccess)
-                    {
-                        return frameResult;
-                    }
-
-                    int minimumLength = MitsubishiMcProtocol.ResponseHeaderLength + 2 + expectedMinimumPayloadLength;
-                    return MitsubishiMcProtocol.ParseResponse(frameResult.Data, minimumLength);
+                    return PlcResult.Fail<byte[]>(
+                        "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
+                        reconnectResult.ErrorCode);
                 }
-                catch (Exception ex)
-                {
-                    DisconnectCore();
-                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message);
-                }
+
+                return await TransmitRequestAsync(request, expectedMinimumPayloadLength).ConfigureAwait(false);
             }
             finally
             {
@@ -375,7 +423,7 @@ namespace NWPLC
             ushort dataLength = (ushort)(header[7] | (header[8] << 8));
             if (dataLength < 2)
             {
-                return PlcResult.Fail<byte[]>("Invalid MC Protocol response data length: " + dataLength + ".");
+                return PlcResult.Fail<byte[]>("Invalid MC Protocol response data length: " + dataLength + ".", PlcErrorCode.InvalidResponse);
             }
 
             byte[]? body = ReadExact(stream, dataLength);
@@ -401,7 +449,7 @@ namespace NWPLC
             ushort dataLength = (ushort)(header[7] | (header[8] << 8));
             if (dataLength < 2)
             {
-                return PlcResult.Fail<byte[]>("Invalid MC Protocol response data length: " + dataLength + ".");
+                return PlcResult.Fail<byte[]>("Invalid MC Protocol response data length: " + dataLength + ".", PlcErrorCode.InvalidResponse);
             }
 
             byte[]? body = await ReadExactAsync(stream, dataLength).ConfigureAwait(false);
@@ -489,9 +537,9 @@ namespace NWPLC
 
         #region Request Builders
 
-        private byte[] BuildReadRequest(MitsubishiAddress address, ushort points, bool bitUnits)
+        private byte[] BuildReadRequest(MitsubishiAddress address, ushort points, bool bitUnits, byte? slaveId)
         {
-            byte station = ResolveDestinationStation(address);
+            byte station = ResolveDestinationStation(address, slaveId);
             return MitsubishiMcProtocol.BuildBatchRead(
                 address,
                 points,
@@ -503,9 +551,9 @@ namespace NWPLC
                 MonitoringTimer);
         }
 
-        private byte[] BuildWriteWordsRequest(MitsubishiAddress address, ushort[] values)
+        private byte[] BuildWriteWordsRequest(MitsubishiAddress address, ushort[] values, byte? slaveId)
         {
-            byte station = ResolveDestinationStation(address);
+            byte station = ResolveDestinationStation(address, slaveId);
             return MitsubishiMcProtocol.BuildBatchWrite(
                 address,
                 values,
@@ -517,9 +565,9 @@ namespace NWPLC
                 MonitoringTimer);
         }
 
-        private byte[] BuildWriteBitsRequest(MitsubishiAddress address, bool[] values)
+        private byte[] BuildWriteBitsRequest(MitsubishiAddress address, bool[] values, byte? slaveId)
         {
-            byte station = ResolveDestinationStation(address);
+            byte station = ResolveDestinationStation(address, slaveId);
             return MitsubishiMcProtocol.BuildBatchWrite(
                 address,
                 null,
@@ -531,8 +579,12 @@ namespace NWPLC
                 MonitoringTimer);
         }
 
-        private byte ResolveDestinationStation(MitsubishiAddress address)
+        private byte ResolveDestinationStation(MitsubishiAddress address, byte? slaveId)
         {
+            if (slaveId.HasValue == true)
+            {
+                return slaveId.Value;
+            }
             if (address.StationNumber.HasValue == true)
             {
                 return address.StationNumber.Value;
@@ -571,7 +623,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             MitsubishiAddress parsed;
@@ -581,7 +633,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             // Bit access inside a word device: read the covering words, then extract the bits.
@@ -634,10 +686,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                    return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, true);
+                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, true, slaveId);
                 int expectedPayload = (chunk + 1) / 2;
 
                 PlcResult<byte[]> res = ExecuteRequest(request, expectedPayload);
@@ -659,7 +711,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             MitsubishiAddress parsed;
@@ -669,7 +721,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitInWord)
@@ -722,10 +774,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                    return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, true);
+                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, true, slaveId);
                 int expectedPayload = (chunk + 1) / 2;
 
                 PlcResult<byte[]> res = await ExecuteRequestAsync(request, expectedPayload).ConfigureAwait(false);
@@ -759,7 +811,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Boolean values array cannot be null or empty.");
+                return PlcResult.Fail("Boolean values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             MitsubishiAddress parsed;
@@ -769,7 +821,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitInWord)
@@ -804,10 +856,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail("Invalid address: " + ex.Message);
+                    return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildWriteBitsRequest(chunkAddress, chunkValues);
+                byte[] request = BuildWriteBitsRequest(chunkAddress, chunkValues, slaveId);
                 PlcResult<byte[]> res = ExecuteRequest(request, 0);
                 if (!res.IsSuccess)
                 {
@@ -825,7 +877,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Boolean values array cannot be null or empty.");
+                return PlcResult.Fail("Boolean values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             MitsubishiAddress parsed;
@@ -835,7 +887,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitInWord)
@@ -870,10 +922,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail("Invalid address: " + ex.Message);
+                    return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildWriteBitsRequest(chunkAddress, chunkValues);
+                byte[] request = BuildWriteBitsRequest(chunkAddress, chunkValues, slaveId);
                 PlcResult<byte[]> res = await ExecuteRequestAsync(request, 0).ConfigureAwait(false);
                 if (!res.IsSuccess)
                 {
@@ -963,7 +1015,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             MitsubishiAddress parsed;
@@ -973,7 +1025,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitDevice)
@@ -1001,10 +1053,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+                    return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, false);
+                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, false, slaveId);
                 PlcResult<byte[]> res = ExecuteRequest(request, chunk * 2);
                 if (!res.IsSuccess)
                 {
@@ -1024,7 +1076,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             MitsubishiAddress parsed;
@@ -1034,7 +1086,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitDevice)
@@ -1062,10 +1114,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message);
+                    return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, false);
+                byte[] request = BuildReadRequest(chunkAddress, (ushort)chunk, false, slaveId);
                 PlcResult<byte[]> res = await ExecuteRequestAsync(request, chunk * 2).ConfigureAwait(false);
                 if (!res.IsSuccess)
                 {
@@ -1085,7 +1137,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             MitsubishiAddress parsed;
@@ -1095,7 +1147,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitDevice)
@@ -1130,10 +1182,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail("Invalid address: " + ex.Message);
+                    return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildWriteWordsRequest(chunkAddress, chunkValues);
+                byte[] request = BuildWriteWordsRequest(chunkAddress, chunkValues, slaveId);
                 PlcResult<byte[]> res = ExecuteRequest(request, 0);
                 if (!res.IsSuccess)
                 {
@@ -1151,7 +1203,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             MitsubishiAddress parsed;
@@ -1161,7 +1213,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsed.IsBitDevice)
@@ -1196,10 +1248,10 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail("Invalid address: " + ex.Message);
+                    return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
-                byte[] request = BuildWriteWordsRequest(chunkAddress, chunkValues);
+                byte[] request = BuildWriteWordsRequest(chunkAddress, chunkValues, slaveId);
                 PlcResult<byte[]> res = await ExecuteRequestAsync(request, 0).ConfigureAwait(false);
                 if (!res.IsSuccess)
                 {

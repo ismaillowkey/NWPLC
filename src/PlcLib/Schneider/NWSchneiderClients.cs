@@ -80,7 +80,7 @@ namespace NWPLC
                     if (!success)
                     {
                         client.Close();
-                        return PlcResult.Fail("Connection to Schneider PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", -101);
+                        return PlcResult.Fail("Connection to Schneider PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
                     }
 
                     client.EndConnect(ar);
@@ -95,7 +95,7 @@ namespace NWPLC
                 catch (Exception ex)
                 {
                     Disconnect();
-                    return PlcResult.Fail("Failed to connect to Schneider PLC: " + ex.Message, -102);
+                    return PlcResult.Fail("Failed to connect to Schneider PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
                 }
             }
         }
@@ -121,7 +121,7 @@ namespace NWPLC
                     if (completedTask != connectTask)
                     {
                         client.Close();
-                        return PlcResult.Fail("Async connection to Schneider PLC at " + IpAddress + ":" + Port + " timed out.", -101);
+                        return PlcResult.Fail("Async connection to Schneider PLC at " + IpAddress + ":" + Port + " timed out.", PlcErrorCode.ConnectionTimeout);
                     }
                     await connectTask.ConfigureAwait(false);
 #endif
@@ -141,7 +141,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 Disconnect();
-                return PlcResult.Fail("Failed to connect async to Schneider PLC: " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect async to Schneider PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
             finally
             {
@@ -187,7 +187,7 @@ namespace NWPLC
             {
                 if (_networkStream == null)
                 {
-                    return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", -103);
+                    return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", PlcErrorCode.NotConnected);
                 }
 
                 while (_networkStream.DataAvailable)
@@ -204,7 +204,7 @@ namespace NWPLC
                 if (bytesRead <= 0)
                 {
                     Disconnect();
-                    return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", -104);
+                    return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", PlcErrorCode.ConnectionLost);
                 }
 
                 byte[] response = new byte[bytesRead];
@@ -220,15 +220,15 @@ namespace NWPLC
                     {
                         Disconnect();
                     }
-                    return PlcResult<byte[]>.Fail("Response timeout communicating with Schneider PLC: " + ioEx.Message, -101);
+                    return PlcResult<byte[]>.Fail("Response timeout communicating with Schneider PLC: " + ioEx.Message, PlcErrorCode.ReceiveTimeout);
                 }
                 Disconnect();
-                return PlcResult<byte[]>.Fail("Data transmission error with Schneider PLC: " + ioEx.Message, -105);
+                return PlcResult<byte[]>.Fail("Data transmission error with Schneider PLC: " + ioEx.Message, PlcErrorCode.CommunicationError);
             }
             catch (Exception ex)
             {
                 Disconnect();
-                return PlcResult<byte[]>.Fail("Data transmission error with Schneider PLC: " + ex.Message, -105);
+                return PlcResult<byte[]>.Fail("Data transmission error with Schneider PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -243,7 +243,7 @@ namespace NWPLC
                 {
                     if (!AutoReconnect)
                     {
-                        return PlcResult<byte[]>.Fail("Not connected to Schneider PLC at " + IpAddress + ":" + Port + ". AutoReconnect is disabled, please call Connect() first.", -106);
+                        return PlcResult<byte[]>.Fail("Not connected to Schneider PLC at " + IpAddress + ":" + Port + ". AutoReconnect is disabled, please call Connect() first.", PlcErrorCode.NotConnected);
                     }
 
                     PlcResult connResult = Connect();
@@ -290,7 +290,7 @@ namespace NWPLC
 
                 if (stream == null)
                 {
-                    return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", -103);
+                    return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", PlcErrorCode.NotConnected);
                 }
 
                 while (stream.DataAvailable)
@@ -313,7 +313,7 @@ namespace NWPLC
                                 if (_tcpClient.Client.Poll(0, SelectMode.SelectRead) && _tcpClient.Client.Available == 0)
                                 {
                                     Disconnect();
-                                    return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", -104);
+                                    return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", PlcErrorCode.ConnectionLost);
                                 }
                             }
                             await Task.Delay(5, cts.Token).ConfigureAwait(false);
@@ -325,7 +325,7 @@ namespace NWPLC
                         if (bytesRead <= 0)
                         {
                             Disconnect();
-                            return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", -104);
+                            return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", PlcErrorCode.ConnectionLost);
                         }
 
                         byte[] response = new byte[bytesRead];
@@ -338,14 +338,14 @@ namespace NWPLC
                         {
                             Disconnect();
                         }
-                        return PlcResult<byte[]>.Fail("Response timeout communicating async with Schneider PLC at " + IpAddress + ":" + Port + " (" + ReceiveTimeout + " ms).", -101);
+                        return PlcResult<byte[]>.Fail("Response timeout communicating async with Schneider PLC at " + IpAddress + ":" + Port + " (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                     }
                 }
             }
             catch (Exception ex)
             {
                 Disconnect();
-                return PlcResult<byte[]>.Fail("Data transmission error communicating async with Schneider PLC: " + ex.Message, -105);
+                return PlcResult<byte[]>.Fail("Data transmission error communicating async with Schneider PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -361,7 +361,7 @@ namespace NWPLC
                 {
                     if (!AutoReconnect)
                     {
-                        return PlcResult<byte[]>.Fail("Not connected to Schneider PLC at " + IpAddress + ":" + Port + ". AutoReconnect is disabled, please call ConnectAsync() first.", -106);
+                        return PlcResult<byte[]>.Fail("Not connected to Schneider PLC at " + IpAddress + ":" + Port + ". AutoReconnect is disabled, please call ConnectAsync() first.", PlcErrorCode.NotConnected);
                     }
 
                     _asyncLock.Release();
@@ -424,7 +424,7 @@ namespace NWPLC
         #region Word / Register Operations
 
         /// <inheritdoc/>
-        public override PlcResult<ushort[]> ReadWords(string address, ushort count, byte? slaveId = null)
+        public override PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null)
         {
             SchneiderAddress addr;
             try
@@ -433,12 +433,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<ushort[]>.Fail("Invalid Schneider address: " + ex.Message, -201);
+                return PlcResult<ushort[]>.Fail("Invalid Schneider address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            if (count == 0)
+            if (quantity == 0)
             {
-                return PlcResult<ushort[]>.Fail("Word count to read must be greater than 0.", -202);
+                return PlcResult<ushort[]>.Fail("Word quantity to read must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -447,7 +447,7 @@ namespace NWPLC
             ushort startAddr;
             SchneiderModbusProtocol.MapAddressToModbus(addr, out fc, out startAddr);
 
-            byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, startAddr, count);
+            byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, startAddr, quantity);
             PlcResult<byte[]> netRes = SendAndReceive(req);
 
             if (!netRes.IsSuccess || netRes.Data == null)
@@ -458,13 +458,13 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length < 9)
             {
-                return PlcResult<ushort[]>.Fail("Modbus TCP response frame is too short.", -203);
+                return PlcResult<ushort[]>.Fail("Modbus TCP response frame is too short.", PlcErrorCode.InvalidResponse);
             }
 
             if ((resp[7] & 0x80) != 0)
             {
                 byte errCode = resp[8];
-                return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, -204);
+                return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
             }
 
             byte byteCount = resp[8];
@@ -481,7 +481,7 @@ namespace NWPLC
         }
 
         /// <inheritdoc/>
-        public override async Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort count, byte? slaveId = null)
+        public override async Task<PlcResult<ushort[]>> ReadWordsAsync(string address, ushort quantity, byte? slaveId = null)
         {
             SchneiderAddress addr;
             try
@@ -490,12 +490,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<ushort[]>.Fail("Invalid Schneider address: " + ex.Message, -201);
+                return PlcResult<ushort[]>.Fail("Invalid Schneider address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            if (count == 0)
+            if (quantity == 0)
             {
-                return PlcResult<ushort[]>.Fail("Word count to read must be greater than 0.", -202);
+                return PlcResult<ushort[]>.Fail("Word quantity to read must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -504,7 +504,7 @@ namespace NWPLC
             ushort startAddr;
             SchneiderModbusProtocol.MapAddressToModbus(addr, out fc, out startAddr);
 
-            byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, startAddr, count);
+            byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, startAddr, quantity);
             PlcResult<byte[]> netRes = await SendAndReceiveAsync(req).ConfigureAwait(false);
 
             if (!netRes.IsSuccess || netRes.Data == null)
@@ -515,13 +515,13 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length < 9)
             {
-                return PlcResult<ushort[]>.Fail("Modbus TCP async response frame is too short.", -203);
+                return PlcResult<ushort[]>.Fail("Modbus TCP async response frame is too short.", PlcErrorCode.InvalidResponse);
             }
 
             if ((resp[7] & 0x80) != 0)
             {
                 byte errCode = resp[8];
-                return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, -204);
+                return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
             }
 
             byte byteCount = resp[8];
@@ -542,7 +542,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array to write cannot be empty.", -301);
+                return PlcResult.Fail("Values array to write cannot be empty.", PlcErrorCode.InvalidValue);
             }
 
             SchneiderAddress addr;
@@ -552,7 +552,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid Schneider address: " + ex.Message, -302);
+                return PlcResult.Fail("Invalid Schneider address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -572,7 +572,7 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words: " + resp[8], -303);
+                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             return PlcResult.Ok("Successfully wrote " + values.Length + " words to " + address);
@@ -583,7 +583,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array to write cannot be empty.", -301);
+                return PlcResult.Fail("Values array to write cannot be empty.", PlcErrorCode.InvalidValue);
             }
 
             SchneiderAddress addr;
@@ -593,7 +593,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid Schneider address: " + ex.Message, -302);
+                return PlcResult.Fail("Invalid Schneider address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -613,7 +613,7 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words async: " + resp[8], -303);
+                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words async: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             return PlcResult.Ok("Successfully wrote async " + values.Length + " words to " + address);
@@ -628,7 +628,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", -400);
+                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", PlcErrorCode.InvalidQuantity);
             }
 
             SchneiderAddress addr;
@@ -638,7 +638,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -683,12 +683,12 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length < 10)
             {
-                return PlcResult<bool[]>.Fail("Modbus TCP read bit response frame is too short.", -402);
+                return PlcResult<bool[]>.Fail("Modbus TCP read bit response frame is too short.", PlcErrorCode.InvalidResponse);
             }
 
             if ((resp[7] & 0x80) != 0)
             {
-                return PlcResult<bool[]>.Fail("Schneider PLC returned Modbus Exception: " + resp[8], -403);
+                return PlcResult<bool[]>.Fail("Schneider PLC returned Modbus Exception: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             bool[] result = new bool[quantity];
@@ -709,7 +709,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", -400);
+                return PlcResult<bool[]>.Fail("Quantity must be greater than zero.", PlcErrorCode.InvalidQuantity);
             }
 
             SchneiderAddress addr;
@@ -719,7 +719,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -764,12 +764,12 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length < 10)
             {
-                return PlcResult<bool[]>.Fail("Modbus TCP async read bit response frame is too short.", -402);
+                return PlcResult<bool[]>.Fail("Modbus TCP async read bit response frame is too short.", PlcErrorCode.InvalidResponse);
             }
 
             if ((resp[7] & 0x80) != 0)
             {
-                return PlcResult<bool[]>.Fail("Schneider PLC returned Modbus Exception: " + resp[8], -403);
+                return PlcResult<bool[]>.Fail("Schneider PLC returned Modbus Exception: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             bool[] result = new bool[quantity];
@@ -795,7 +795,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -842,7 +842,7 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing bit: " + resp[8], -404);
+                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing bit: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             return PlcResult.Ok("Successfully wrote bit to " + address);
@@ -858,7 +858,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -902,7 +902,7 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing bit async: " + resp[8], -404);
+                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing bit async: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             return PlcResult.Ok("Successfully wrote async bit to " + address);
@@ -913,7 +913,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Boolean values array cannot be empty.", -405);
+                return PlcResult.Fail("Boolean values array cannot be empty.", PlcErrorCode.InvalidValue);
             }
             if (values.Length == 1)
             {
@@ -927,7 +927,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -964,7 +964,7 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing multiple coils: " + resp[8], -404);
+                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing multiple coils: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             return PlcResult.Ok("Successfully wrote " + values.Length + " coils to " + address);
@@ -975,7 +975,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Boolean values array cannot be empty.", -405);
+                return PlcResult.Fail("Boolean values array cannot be empty.", PlcErrorCode.InvalidValue);
             }
             if (values.Length == 1)
             {
@@ -989,7 +989,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid bit address: " + ex.Message, -401);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
@@ -1026,7 +1026,7 @@ namespace NWPLC
             byte[] resp = netRes.Data;
             if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing multiple coils async: " + resp[8], -404);
+                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing multiple coils async: " + resp[8], PlcErrorCode.ProtocolError);
             }
 
             return PlcResult.Ok("Successfully wrote async " + values.Length + " coils to " + address);

@@ -100,7 +100,7 @@ namespace NWPLC
                 {
                     client.Close();
                     return PlcResult.Fail(
-                        "Connection timed out after " + ConnectTimeout + " ms while connecting to " + IpAddress + ":" + Port, -100);
+                        "Connection timed out after " + ConnectTimeout + " ms while connecting to " + IpAddress + ":" + Port, PlcErrorCode.ConnectionTimeout);
                 }
 
                 client.EndConnect(ar);
@@ -115,7 +115,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectInternal();
-                return PlcResult.Fail("Failed to connect to " + IpAddress + ":" + Port + " - " + ex.Message, -100);
+                return PlcResult.Fail("Failed to connect to " + IpAddress + ":" + Port + " - " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -152,7 +152,7 @@ namespace NWPLC
                     if (completedTask != connectTask)
                     {
                         client.Close();
-                        return PlcResult.Fail("Connection timed out after " + ConnectTimeout + " ms connecting to " + IpAddress + ":" + Port, -100);
+                        return PlcResult.Fail("Connection timed out after " + ConnectTimeout + " ms connecting to " + IpAddress + ":" + Port, PlcErrorCode.ConnectionTimeout);
                     }
 
                     await connectTask.ConfigureAwait(false);
@@ -168,12 +168,12 @@ namespace NWPLC
                 catch (OperationCanceledException)
                 {
                     client.Close();
-                    return PlcResult.Fail("Connection timed out after " + ConnectTimeout + " ms connecting to " + IpAddress + ":" + Port, -100);
+                    return PlcResult.Fail("Connection timed out after " + ConnectTimeout + " ms connecting to " + IpAddress + ":" + Port, PlcErrorCode.ConnectionTimeout);
                 }
                 catch (Exception ex)
                 {
                     client.Close();
-                    return PlcResult.Fail("Failed to connect to " + IpAddress + ":" + Port + " - " + ex.Message, -100);
+                    return PlcResult.Fail("Failed to connect to " + IpAddress + ":" + Port + " - " + ex.Message, PlcErrorCode.ConnectionFailed);
                 }
             }
         }
@@ -290,7 +290,7 @@ namespace NWPLC
         {
             if (!IsConnected || _networkStream == null)
             {
-                return PlcResult.Fail<byte[]>("Modbus TCP socket is not connected.", -106);
+                return PlcResult.Fail<byte[]>("Modbus TCP socket is not connected.", PlcErrorCode.NotConnected);
             }
 
             try
@@ -313,13 +313,13 @@ namespace NWPLC
                     if (mbapRead < 7)
                     {
                         DisconnectInternal();
-                        return PlcResult.Fail<byte[]>("Incomplete MBAP header received from Modbus device (connection closed).", -107);
+                        return PlcResult.Fail<byte[]>("Incomplete MBAP header received from Modbus device (connection closed).", PlcErrorCode.ConnectionLost);
                     }
 
                     ushort pduLength = (ushort)((mbap[4] << 8) | mbap[5]);
                     if (pduLength < 2)
                     {
-                        return PlcResult.Fail<byte[]>("Invalid Modbus PDU length in header: " + pduLength, -108);
+                        return PlcResult.Fail<byte[]>("Invalid Modbus PDU length in header: " + pduLength, PlcErrorCode.InvalidResponse);
                     }
 
                     int remainingBytes = pduLength - 1;
@@ -328,7 +328,7 @@ namespace NWPLC
                     if (pduRead < remainingBytes)
                     {
                         DisconnectInternal();
-                        return PlcResult.Fail<byte[]>("Incomplete Modbus PDU received from device (connection closed).", -109);
+                        return PlcResult.Fail<byte[]>("Incomplete Modbus PDU received from device (connection closed).", PlcErrorCode.ConnectionLost);
                     }
 
                     ushort respTxId = (ushort)((mbap[0] << 8) | mbap[1]);
@@ -351,7 +351,7 @@ namespace NWPLC
                     return ModbusTcpProtocol.ValidateAndExtractPayload(fullResponse, expectedTxId, expectedUnitId, expectedFc);
                 }
 
-                return PlcResult.Fail<byte[]>("Modbus Transaction ID mismatch after skipping stale frames.", -102);
+                return PlcResult.Fail<byte[]>("Modbus Transaction ID mismatch after skipping stale frames.", PlcErrorCode.InvalidResponse);
             }
             catch (Exception ex)
             {
@@ -363,7 +363,7 @@ namespace NWPLC
                     DisconnectInternal();
                 }
 
-                return PlcResult.Fail<byte[]>("Socket communication exception: " + ex.Message, -110);
+                return PlcResult.Fail<byte[]>("Socket communication exception: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -399,7 +399,7 @@ namespace NWPLC
         {
             if (!IsConnected || _networkStream == null)
             {
-                return PlcResult.Fail<byte[]>("Modbus TCP socket is not connected.", -106);
+                return PlcResult.Fail<byte[]>("Modbus TCP socket is not connected.", PlcErrorCode.NotConnected);
             }
 
             try
@@ -424,13 +424,13 @@ namespace NWPLC
                         if (mbapRead < 7)
                         {
                             DisconnectInternal();
-                            return PlcResult.Fail<byte[]>("Incomplete MBAP header received from Modbus device.", -107);
+                            return PlcResult.Fail<byte[]>("Incomplete MBAP header received from Modbus device.", PlcErrorCode.ConnectionLost);
                         }
 
                         ushort pduLength = (ushort)((mbap[4] << 8) | mbap[5]);
                         if (pduLength < 2)
                         {
-                            return PlcResult.Fail<byte[]>("Invalid Modbus PDU length in header: " + pduLength, -108);
+                            return PlcResult.Fail<byte[]>("Invalid Modbus PDU length in header: " + pduLength, PlcErrorCode.InvalidResponse);
                         }
 
                         int remainingBytes = pduLength - 1;
@@ -439,7 +439,7 @@ namespace NWPLC
                         if (pduRead < remainingBytes)
                         {
                             DisconnectInternal();
-                            return PlcResult.Fail<byte[]>("Incomplete Modbus PDU received from device.", -109);
+                            return PlcResult.Fail<byte[]>("Incomplete Modbus PDU received from device.", PlcErrorCode.ConnectionLost);
                         }
 
                         ushort respTxId = (ushort)((mbap[0] << 8) | mbap[1]);
@@ -461,7 +461,7 @@ namespace NWPLC
                         return ModbusTcpProtocol.ValidateAndExtractPayload(fullResponse, expectedTxId, expectedUnitId, expectedFc);
                     }
 
-                    return PlcResult.Fail<byte[]>("Modbus Transaction ID mismatch after skipping stale frames.", -102);
+                    return PlcResult.Fail<byte[]>("Modbus Transaction ID mismatch after skipping stale frames.", PlcErrorCode.InvalidResponse);
                 }
             }
             catch (Exception ex)
@@ -472,7 +472,7 @@ namespace NWPLC
                     DisconnectInternal();
                 }
 
-                return PlcResult.Fail<byte[]>("Socket communication exception: " + ex.Message, -110);
+                return PlcResult.Fail<byte[]>("Socket communication exception: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -883,7 +883,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>(ex.Message, -1);
+                return PlcResult.Fail<bool>(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -937,7 +937,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>(ex.Message, -1);
+                return PlcResult.Fail<bool>(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -946,7 +946,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             try
@@ -997,7 +997,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>(ex.Message, -1);
+                return PlcResult.Fail<bool[]>(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1006,7 +1006,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             try
@@ -1057,7 +1057,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>(ex.Message, -1);
+                return PlcResult.Fail<bool[]>(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1076,7 +1076,7 @@ namespace NWPLC
                 }
                 else if (addr.DeviceType == ModbusDeviceType.DiscreteInput || addr.DeviceType == ModbusDeviceType.InputRegisterBit)
                 {
-                    return PlcResult.Fail("Cannot write boolean to read-only Discrete Input (1x) or Input Register (3x).");
+                    return PlcResult.Fail("Cannot write boolean to read-only Discrete Input (1x) or Input Register (3x).", PlcErrorCode.NotSupported);
                 }
                 else
                 {
@@ -1102,7 +1102,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail(ex.Message, -1);
+                return PlcResult.Fail(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1121,7 +1121,7 @@ namespace NWPLC
                 }
                 else if (addr.DeviceType == ModbusDeviceType.DiscreteInput || addr.DeviceType == ModbusDeviceType.InputRegisterBit)
                 {
-                    return PlcResult.Fail("Cannot write boolean to read-only Discrete Input (1x) or Input Register (3x).");
+                    return PlcResult.Fail("Cannot write boolean to read-only Discrete Input (1x) or Input Register (3x).", PlcErrorCode.NotSupported);
                 }
                 else
                 {
@@ -1147,7 +1147,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail(ex.Message, -1);
+                return PlcResult.Fail(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1156,7 +1156,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             try
@@ -1183,7 +1183,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail(ex.Message, -1);
+                return PlcResult.Fail(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1192,7 +1192,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             try
@@ -1219,7 +1219,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail(ex.Message, -1);
+                return PlcResult.Fail(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1228,7 +1228,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             try
@@ -1248,7 +1248,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>(ex.Message, -1);
+                return PlcResult.Fail<ushort[]>(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1257,7 +1257,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             try
@@ -1277,7 +1277,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>(ex.Message, -1);
+                return PlcResult.Fail<ushort[]>(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1286,7 +1286,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             try
@@ -1294,7 +1294,7 @@ namespace NWPLC
                 ModbusAddress addr = ModbusAddress.Parse(address);
                 if (addr.DeviceType == ModbusDeviceType.InputRegister || addr.DeviceType == ModbusDeviceType.DiscreteInput)
                 {
-                    return PlcResult.Fail("Cannot write words to read-only Input Register (3x) or Discrete Input (1x).");
+                    return PlcResult.Fail("Cannot write words to read-only Input Register (3x) or Discrete Input (1x).", PlcErrorCode.NotSupported);
                 }
 
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
@@ -1311,7 +1311,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail(ex.Message, -1);
+                return PlcResult.Fail(ex.Message, PlcErrorCode.Unknown);
             }
         }
 
@@ -1320,7 +1320,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             try
@@ -1328,7 +1328,7 @@ namespace NWPLC
                 ModbusAddress addr = ModbusAddress.Parse(address);
                 if (addr.DeviceType == ModbusDeviceType.InputRegister || addr.DeviceType == ModbusDeviceType.DiscreteInput)
                 {
-                    return PlcResult.Fail("Cannot write words to read-only Input Register (3x) or Discrete Input (1x).");
+                    return PlcResult.Fail("Cannot write words to read-only Input Register (3x) or Discrete Input (1x).", PlcErrorCode.NotSupported);
                 }
 
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
@@ -1345,7 +1345,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail(ex.Message, -1);
+                return PlcResult.Fail(ex.Message, PlcErrorCode.Unknown);
             }
         }
 

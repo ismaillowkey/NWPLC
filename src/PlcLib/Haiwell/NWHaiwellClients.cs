@@ -133,6 +133,62 @@ namespace NWPLC
         /// </summary>
         protected abstract Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] requestFrame, ushort transactionId, byte stationId, byte expectedFunctionCode);
 
+        /// <summary>
+        /// Sends a write request and retries the same request once after reconnecting when AutoReconnect is enabled.
+        /// </summary>
+        protected PlcResult<byte[]> SendWriteWithAutoReconnect(Func<ushort, byte[]> buildFrame, byte stationId, byte expectedFunctionCode)
+        {
+            ushort transactionId = NextTransactionId();
+            PlcResult<byte[]> firstResult = SendAndReceive(buildFrame(transactionId), transactionId, stationId, expectedFunctionCode);
+            if (firstResult.IsSuccess)
+            {
+                return firstResult;
+            }
+            if (!AutoReconnect || IsConnected)
+            {
+                return firstResult;
+            }
+
+            PlcResult reconnectResult = ConnectCore();
+            if (!reconnectResult.IsSuccess)
+            {
+                return PlcResult.Fail<byte[]>(
+                    "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
+                    reconnectResult.ErrorCode);
+            }
+
+            ushort retryTransactionId = NextTransactionId();
+            return SendAndReceive(buildFrame(retryTransactionId), retryTransactionId, stationId, expectedFunctionCode);
+        }
+
+        /// <summary>
+        /// Sends a write request asynchronously and retries the same request once after reconnecting when AutoReconnect is enabled.
+        /// </summary>
+        protected async Task<PlcResult<byte[]>> SendWriteWithAutoReconnectAsync(Func<ushort, byte[]> buildFrame, byte stationId, byte expectedFunctionCode)
+        {
+            ushort transactionId = NextTransactionId();
+            PlcResult<byte[]> firstResult = await SendAndReceiveAsync(buildFrame(transactionId), transactionId, stationId, expectedFunctionCode).ConfigureAwait(false);
+            if (firstResult.IsSuccess)
+            {
+                return firstResult;
+            }
+            if (!AutoReconnect || IsConnected)
+            {
+                return firstResult;
+            }
+
+            PlcResult reconnectResult = await ConnectCoreAsync().ConfigureAwait(false);
+            if (!reconnectResult.IsSuccess)
+            {
+                return PlcResult.Fail<byte[]>(
+                    "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
+                    reconnectResult.ErrorCode);
+            }
+
+            ushort retryTransactionId = NextTransactionId();
+            return await SendAndReceiveAsync(buildFrame(retryTransactionId), retryTransactionId, stationId, expectedFunctionCode).ConfigureAwait(false);
+        }
+
         private byte ResolveEffectiveStation(HaiwellAddress parsedAddr, byte? explicitSlaveId)
         {
             if (explicitSlaveId.HasValue)
@@ -162,7 +218,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<byte[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<byte[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -174,7 +230,7 @@ namespace NWPLC
                     PlcResult reconn = ConnectCore();
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
@@ -213,13 +269,13 @@ namespace NWPLC
                 byte[] pdu = pduResult.Data;
                 if (pdu.Length < 2)
                 {
-                    return PlcResult.Fail<byte[]>("Modbus response PDU is too short.");
+                    return PlcResult.Fail<byte[]>("Modbus response PDU is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 byte byteCount = pdu[1];
                 if (pdu.Length < 2 + byteCount)
                 {
-                    return PlcResult.Fail<byte[]>("Modbus response data is truncated.");
+                    return PlcResult.Fail<byte[]>("Modbus response data is truncated.", PlcErrorCode.InvalidResponse);
                 }
 
                 byte[] payload = new byte[byteCount];
@@ -241,7 +297,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<byte[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<byte[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -254,7 +310,7 @@ namespace NWPLC
                     PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail<byte[]>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
@@ -293,13 +349,13 @@ namespace NWPLC
                 byte[] pdu = pduResult.Data;
                 if (pdu.Length < 2)
                 {
-                    return PlcResult.Fail<byte[]>("Modbus response PDU is too short.");
+                    return PlcResult.Fail<byte[]>("Modbus response PDU is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 byte byteCount = pdu[1];
                 if (pdu.Length < 2 + byteCount)
                 {
-                    return PlcResult.Fail<byte[]>("Modbus response data is truncated.");
+                    return PlcResult.Fail<byte[]>("Modbus response data is truncated.", PlcErrorCode.InvalidResponse);
                 }
 
                 byte[] payload = new byte[byteCount];
@@ -327,7 +383,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -354,7 +410,7 @@ namespace NWPLC
             byte[] bytes = rawRes.Data;
             if (bytes == null || bytes.Length == 0)
             {
-                return PlcResult.Fail<bool>("Empty payload received.");
+                return PlcResult.Fail<bool>("Empty payload received.", PlcErrorCode.InvalidResponse);
             }
 
             bool val = (bytes[0] & 1) != 0;
@@ -371,7 +427,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -398,7 +454,7 @@ namespace NWPLC
             byte[] bytes = rawRes.Data;
             if (bytes == null || bytes.Length == 0)
             {
-                return PlcResult.Fail<bool>("Empty payload received.");
+                return PlcResult.Fail<bool>("Empty payload received.", PlcErrorCode.InvalidResponse);
             }
 
             bool val = (bytes[0] & 1) != 0;
@@ -410,7 +466,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             HaiwellAddress parsedAddr;
@@ -420,7 +476,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -478,7 +534,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             HaiwellAddress parsedAddr;
@@ -488,7 +544,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message);
+                return PlcResult.Fail<bool[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -551,12 +607,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
             {
-                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").", PlcErrorCode.NotSupported);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -590,19 +646,19 @@ namespace NWPLC
                     PlcResult reconn = ConnectCore();
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                ushort txId = NextTransactionId();
-                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteSingleCoilRequest(
-                    TransportType,
-                    txId,
+                PlcResult<byte[]> pduResult = SendWriteWithAutoReconnect(
+                    transactionId => HaiwellModbusProtocol.BuildWriteSingleCoilRequest(
+                        TransportType,
+                        transactionId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        value),
                     station,
-                    parsedAddr.ModbusAddress,
-                    value);
-
-                PlcResult<byte[]> pduResult = SendAndReceive(requestFrame, txId, station, 0x05);
+                    0x05);
                 if (!pduResult.IsSuccess)
                 {
                     return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
@@ -622,12 +678,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
             {
-                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").", PlcErrorCode.NotSupported);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -662,19 +718,19 @@ namespace NWPLC
                     PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                ushort txId = NextTransactionId();
-                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteSingleCoilRequest(
-                    TransportType,
-                    txId,
+                PlcResult<byte[]> pduResult = await SendWriteWithAutoReconnectAsync(
+                    transactionId => HaiwellModbusProtocol.BuildWriteSingleCoilRequest(
+                        TransportType,
+                        transactionId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        value),
                     station,
-                    parsedAddr.ModbusAddress,
-                    value);
-
-                PlcResult<byte[]> pduResult = await SendAndReceiveAsync(requestFrame, txId, station, 0x05).ConfigureAwait(false);
+                    0x05).ConfigureAwait(false);
                 if (!pduResult.IsSuccess)
                 {
                     return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
@@ -693,7 +749,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             HaiwellAddress parsedAddr;
@@ -703,12 +759,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
             {
-                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").", PlcErrorCode.NotSupported);
             }
 
             if (parsedAddr.BitIndex >= 0)
@@ -725,19 +781,19 @@ namespace NWPLC
                     PlcResult reconn = ConnectCore();
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                ushort txId = NextTransactionId();
-                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteMultipleCoilsRequest(
-                    TransportType,
-                    txId,
+                PlcResult<byte[]> pduResult = SendWriteWithAutoReconnect(
+                    transactionId => HaiwellModbusProtocol.BuildWriteMultipleCoilsRequest(
+                        TransportType,
+                        transactionId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        values),
                     station,
-                    parsedAddr.ModbusAddress,
-                    values);
-
-                PlcResult<byte[]> pduResult = SendAndReceive(requestFrame, txId, station, 0x0F);
+                    0x0F);
                 if (!pduResult.IsSuccess)
                 {
                     return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
@@ -752,7 +808,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             HaiwellAddress parsedAddr;
@@ -762,12 +818,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (parsedAddr.DeviceType == HaiwellDeviceType.X || parsedAddr.DeviceType == HaiwellDeviceType.DirectModbusDiscreteInput)
             {
-                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").");
+                return PlcResult.Fail("Cannot write to read-only digital input area (" + parsedAddr.DeviceType + ").", PlcErrorCode.NotSupported);
             }
 
             if (parsedAddr.BitIndex >= 0)
@@ -785,19 +841,19 @@ namespace NWPLC
                     PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                ushort txId = NextTransactionId();
-                byte[] requestFrame = HaiwellModbusProtocol.BuildWriteMultipleCoilsRequest(
-                    TransportType,
-                    txId,
+                PlcResult<byte[]> pduResult = await SendWriteWithAutoReconnectAsync(
+                    transactionId => HaiwellModbusProtocol.BuildWriteMultipleCoilsRequest(
+                        TransportType,
+                        transactionId,
+                        station,
+                        parsedAddr.ModbusAddress,
+                        values),
                     station,
-                    parsedAddr.ModbusAddress,
-                    values);
-
-                PlcResult<byte[]> pduResult = await SendAndReceiveAsync(requestFrame, txId, station, 0x0F).ConfigureAwait(false);
+                    0x0F).ConfigureAwait(false);
                 if (!pduResult.IsSuccess)
                 {
                     return PlcResult.Fail(pduResult.ErrorMessage, pduResult.ErrorCode);
@@ -816,7 +872,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             PlcResult<byte[]> rawRes = Read(address, quantity, slaveId);
@@ -845,7 +901,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.");
+                return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             PlcResult<byte[]> rawRes = await ReadAsync(address, quantity, slaveId).ConfigureAwait(false);
@@ -874,7 +930,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             HaiwellAddress parsedAddr;
@@ -884,7 +940,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -896,21 +952,21 @@ namespace NWPLC
                     PlcResult reconn = ConnectCore();
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                ushort txId = NextTransactionId();
                 if (values.Length == 1)
                 {
-                    byte[] reqSingle = HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
-                        TransportType,
-                        txId,
+                    PlcResult<byte[]> singleRes = SendWriteWithAutoReconnect(
+                        transactionId => HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
+                            TransportType,
+                            transactionId,
+                            station,
+                            parsedAddr.ModbusAddress,
+                            values[0]),
                         station,
-                        parsedAddr.ModbusAddress,
-                        values[0]);
-
-                    PlcResult<byte[]> singleRes = SendAndReceive(reqSingle, txId, station, 0x06);
+                        0x06);
                     if (!singleRes.IsSuccess)
                     {
                         return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
@@ -927,14 +983,15 @@ namespace NWPLC
                         rawBytes[(i * 2) + 1] = (byte)(values[i] & 0xFF);
                     }
 
-                    byte[] reqMulti = HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
-                        TransportType,
-                        txId,
+                    PlcResult<byte[]> multiRes = SendWriteWithAutoReconnect(
+                        transactionId => HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
+                            TransportType,
+                            transactionId,
+                            station,
+                            parsedAddr.ModbusAddress,
+                            rawBytes),
                         station,
-                        parsedAddr.ModbusAddress,
-                        rawBytes);
-
-                    PlcResult<byte[]> multiRes = SendAndReceive(reqMulti, txId, station, 0x10);
+                        0x10);
                     if (!multiRes.IsSuccess)
                     {
                         return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
@@ -950,7 +1007,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Values array cannot be null or empty.");
+                return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
             HaiwellAddress parsedAddr;
@@ -960,7 +1017,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Invalid address: " + ex.Message);
+                return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
@@ -973,21 +1030,21 @@ namespace NWPLC
                     PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!reconn.IsSuccess)
                     {
-                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage);
+                        return PlcResult.Fail("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
                     }
                 }
 
-                ushort txId = NextTransactionId();
                 if (values.Length == 1)
                 {
-                    byte[] reqSingle = HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
-                        TransportType,
-                        txId,
+                    PlcResult<byte[]> singleRes = await SendWriteWithAutoReconnectAsync(
+                        transactionId => HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
+                            TransportType,
+                            transactionId,
+                            station,
+                            parsedAddr.ModbusAddress,
+                            values[0]),
                         station,
-                        parsedAddr.ModbusAddress,
-                        values[0]);
-
-                    PlcResult<byte[]> singleRes = await SendAndReceiveAsync(reqSingle, txId, station, 0x06).ConfigureAwait(false);
+                        0x06).ConfigureAwait(false);
                     if (!singleRes.IsSuccess)
                     {
                         return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
@@ -1004,14 +1061,15 @@ namespace NWPLC
                         rawBytes[(i * 2) + 1] = (byte)(values[i] & 0xFF);
                     }
 
-                    byte[] reqMulti = HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
-                        TransportType,
-                        txId,
+                    PlcResult<byte[]> multiRes = await SendWriteWithAutoReconnectAsync(
+                        transactionId => HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
+                            TransportType,
+                            transactionId,
+                            station,
+                            parsedAddr.ModbusAddress,
+                            rawBytes),
                         station,
-                        parsedAddr.ModbusAddress,
-                        rawBytes);
-
-                    PlcResult<byte[]> multiRes = await SendAndReceiveAsync(reqMulti, txId, station, 0x10).ConfigureAwait(false);
+                        0x10).ConfigureAwait(false);
                     if (!multiRes.IsSuccess)
                     {
                         return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
@@ -1134,7 +1192,7 @@ namespace NWPLC
                     IPAddress? ip;
                     if (!IPAddress.TryParse(IpAddress, out ip))
                     {
-                        return PlcResult.Fail("Invalid IP address: " + IpAddress, -101);
+                        return PlcResult.Fail("Invalid IP address: " + IpAddress, PlcErrorCode.ConnectionFailed);
                     }
 
                     _remoteEndPoint = new IPEndPoint(ip, Port);
@@ -1155,7 +1213,7 @@ namespace NWPLC
                     if (!success)
                     {
                         client.Close();
-                        return PlcResult.Fail("Connection to Haiwell PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                        return PlcResult.Fail("Connection to Haiwell PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", PlcErrorCode.ConnectionTimeout);
                     }
 
                     client.EndConnect(ar);
@@ -1171,7 +1229,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail("Failed to connect to Haiwell PLC at " + IpAddress + ":" + Port + ": " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect to Haiwell PLC at " + IpAddress + ":" + Port + ": " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -1203,7 +1261,7 @@ namespace NWPLC
                     if (completed != connectTask)
                     {
                         client.Close();
-                        return PlcResult.Fail("Connection to Haiwell PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", -101);
+                        return PlcResult.Fail("Connection to Haiwell PLC at " + IpAddress + ":" + Port + " timed out after " + ConnectTimeout + " ms.", PlcErrorCode.ConnectionTimeout);
                     }
                     await connectTask.ConfigureAwait(false);
 #endif
@@ -1216,7 +1274,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 await DisconnectCoreAsync().ConfigureAwait(false);
-                return PlcResult.Fail("Failed to connect to Haiwell PLC at " + IpAddress + ":" + Port + ": " + ex.Message, -102);
+                return PlcResult.Fail("Failed to connect to Haiwell PLC at " + IpAddress + ":" + Port + ": " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -1276,7 +1334,7 @@ namespace NWPLC
             {
                 if (_udpClient == null || _remoteEndPoint == null)
                 {
-                    return PlcResult.Fail<byte[]>("UDP client is not initialized.", -103);
+                    return PlcResult.Fail<byte[]>("UDP client is not initialized.", PlcErrorCode.NotConnected);
                 }
 
                 try
@@ -1288,7 +1346,7 @@ namespace NWPLC
 
                     if (responseBytes == null || responseBytes.Length == 0)
                     {
-                        return PlcResult.Fail<byte[]>("Received empty UDP response.", -104);
+                        return PlcResult.Fail<byte[]>("Received empty UDP response.", PlcErrorCode.ReceiveTimeout);
                     }
 
                     return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Udp, responseBytes, responseBytes.Length, transactionId, stationId, expectedFunctionCode);
@@ -1297,7 +1355,7 @@ namespace NWPLC
                 {
                     if (sex.SocketErrorCode == SocketError.TimedOut)
                     {
-                        return PlcResult.Fail<byte[]>("UDP communication timed out after " + ReceiveTimeout + " ms.", -105);
+                        return PlcResult.Fail<byte[]>("UDP communication timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
                     }
                     DisconnectCore();
                     return PlcResult.Fail<byte[]>("Socket error: " + sex.Message, (int)sex.SocketErrorCode);
@@ -1305,14 +1363,14 @@ namespace NWPLC
                 catch (Exception ex)
                 {
                     DisconnectCore();
-                    return PlcResult.Fail<byte[]>("UDP communication error: " + ex.Message, -106);
+                    return PlcResult.Fail<byte[]>("UDP communication error: " + ex.Message, PlcErrorCode.CommunicationError);
                 }
             }
             else
             {
                 if (_networkStream == null || !IsConnected)
                 {
-                    return PlcResult.Fail<byte[]>("Client is not connected to Haiwell PLC.", -103);
+                    return PlcResult.Fail<byte[]>("Client is not connected to Haiwell PLC.", PlcErrorCode.NotConnected);
                 }
 
                 try
@@ -1330,13 +1388,13 @@ namespace NWPLC
                     if (headerRead < 7)
                     {
                         DisconnectCore();
-                        return PlcResult.Fail<byte[]>("Failed to read MBAP header from Haiwell PLC. Connection dropped.", -104);
+                        return PlcResult.Fail<byte[]>("Failed to read MBAP header from Haiwell PLC. Connection dropped.", PlcErrorCode.ConnectionLost);
                     }
 
                     ushort mbapLength = (ushort)((headerBuffer[4] << 8) | headerBuffer[5]);
                     if (mbapLength <= 1)
                     {
-                        return PlcResult.Fail<byte[]>("Invalid MBAP length reported: " + mbapLength, -105);
+                        return PlcResult.Fail<byte[]>("Invalid MBAP length reported: " + mbapLength, PlcErrorCode.InvalidResponse);
                     }
 
                     int remainingPduLength = mbapLength - 1;
@@ -1347,7 +1405,7 @@ namespace NWPLC
                     if (pduRead < remainingPduLength)
                     {
                         DisconnectCore();
-                        return PlcResult.Fail<byte[]>("Truncated PDU received from Haiwell PLC.", -106);
+                        return PlcResult.Fail<byte[]>("Truncated PDU received from Haiwell PLC.", PlcErrorCode.ConnectionLost);
                     }
 
                     return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Tcp, fullBuffer, fullBuffer.Length, transactionId, stationId, expectedFunctionCode);
@@ -1355,7 +1413,7 @@ namespace NWPLC
                 catch (Exception ex)
                 {
                     DisconnectCore();
-                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, -107);
+                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, PlcErrorCode.CommunicationError);
                 }
             }
         }
@@ -1367,7 +1425,7 @@ namespace NWPLC
             {
                 if (_udpClient == null || _remoteEndPoint == null)
                 {
-                    return PlcResult.Fail<byte[]>("UDP client is not initialized.", -103);
+                    return PlcResult.Fail<byte[]>("UDP client is not initialized.", PlcErrorCode.NotConnected);
                 }
 
                 try
@@ -1382,7 +1440,7 @@ namespace NWPLC
 
                     if (completed != receiveTask)
                     {
-                        return PlcResult.Fail<byte[]>("UDP communication timed out after " + ReceiveTimeout + " ms.", -105);
+                        return PlcResult.Fail<byte[]>("UDP communication timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
                     }
 
                     UdpReceiveResult result = await receiveTask.ConfigureAwait(false);
@@ -1390,7 +1448,7 @@ namespace NWPLC
 
                     if (responseBytes == null || responseBytes.Length == 0)
                     {
-                        return PlcResult.Fail<byte[]>("Received empty UDP response.", -104);
+                        return PlcResult.Fail<byte[]>("Received empty UDP response.", PlcErrorCode.ReceiveTimeout);
                     }
 
                     return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Udp, responseBytes, responseBytes.Length, transactionId, stationId, expectedFunctionCode);
@@ -1398,14 +1456,14 @@ namespace NWPLC
                 catch (Exception ex)
                 {
                     await DisconnectCoreAsync().ConfigureAwait(false);
-                    return PlcResult.Fail<byte[]>("UDP communication error: " + ex.Message, -106);
+                    return PlcResult.Fail<byte[]>("UDP communication error: " + ex.Message, PlcErrorCode.CommunicationError);
                 }
             }
             else
             {
                 if (_networkStream == null || !IsConnected)
                 {
-                    return PlcResult.Fail<byte[]>("Client is not connected to Haiwell PLC.", -103);
+                    return PlcResult.Fail<byte[]>("Client is not connected to Haiwell PLC.", PlcErrorCode.NotConnected);
                 }
 
                 try
@@ -1423,13 +1481,13 @@ namespace NWPLC
                     if (headerRead < 7)
                     {
                         await DisconnectCoreAsync().ConfigureAwait(false);
-                        return PlcResult.Fail<byte[]>("Failed to read MBAP header from Haiwell PLC. Connection dropped.", -104);
+                        return PlcResult.Fail<byte[]>("Failed to read MBAP header from Haiwell PLC. Connection dropped.", PlcErrorCode.ConnectionLost);
                     }
 
                     ushort mbapLength = (ushort)((headerBuffer[4] << 8) | headerBuffer[5]);
                     if (mbapLength <= 1)
                     {
-                        return PlcResult.Fail<byte[]>("Invalid MBAP length reported: " + mbapLength, -105);
+                        return PlcResult.Fail<byte[]>("Invalid MBAP length reported: " + mbapLength, PlcErrorCode.InvalidResponse);
                     }
 
                     int remainingPduLength = mbapLength - 1;
@@ -1440,7 +1498,7 @@ namespace NWPLC
                     if (pduRead < remainingPduLength)
                     {
                         await DisconnectCoreAsync().ConfigureAwait(false);
-                        return PlcResult.Fail<byte[]>("Truncated PDU received from Haiwell PLC.", -106);
+                        return PlcResult.Fail<byte[]>("Truncated PDU received from Haiwell PLC.", PlcErrorCode.ConnectionLost);
                     }
 
                     return HaiwellModbusProtocol.ExtractPdu(HaiwellTransportType.Tcp, fullBuffer, fullBuffer.Length, transactionId, stationId, expectedFunctionCode);
@@ -1448,7 +1506,7 @@ namespace NWPLC
                 catch (Exception ex)
                 {
                     await DisconnectCoreAsync().ConfigureAwait(false);
-                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, -107);
+                    return PlcResult.Fail<byte[]>("Communication error: " + ex.Message, PlcErrorCode.CommunicationError);
                 }
             }
         }
@@ -1605,7 +1663,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, -101);
+                return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -1648,7 +1706,7 @@ namespace NWPLC
         {
             if (_serialPort == null || !_serialPort.IsOpen)
             {
-                return PlcResult.Fail<byte[]>("Serial port " + PortName + " is not open.", -103);
+                return PlcResult.Fail<byte[]>("Serial port " + PortName + " is not open.", PlcErrorCode.NotConnected);
             }
 
             try
@@ -1662,7 +1720,7 @@ namespace NWPLC
                 int hRead = ReadExactSerialBytes(_serialPort, header, 0, 2);
                 if (hRead < 2)
                 {
-                    return PlcResult.Fail<byte[]>("Timeout or insufficient response header from serial port.", -104);
+                    return PlcResult.Fail<byte[]>("Timeout or insufficient response header from serial port.", PlcErrorCode.ReceiveTimeout);
                 }
 
                 byte respStation = header[0];
@@ -1676,7 +1734,7 @@ namespace NWPLC
                     int rRead = ReadExactSerialBytes(_serialPort, rest, 0, 3);
                     if (rRead < 3)
                     {
-                        return PlcResult.Fail<byte[]>("Truncated exception frame from serial port.", -105);
+                        return PlcResult.Fail<byte[]>("Truncated exception frame from serial port.", PlcErrorCode.ConnectionLost);
                     }
 
                     fullResponse = new byte[5];
@@ -1689,7 +1747,7 @@ namespace NWPLC
                     int byteCountByte = _serialPort.ReadByte();
                     if (byteCountByte < 0)
                     {
-                        return PlcResult.Fail<byte[]>("Timeout reading byte count from serial port.", -106);
+                        return PlcResult.Fail<byte[]>("Timeout reading byte count from serial port.", PlcErrorCode.ReceiveTimeout);
                     }
                     byte byteCount = (byte)byteCountByte;
 
@@ -1698,7 +1756,7 @@ namespace NWPLC
                     int dRead = ReadExactSerialBytes(_serialPort, dataAndCrc, 0, remainingBytes);
                     if (dRead < remainingBytes)
                     {
-                        return PlcResult.Fail<byte[]>("Truncated payload from serial port.", -107);
+                        return PlcResult.Fail<byte[]>("Truncated payload from serial port.", PlcErrorCode.ConnectionLost);
                     }
 
                     fullResponse = new byte[3 + remainingBytes];
@@ -1713,7 +1771,7 @@ namespace NWPLC
                     int rRead = ReadExactSerialBytes(_serialPort, rest, 0, 6);
                     if (rRead < 6)
                     {
-                        return PlcResult.Fail<byte[]>("Truncated write confirmation frame from serial port.", -108);
+                        return PlcResult.Fail<byte[]>("Truncated write confirmation frame from serial port.", PlcErrorCode.ConnectionLost);
                     }
 
                     fullResponse = new byte[8];
@@ -1726,12 +1784,12 @@ namespace NWPLC
             }
             catch (TimeoutException)
             {
-                return PlcResult.Fail<byte[]>("Serial communication timed out after " + ReceiveTimeout + " ms.", -109);
+                return PlcResult.Fail<byte[]>("Serial communication timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
             }
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail<byte[]>("Serial communication error: " + ex.Message, -110);
+                return PlcResult.Fail<byte[]>("Serial communication error: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
