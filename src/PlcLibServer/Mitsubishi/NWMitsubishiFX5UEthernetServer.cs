@@ -11,7 +11,8 @@ namespace NWPLC
 {
     /// <summary>
     /// Ethernet <b>server</b> (slave side) that emulates a Mitsubishi MELSEC FX5U PLC
-    /// speaking MC Protocol 3E frame (binary) over TCP on port 5007.
+    /// speaking MC Protocol 3E frame (binary) over TCP (default) or UDP on port 5007.
+    /// Set <see cref="IsUDP"/> to true before <see cref="Start"/> to listen on UDP.
     /// It answers the same requests that <see cref="NWMitsubishiFX5UEthernet"/> sends,
     /// which makes it usable as a PLC simulator, an integration-test double, or a
     /// gateway endpoint for another system.
@@ -24,6 +25,7 @@ namespace NWPLC
     /// <example>
     /// <code>
     /// NWMitsubishiFX5UEthernetServer server = new NWMitsubishiFX5UEthernetServer("127.0.0.1", 5007);
+    /// server.IsUDP = false; // false = TCP (default), true = MC 3E over UDP
     ///
     /// PlcResult startResult = server.Start();
     /// if (!startResult.IsSuccess)
@@ -46,6 +48,8 @@ namespace NWPLC
 
         private TcpListener? _listener;
         private Thread? _acceptThread;
+        private UdpClient? _udpClient;
+        private Thread? _udpThread;
         private volatile bool _running;
         private bool _disposed;
 
@@ -60,6 +64,13 @@ namespace NWPLC
         public int Port { get; }
 
         /// <summary>
+        /// When true, <see cref="Start"/> listens for MC Protocol 3E datagrams over UDP instead of TCP.
+        /// Default is false (TCP). Set this before calling Start(); call Stop() first to switch
+        /// transport while the server is already running.
+        /// </summary>
+        public bool IsUDP { get; set; }
+
+        /// <summary>
         /// Device memory image served to every connected client.
         /// Use it to preload values before a client connects or to inspect values after a write.
         /// </summary>
@@ -72,7 +83,7 @@ namespace NWPLC
         public event EventHandler<MitsubishiMcServerRequest>? RequestReceived;
 
         /// <summary>
-        /// True while the listener is accepting connections.
+        /// True while the listener (TCP or UDP) is running.
         /// </summary>
         public bool IsRunning
         {
@@ -111,7 +122,7 @@ namespace NWPLC
         #region Start / Stop
 
         /// <summary>
-        /// Starts listening for MC Protocol connections.
+        /// Starts listening for MC Protocol requests (TCP or UDP according to <see cref="IsUDP"/>).
         /// Returns a failed <see cref="PlcResult"/> when the port is already in use or the
         /// address cannot be bound; it never throws for those conditions.
         /// </summary>
@@ -132,6 +143,22 @@ namespace NWPLC
                 try
                 {
                     IPAddress bindAddress = ResolveBindAddress(IpAddress);
+
+                    if (IsUDP)
+                    {
+                        UdpClient udp = new UdpClient(new IPEndPoint(bindAddress, Port));
+                        _udpClient = udp;
+                        _running = true;
+
+                        Thread udpThread = new Thread(UdpLoop);
+                        udpThread.IsBackground = true;
+                        udpThread.Name = "NWMitsubishiFX5UEthernetServer.Udp";
+                        _udpThread = udpThread;
+                        udpThread.Start();
+
+                        return PlcResult.Ok();
+                    }
+
                     TcpListener listener = new TcpListener(bindAddress, Port);
                     listener.Start();
 
@@ -149,6 +176,7 @@ namespace NWPLC
                 catch (SocketException ex)
                 {
                     _listener = null;
+                    _udpClient = null;
                     _running = false;
                     return PlcResult.Fail(
                         "Failed to listen on " + IpAddress + ":" + Port + " - " + ex.Message, -202);
@@ -156,6 +184,7 @@ namespace NWPLC
                 catch (Exception ex)
                 {
                     _listener = null;
+                    _udpClient = null;
                     _running = false;
                     return PlcResult.Fail(
                         "Failed to start the Mitsubishi MC server: " + ex.Message, -203);
@@ -164,17 +193,19 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Stops the listener and closes every open client connection.
+        /// Stops the listener (TCP or UDP) and closes every open client connection.
         /// </summary>
         public void Stop()
         {
             TcpListener? listenerToStop;
             Thread? acceptThreadToStop;
+            UdpClient? udpToStop;
+            Thread? udpThreadToStop;
             TcpClient[] clientsToClose;
 
             lock (_syncLock)
             {
-                if (!_running && _listener == null)
+                if (!_running && _listener == null && _udpClient == null)
                 {
                     return;
                 }
@@ -182,8 +213,12 @@ namespace NWPLC
                 _running = false;
                 listenerToStop = _listener;
                 acceptThreadToStop = _acceptThread;
+                udpToStop = _udpClient;
+                udpThreadToStop = _udpThread;
                 _listener = null;
                 _acceptThread = null;
+                _udpClient = null;
+                _udpThread = null;
 
                 clientsToClose = _clients.ToArray();
                 _clients.Clear();
@@ -201,17 +236,36 @@ namespace NWPLC
                 }
             }
 
+            if (udpToStop != null)
+            {
+                try
+                {
+                    udpToStop.Close();
+                }
+                catch (SocketException)
+                {
+                }
+            }
+
             for (int i = 0; i < clientsToClose.Length; i++)
             {
                 CloseClient(clientsToClose[i]);
             }
 
-            // Wait for the accept loop to unwind so a following Start() cannot race with it.
+            // Wait for the loops to unwind so a following Start() cannot race with them.
             if (acceptThreadToStop != null)
             {
                 if (acceptThreadToStop.IsAlive)
                 {
                     acceptThreadToStop.Join(2000);
+                }
+            }
+
+            if (udpThreadToStop != null)
+            {
+                if (udpThreadToStop.IsAlive)
+                {
+                    udpThreadToStop.Join(2000);
                 }
             }
         }
@@ -498,6 +552,75 @@ namespace NWPLC
             }
         }
 
+        private void UdpLoop()
+        {
+            while (true)
+            {
+                UdpClient? udp = _udpClient;
+                if (udp == null || !_running)
+                {
+                    return;
+                }
+
+                IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
+                byte[] request;
+                try
+                {
+                    request = udp.Receive(ref remote);
+                }
+                catch (SocketException)
+                {
+                    if (!_running)
+                    {
+                        return;
+                    }
+                    continue;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+
+                if (request == null || request.Length < MitsubishiMcProtocol.RequestHeaderLength)
+                {
+                    continue;
+                }
+
+                int declaredLength = request[7] | (request[8] << 8);
+                if (declaredLength == 0 ||
+                    request.Length != MitsubishiMcProtocol.RequestHeaderLength + declaredLength)
+                {
+                    SendUdpResponse(
+                        udp,
+                        MitsubishiMcServerProtocol.BuildErrorResponse(
+                            MitsubishiMcServerProtocol.EndCodeLengthMismatch),
+                        remote);
+                    continue;
+                }
+
+                SendUdpResponse(udp, ProcessFrame(request), remote);
+            }
+        }
+
+        private static void SendUdpResponse(UdpClient udp, byte[] response, IPEndPoint remote)
+        {
+            if (response == null || response.Length == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                udp.Send(response, response.Length, remote);
+            }
+            catch (SocketException)
+            {
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
         private void ClientLoop(object? state)
         {
             TcpClient? client = state as TcpClient;
@@ -508,7 +631,6 @@ namespace NWPLC
 
             try
             {
-                client.ReceiveTimeout = 10000;
                 client.SendTimeout = 10000;
 
                 NetworkStream stream = client.GetStream();
