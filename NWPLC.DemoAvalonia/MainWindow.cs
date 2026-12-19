@@ -96,7 +96,7 @@ namespace NWPLC.DemoAvalonia
 
             TextBlock lblVersion = new TextBlock
             {
-                Text = "Version: 0.5.0",
+                Text = "Version: 0.6.4",
                 Foreground = Brushes.White,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center
@@ -182,6 +182,7 @@ namespace NWPLC.DemoAvalonia
             // 1. Modbus
             TreeViewItem nodeModbus = CreateCategoryNode("Modbus", expanded: true);
             nodeModbus.Items.Add(CreateProtocolNode("Modbus Tcp"));
+            nodeModbus.Items.Add(CreateProtocolNode("Modbus Serial Rtu"));
             _treeDevices.Items.Add(nodeModbus);
 
             // 2. Haiwell
@@ -189,6 +190,7 @@ namespace NWPLC.DemoAvalonia
             nodeHaiwell.Items.Add(CreateProtocolNode("Haiwell Tcp"));
             nodeHaiwell.Items.Add(CreateProtocolNode("Haiwell Udp"));
             nodeHaiwell.Items.Add(CreateProtocolNode("Haiwell Serial Rtu"));
+            nodeHaiwell.Items.Add(CreateProtocolNode("NetToHaiwellHappy.Core"));
             _treeDevices.Items.Add(nodeHaiwell);
 
             // 3. Omron
@@ -230,12 +232,19 @@ namespace NWPLC.DemoAvalonia
             nodeMitsubishi.Items.Add(CreateProtocolNode("NetToGXSim3.Core"));
             _treeDevices.Items.Add(nodeMitsubishi);
 
+            // 7B. Siemens
+            TreeViewItem nodeSiemens = CreateCategoryNode("Siemens", expanded: false);
+            nodeSiemens.Items.Add(CreateProtocolNode("Siemens S7 Tcp"));
+            _treeDevices.Items.Add(nodeSiemens);
+
             // 8. Server
             TreeViewItem nodeServer = CreateCategoryNode("Server", expanded: true);
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.ModbusServerKey));
+            nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.HaiwellServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.OmronServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.MitsubishiServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.IdecServerKey));
+            nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.KeyenceServerKey));
             _treeDevices.Items.Add(nodeServer);
         }
 
@@ -298,8 +307,8 @@ namespace NWPLC.DemoAvalonia
             welcome.Children.Add(new TextBlock
             {
                 Text = "Select any PLC protocol on the left Device List to open a new test tab.\n" +
-                       "You can open multiple tabs simultaneously (Modbus TCP, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi).\n" +
-                       "The Server group opens slave/server tabs (Mitsubishi MC 3E, IDEC Modbus/Maintenance) which run outside IPlcClient.",
+                       "You can open multiple tabs simultaneously (Modbus TCP, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi, Siemens S7comm).\n" +
+                       "The Server group opens slave/server tabs (Mitsubishi MC 3E TCP/UDP, IDEC Modbus/Maintenance) which run outside IPlcClient.",
                 FontSize = 13,
                 Foreground = Brushes.DimGray,
                 TextWrapping = TextWrapping.Wrap
@@ -327,11 +336,12 @@ namespace NWPLC.DemoAvalonia
             WrapPanel wrap = new WrapPanel { Orientation = Orientation.Horizontal };
             string[] quickProtocols = new[]
             {
-                "Modbus Tcp", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu",
+                "Modbus Tcp", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
-                PlcServerSessionView.ModbusServerKey, PlcServerSessionView.OmronServerKey, PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey,
-                "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core"
+                PlcServerSessionView.ModbusServerKey, PlcServerSessionView.HaiwellServerKey, PlcServerSessionView.OmronServerKey, PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey, PlcServerSessionView.KeyenceServerKey,
+                "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core",
+                "Siemens S7 Tcp"
             };
 
             for (int i = 0; i < quickProtocols.Length; i++)
@@ -567,7 +577,9 @@ namespace NWPLC.DemoAvalonia
                 "- Keyence    : DM100, DM100.5, MR0, R0, EM0\n" +
                 "- IDEC       : D0, D100.5, M0, I0, Q0\n" +
                 "- Schneider  : %MW0, %MW0.5, %M0, %I0.0, %Q0.0\n" +
-                "- Mitsubishi : D0, D100.5, M0, L0, X0, Y0, R0, W0";
+                "- Mitsubishi : D0, D100.5, M0, L0, X0, Y0, R0, W0\n" +
+                "- Siemens    : MW100, M0.0, I0.1, Q0.0, MB0, DB1.DBW0, DB1.DBX0.0\n" +
+                "Server tabs  : Mitsubishi MC 3E (TCP default, UDP via the server tab checkbox), IDEC Modbus/Maintenance";
 
             await DialogHelper.ShowMessageAsync(this, "NWPLC Help", helpText);
         }
@@ -576,11 +588,11 @@ namespace NWPLC.DemoAvalonia
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\n" +
-                "Version : 0.5.0\n" +
+                "Version : 0.6.4\n" +
                 "Runtime : " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "\n" +
                 "OS      : " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + "\n\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\n" +
-                "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi Simulators (Windows), and Server modes.";
+                "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi, Siemens S7comm Simulators (Windows), and Server modes.";
 
             await DialogHelper.ShowMessageAsync(this, "About NWPLC Test Tool", aboutText);
         }

@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using NWPLC.PlcLib.Omron;
+using NWPLC.PlcLib.Siemens;
 
 namespace NWPLC.DemoAvalonia.Controls
 {
@@ -31,6 +32,11 @@ namespace NWPLC.DemoAvalonia.Controls
         private TextBox? _txtStation;
         private TextBox? _txtDestNode;
         private TextBox? _txtSourceNode;
+        private TextBox? _txtNetworkNo;
+        private TextBox? _txtPcNo;
+        private TextBox? _txtCpuNo;
+        private TextBox? _txtRack;
+        private TextBox? _txtSlot;
         private ComboBox? _cmbDataFormat;
         private ComboBox? _cmbOmronModel;
         private ComboBox? _cmbIdecMode;
@@ -198,6 +204,10 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 BuildModbusTcpConnectionPanel();
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                BuildModbusSerialConnectionPanel();
+            }
             else if (_protocolKey == "Haiwell Tcp")
             {
                 BuildHaiwellTcpConnectionPanel();
@@ -209,6 +219,10 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_protocolKey == "Haiwell Serial Rtu")
             {
                 BuildCommonSerialControls("19200", "8", "None", "Two", "Station ID:", "1", showOmronModel: false);
+            }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                BuildSimulatorConnectionPanel("Namespace: NetToHaiwellHappy.Core (HaiwellSimulatorEngine) - Direct local HaiwellHappy attach (Windows only)");
             }
             else if (_protocolKey == "Omron Fins Tcp")
             {
@@ -266,6 +280,10 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 BuildSchneiderTcpConnectionPanel();
             }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                BuildSiemensS7ConnectionPanel();
+            }
             else
             {
                 BuildModbusTcpConnectionPanel();
@@ -321,6 +339,80 @@ namespace NWPLC.DemoAvalonia.Controls
             row2.Children.Add(_chkAddressFromZero);
 
             _chkAutoReconnect = new CheckBox { Content = "AutoReconnect (Default: False - Safe for Multi-Slave Gateway)", FontSize = 11.5 };
+            _chkAutoReconnect.IsCheckedChanged += (s, e) => PopulateHowToTabs();
+            row2.Children.Add(_chkAutoReconnect);
+
+            _pnlConnectionBody.Children.Add(row1);
+            _pnlConnectionBody.Children.Add(row2);
+        }
+
+        private void BuildModbusSerialConnectionPanel()
+        {
+            StackPanel row1 = MakeRow();
+            row1.Children.Add(MakeLabel("COM Port:"));
+            string[] ports = Array.Empty<string>();
+            try
+            {
+                ports = SerialPort.GetPortNames();
+            }
+            catch
+            {
+            }
+            if (ports.Length == 0)
+            {
+                ports = new[] { "COM1", "COM2", "/dev/ttyUSB0" };
+            }
+            _cmbComPort = new ComboBox { Width = 110, FontSize = 11.5, ItemsSource = ports, SelectedIndex = 0 };
+            _cmbComPort.SelectionChanged += (s, e) => PopulateHowToTabs();
+            row1.Children.Add(_cmbComPort);
+
+            row1.Children.Add(MakeLabel("Baud:"));
+            _cmbBaudRate = new ComboBox { Width = 84, FontSize = 11.5, ItemsSource = new[] { "4800", "9600", "19200", "38400", "57600", "115200" }, SelectedItem = "9600" };
+            _cmbBaudRate.SelectionChanged += (s, e) => PopulateHowToTabs();
+            row1.Children.Add(_cmbBaudRate);
+
+            row1.Children.Add(MakeLabel("DataBits:"));
+            _cmbDataBits = new ComboBox { Width = 54, FontSize = 11.5, ItemsSource = new[] { "7", "8" }, SelectedItem = "8" };
+            _cmbDataBits.SelectionChanged += (s, e) => PopulateHowToTabs();
+            row1.Children.Add(_cmbDataBits);
+
+            row1.Children.Add(MakeLabel("Parity:"));
+            _cmbParity = new ComboBox { Width = 78, FontSize = 11.5, ItemsSource = new[] { "None", "Even", "Odd" }, SelectedItem = "None" };
+            _cmbParity.SelectionChanged += (s, e) => PopulateHowToTabs();
+            row1.Children.Add(_cmbParity);
+
+            row1.Children.Add(MakeLabel("StopBits:"));
+            _cmbStopBits = new ComboBox { Width = 68, FontSize = 11.5, ItemsSource = new[] { "One", "Two" }, SelectedItem = "One" };
+            _cmbStopBits.SelectionChanged += (s, e) => PopulateHowToTabs();
+            row1.Children.Add(_cmbStopBits);
+
+            AddConnectDisconnectButtons(row1);
+
+            StackPanel row2 = MakeRow();
+            row2.Children.Add(MakeLabel("Slave ID:"));
+            _txtStation = MakeTextBox("1", 46);
+            row2.Children.Add(_txtStation);
+
+            row2.Children.Add(MakeLabel("Recv-Time (ms):"));
+            _txtRecvTime = MakeTextBox("3000", 56);
+            row2.Children.Add(_txtRecvTime);
+
+            row2.Children.Add(MakeLabel("ByteOrder (32/64-bit):"));
+            _cmbDataFormat = new ComboBox
+            {
+                Width = 86,
+                FontSize = 11.5,
+                ItemsSource = new[] { "CDAB", "ABCD", "BADC", "DCBA" },
+                SelectedIndex = 0
+            };
+            _cmbDataFormat.SelectionChanged += (s, e) => PopulateHowToTabs();
+            row2.Children.Add(_cmbDataFormat);
+
+            _chkAddressFromZero = new CheckBox { Content = "Zero-Based Addressing (0-based)", FontSize = 11.5 };
+            _chkAddressFromZero.IsCheckedChanged += (s, e) => PopulateHowToTabs();
+            row2.Children.Add(_chkAddressFromZero);
+
+            _chkAutoReconnect = new CheckBox { Content = "AutoReconnect (Default: False)", FontSize = 11.5 };
             _chkAutoReconnect.IsCheckedChanged += (s, e) => PopulateHowToTabs();
             row2.Children.Add(_chkAutoReconnect);
 
@@ -652,8 +744,54 @@ namespace NWPLC.DemoAvalonia.Controls
             }
             row2.Children.Add(MakeDimInfo(qInfoText));
 
+            StackPanel row3 = MakeRow();
+            row3.Children.Add(MakeLabel("Network No:"));
+            _txtNetworkNo = MakeTextBox("0", 52);
+            _txtNetworkNo.IsReadOnly = true;
+            _txtNetworkNo.Background = Brushes.WhiteSmoke;
+            row3.Children.Add(_txtNetworkNo);
+
+            row3.Children.Add(MakeLabel("PC / Station:"));
+            _txtPcNo = MakeTextBox("FF", 52);
+            _txtPcNo.IsReadOnly = true;
+            _txtPcNo.Background = Brushes.WhiteSmoke;
+            row3.Children.Add(_txtPcNo);
+
+            row3.Children.Add(MakeLabel("CPU No:"));
+            _txtCpuNo = MakeTextBox("1", 52);
+            _txtCpuNo.TextChanged += (s, e) => PopulateHowToTabs();
+            row3.Children.Add(_txtCpuNo);
+
             _pnlConnectionBody.Children.Add(row1);
             _pnlConnectionBody.Children.Add(row2);
+            _pnlConnectionBody.Children.Add(row3);
+        }
+
+        private static ushort ResolveDestinationModuleIoFromCpuNo(string? cpuText)
+        {
+            if (string.IsNullOrWhiteSpace(cpuText))
+            {
+                return 0x03FF;
+            }
+
+            int cpuNo;
+            if (!int.TryParse(cpuText.Trim(), out cpuNo))
+            {
+                return 0x03FF;
+            }
+
+            if (cpuNo <= 0)
+            {
+                return 0x03FF;
+            }
+
+            int ioAddress = 0x03E0 + (cpuNo - 1);
+            if (ioAddress > 0x03FE)
+            {
+                return 0x03FF;
+            }
+
+            return (ushort)ioAddress;
         }
 
         private void BuildSimulatorConnectionPanel(string infoText)
@@ -731,6 +869,45 @@ namespace NWPLC.DemoAvalonia.Controls
             _chkAutoReconnect.IsCheckedChanged += (s, e) => PopulateHowToTabs();
             row2.Children.Add(_chkAutoReconnect);
             row2.Children.Add(MakeDimInfo("Protocol: Keyence Upper Link ASCII over UDP (Connectionless)"));
+
+            _pnlConnectionBody.Children.Add(row1);
+            _pnlConnectionBody.Children.Add(row2);
+        }
+
+        private void BuildSiemensS7ConnectionPanel()
+        {
+            StackPanel row1 = MakeRow();
+            row1.Children.Add(MakeLabel("IP Address:"));
+            _txtIp = MakeTextBox("192.168.0.1", 120);
+            row1.Children.Add(_txtIp);
+
+            row1.Children.Add(MakeLabel("Port:"));
+            _txtPort = MakeTextBox("102", 56);
+            row1.Children.Add(_txtPort);
+
+            row1.Children.Add(MakeLabel("Rack:"));
+            _txtRack = MakeTextBox("0", 40);
+            row1.Children.Add(_txtRack);
+
+            row1.Children.Add(MakeLabel("Slot:"));
+            _txtSlot = MakeTextBox("1", 40);
+            row1.Children.Add(_txtSlot);
+
+            row1.Children.Add(MakeLabel("Conn-Time (ms):"));
+            _txtConnTime = MakeTextBox("3000", 56);
+            row1.Children.Add(_txtConnTime);
+
+            row1.Children.Add(MakeLabel("Recv-Time (ms):"));
+            _txtRecvTime = MakeTextBox("3000", 56);
+            row1.Children.Add(_txtRecvTime);
+
+            AddConnectDisconnectButtons(row1);
+
+            StackPanel row2 = MakeRow();
+            _chkAutoReconnect = new CheckBox { Content = "AutoReconnect (Default: False)", FontSize = 11.5 };
+            _chkAutoReconnect.IsCheckedChanged += (s, e) => PopulateHowToTabs();
+            row2.Children.Add(_chkAutoReconnect);
+            row2.Children.Add(MakeDimInfo("Protocol: Siemens S7-1200/1500 S7comm over ISO-on-TCP (Port 102) - Absolute I/Q/M/DB, DB must be NON-optimized"));
 
             _pnlConnectionBody.Children.Add(row1);
             _pnlConnectionBody.Children.Add(row2);
@@ -1006,6 +1183,20 @@ namespace NWPLC.DemoAvalonia.Controls
                 defaultWriteAddr = "4x1";
                 supportsSlaveOverride = true;
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                exampleAddr = "4x1  (or 0x1, 1x1, 3x1, 4x1.5, 2#4x1, s=2;4x1)";
+                defaultReadAddr = "4x1";
+                defaultWriteAddr = "4x1";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                exampleAddr = "M0  (or X0, Y0, V0, V10.3, AI0, TV0, 33280)";
+                defaultReadAddr = "M0";
+                defaultWriteAddr = "M0";
+                supportsSlaveOverride = false;
+            }
             else if (_protocolKey.StartsWith("Haiwell", StringComparison.OrdinalIgnoreCase))
             {
                 exampleAddr = "M0  (or V0, V100, V100.5, X0, Y0, SV0, 2#V100)";
@@ -1083,6 +1274,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 defaultWriteAddr = "%MW0";
                 supportsSlaveOverride = true;
             }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                exampleAddr = "MW100  (or M0.0, I0.1, Q0.0, MB0, DB1.DBW0, DB1.DBX0.0)";
+                defaultReadAddr = "MW100";
+                defaultWriteAddr = "MW100";
+                supportsSlaveOverride = false;
+            }
 
             _lblBannerInfo.Text = "Protocols: " + _protocolKey + "      |   Supported Address: " + exampleAddr;
             _rwControl.ConfigureProtocolDefaults(defaultReadAddr, defaultWriteAddr, supportsSlaveOverride);
@@ -1144,6 +1342,11 @@ namespace NWPLC.DemoAvalonia.Controls
                 _lblSimStatus.Text = "Status: Connected (" + sim.DetectedCpuType + ", PID: " + sim.ProcessId + ")";
                 _lblSimStatus.Foreground = Brushes.ForestGreen;
             }
+            else if (_plcClient is NetToHaiwellHappy.Core.HaiwellSimulatorEngine haiwellSim && haiwellSim.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (" + haiwellSim.DetectedCpuType + ", PID: " + haiwellSim.ProcessId + ")";
+                _lblSimStatus.Foreground = Brushes.ForestGreen;
+            }
             else if (_plcClient is NetToGXSim2.Core.GxSimulatorEngine gx2 && gx2.IsConnected)
             {
                 _lblSimStatus.Text = "Status: Connected (" + gx2.ConnectedEngineName + ")";
@@ -1170,6 +1373,8 @@ namespace NWPLC.DemoAvalonia.Controls
             if (_txtStation != null) _txtStation.IsEnabled = enabled;
             if (_txtDestNode != null) _txtDestNode.IsEnabled = enabled;
             if (_txtSourceNode != null) _txtSourceNode.IsEnabled = enabled;
+            if (_txtCpuNo != null) _txtCpuNo.IsEnabled = enabled;
+            if (_chkUseUdp != null) _chkUseUdp.IsEnabled = enabled;
             if (_cmbOmronModel != null) _cmbOmronModel.IsEnabled = enabled;
             if (_cmbIdecMode != null) _cmbIdecMode.IsEnabled = enabled;
             if (_chkAddressFromZero != null) _chkAddressFromZero.IsEnabled = enabled;
@@ -1225,6 +1430,35 @@ namespace NWPLC.DemoAvalonia.Controls
                 client = new NWModbusTcp(ip, port, station, zeroBased, autoReconnect);
                 client.ByteOrder = GetSelectedEndianFormat();
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                string com = _cmbComPort?.SelectedItem?.ToString() ?? "COM1";
+                int baud = 9600;
+                if (_cmbBaudRate?.SelectedItem != null)
+                {
+                    int.TryParse(_cmbBaudRate.SelectedItem.ToString(), out baud);
+                }
+                int dataBits = 8;
+                if (_cmbDataBits?.SelectedItem != null)
+                {
+                    int.TryParse(_cmbDataBits.SelectedItem.ToString(), out dataBits);
+                }
+                Parity parity = Parity.None;
+                if (_cmbParity?.SelectedItem != null)
+                {
+                    parity = (Parity)Enum.Parse(typeof(Parity), _cmbParity.SelectedItem.ToString() ?? "None");
+                }
+                StopBits stopBits = StopBits.One;
+                if (_cmbStopBits?.SelectedItem != null)
+                {
+                    stopBits = (StopBits)Enum.Parse(typeof(StopBits), _cmbStopBits.SelectedItem.ToString() ?? "One");
+                }
+                bool zeroBased = _chkAddressFromZero?.IsChecked == true;
+                NWModbusSerial serialClient = new NWModbusSerial(
+                    com, baud, station, parity, dataBits, stopBits, zeroBased, autoReconnect);
+                serialClient.ByteOrder = GetSelectedEndianFormat();
+                client = serialClient;
+            }
             else if (_protocolKey == "Haiwell Tcp")
             {
                 client = new NWHaiwellTcp(ip, port, station, autoReconnect);
@@ -1269,6 +1503,11 @@ namespace NWPLC.DemoAvalonia.Controls
                 client = new NetToCXSim.Core.OmronSimulatorEngine();
                 client.AutoReconnect = autoReconnect;
             }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                client = new NetToHaiwellHappy.Core.HaiwellSimulatorEngine();
+                client.AutoReconnect = autoReconnect;
+            }
             else if (_protocolKey == "FX5U Ethernet")
             {
                 client = new NWMitsubishiFX5UEthernet(ip, port, autoReconnect);
@@ -1284,16 +1523,23 @@ namespace NWPLC.DemoAvalonia.Controls
                 {
                     isUdp = true;
                 }
+                ushort destModuleIo = ResolveDestinationModuleIoFromCpuNo(_txtCpuNo?.Text);
                 if (_protocolKey == "MELSEC-Q Ethernet")
                 {
                     NWMitsubishiMelsecQ qClient = new NWMitsubishiMelsecQ(ip, port, autoReconnect);
                     qClient.UseUDP = isUdp;
+                    qClient.NetworkNumber = 0;
+                    qClient.PcNumber = 0xFF;
+                    qClient.DestinationModuleIo = destModuleIo;
                     client = qClient;
                 }
                 else
                 {
                     NWMitsubishiQJ71E71Ethernet qClient = new NWMitsubishiQJ71E71Ethernet(ip, port, autoReconnect);
                     qClient.UseUDP = isUdp;
+                    qClient.NetworkNumber = 0;
+                    qClient.PcNumber = 0xFF;
+                    qClient.DestinationModuleIo = destModuleIo;
                     client = qClient;
                 }
             }
@@ -1338,6 +1584,22 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_protocolKey == "Schneider M251 Tcp")
             {
                 client = new NWSchneiderM251Tcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                int rack = 0;
+                if (_txtRack != null)
+                {
+                    int.TryParse((_txtRack.Text ?? "0").Trim(), out rack);
+                }
+
+                int slot = 1;
+                if (_txtSlot != null)
+                {
+                    int.TryParse((_txtSlot.Text ?? "1").Trim(), out slot);
+                }
+
+                client = new NWSiemensS7Tcp(ip, port, rack, slot, autoReconnect);
             }
             else
             {
@@ -1475,6 +1737,22 @@ namespace NWPLC.DemoAvalonia.Controls
                 ctorArgs = "\"" + ip + "\", port: " + port + ", slaveId: " + station + ", zeroBasedAddressing: " + zeroBasedStr;
                 extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ConnectTimeout = " + connTime + ";\nplc.ReceiveTimeout = " + recvTime + ";\nplc.ByteOrder = EndianFormat." + endianStr + ";";
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                string com = _cmbComPort?.SelectedItem?.ToString() ?? "COM1";
+                string baud = _cmbBaudRate?.SelectedItem?.ToString() ?? "9600";
+                string dBits = _cmbDataBits?.SelectedItem?.ToString() ?? "8";
+                string par = _cmbParity?.SelectedItem?.ToString() ?? "None";
+                string sBits = _cmbStopBits?.SelectedItem?.ToString() ?? "One";
+                string zeroBasedStr = _chkAddressFromZero?.IsChecked == true ? "true" : "false";
+                string endianStr = _cmbDataFormat?.SelectedItem?.ToString() ?? "CDAB";
+                className = "NWModbusSerial";
+                ctorArgs = "\"" + com + "\", baudRate: " + baud + ", slaveId: " + station +
+                    ", Parity." + par + ", dataBits: " + dBits + ", StopBits." + sBits +
+                    ", zeroBasedAddressing: " + zeroBasedStr;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ReceiveTimeout = " + recvTime + ";\nplc.ByteOrder = EndianFormat." + endianStr + ";";
+                bitAddr = "0x1"; wordAddr = "4x1"; floatAddr = "4x10"; strAddr = "4x20";
+            }
             else if (_protocolKey == "Haiwell Tcp")
             {
                 className = "NWHaiwellTcp";
@@ -1543,6 +1821,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
                 bitAddr = "W0.00"; wordAddr = "D0"; floatAddr = "D10"; strAddr = "D20"; hasMultiSlaveExample = false;
             }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                className = "NetToHaiwellHappy.Core.HaiwellSimulatorEngine";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "M0"; wordAddr = "V0"; floatAddr = "V10"; strAddr = "V20"; hasMultiSlaveExample = false;
+            }
             else if (_protocolKey == "FX5U Ethernet")
             {
                 string fxByteOrder = "ABCD";
@@ -1587,11 +1872,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 {
                     className = "NWMitsubishiQJ71E71Ethernet";
                 }
+                ushort destIo = ResolveDestinationModuleIoFromCpuNo(_txtCpuNo?.Text);
                 ctorArgs = "\"" + ip + "\", port: " + port;
                 extraProps =
                     "plc.UseUDP = " + isUdpStr + "; // false = TCP, true = UDP\n" +
                     "plc.NetworkNumber = 0;\n" +
                     "plc.PcNumber = 0xFF;\n" +
+                    "plc.DestinationModuleIo = 0x" + destIo.ToString("X4") + ";\n" +
                     "plc.AutoReconnect = " + autoRecStr + ";\n" +
                     "plc.ConnectTimeout = " + connTime + ";\n" +
                     "plc.ReceiveTimeout = " + recvTime + ";\n" +
@@ -1641,6 +1928,16 @@ namespace NWPLC.DemoAvalonia.Controls
                 ctorArgs = "\"" + ip + "\", port: " + port + ", unitId: " + station;
                 bitAddr = "%M0"; wordAddr = "%MW0"; floatAddr = "%MW10"; strAddr = "%MW20";
             }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                string rackStr = (_txtRack?.Text ?? "0").Trim();
+                string slotStr = (_txtSlot?.Text ?? "1").Trim();
+                className = "NWSiemensS7Tcp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", rack: " + rackStr + ", slot: " + slotStr;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ConnectTimeout = " + connTime + ";\nplc.ReceiveTimeout = " + recvTime + "; // Default ByteOrder: EndianFormat.ABCD (S7 big-endian)";
+                bitAddr = "M0.0"; wordAddr = "MW100"; floatAddr = "MD200"; strAddr = "DB1.DBB20";
+                hasMultiSlaveExample = false;
+            }
 
             string plcDeclType = "IPlcClient";
             if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
@@ -1663,6 +1960,26 @@ namespace NWPLC.DemoAvalonia.Controls
                 "}\n\n" +
                 "await plc.DisconnectAsync();";
 
+            string stringReadBlock;
+            if (_protocolKey == "Siemens S7 Tcp")
+            {
+                stringReadBlock =
+                    "// --- STRING READ (S7 STRING: length = maximum characters, 2-byte [max][actual] header parsed by driver) ---\n" +
+                    "var rStr = await plc.ReadStringAsync(\"" + strAddr + "\", length: 20, encoding: Encoding.ASCII);\n\n" +
+                    "if (rStr.IsSuccess)\n{\n    Console.WriteLine(\"String: \" + rStr.Data);\n}\nelse\n{\n    Console.WriteLine(\"String Read Error: \" + rStr.ErrorMessage);\n}\n\n";
+            }
+            else
+            {
+                stringReadBlock =
+                    "// --- STRING READ (length = number of 16-bit registers to read) ---\n" +
+                    "// 1) 1 register = 1 character -> length: 5 reads up to 5 characters.\n" +
+                    "var rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\n" +
+                    "// 2) 1 register = 2 characters (non-swap) -> length: 5 reads up to 10 characters.\n" +
+                    "var rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\n" +
+                    "// 3) 1 register = 2 characters (swap) -> length: 5 reads up to 10 characters.\n" +
+                    "var rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\n\n";
+            }
+
             string readSnippet =
                 "// ==========================================================================\n" +
                 "// HOW TO READ DATA (" + _protocolKey + ")\n" +
@@ -1673,13 +1990,7 @@ namespace NWPLC.DemoAvalonia.Controls
                 "var rU16 = await plc.ReadUInt16Async(\"" + wordAddr + "\");\n" +
                 "var rI32 = await plc.ReadInt32Async(\"" + wordAddr + "\");\n" +
                 "var rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\n\n" +
-                "// --- STRING READ (length = number of 16-bit registers to read) ---\n" +
-                "// 1) 1 register = 1 character -> length: 5 reads up to 5 characters.\n" +
-                "var rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\n" +
-                "// 2) 1 register = 2 characters (non-swap) -> length: 5 reads up to 10 characters.\n" +
-                "var rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\n" +
-                "// 3) 1 register = 2 characters (swap) -> length: 5 reads up to 10 characters.\n" +
-                "var rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\n\n" +
+                stringReadBlock +
                 "if (rI16.IsSuccess)\n{\n    Console.WriteLine(\"Value: \" + rI16.Data);\n}\nelse\n{\n    Console.WriteLine(\"Error: \" + rI16.ErrorMessage);\n}\n\n" +
                 "// --- B. MULTIPLE / BATCH READ (always pass quantity: by name) ---\n" +
                 "var batchWords  = await plc.ReadInt16Async(\"" + wordAddr + "\", quantity: 10);\n" +
@@ -1689,7 +2000,34 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 readSnippet += "\n\n// --- C. MULTI-SLAVE OVERRIDE ---\nvar slave2Data = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 3, slaveId: 2);";
             }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                readSnippet +=
+                    "\n\n// --- C. MULTI-CPU READ (e.g., CPU No 2 -> DestinationModuleIo = 0x03E1) ---\n" +
+                    "plc.DestinationModuleIo = 0x03E1; // CPU 1 = 0x03E0, CPU 2 = 0x03E1, CPU 3 = 0x03E2, CPU 4 = 0x03E3\n" +
+                    "var cpu2Val = await plc.ReadInt16Async(\"" + wordAddr + "\");";
+            }
             _txtHowToRead.Text = readSnippet;
+
+            string stringWriteBlock;
+            if (_protocolKey == "Siemens S7 Tcp")
+            {
+                stringWriteBlock =
+                    "// --- STRING WRITE (S7 STRING: characterLength = capacity; header [max][actual] written, rest padded 0x00) ---\n" +
+                    "var wStr = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 20, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\n\n" +
+                    "if (!wStr.IsSuccess)\n{\n    Console.WriteLine(\"String Write Error: \" + wStr.ErrorMessage);\n}\n\n";
+            }
+            else
+            {
+                stringWriteBlock =
+                    "// --- STRING WRITE (characterLength = total PLC field width; remaining bytes padded with 0x00) ---\n" +
+                    "// 1) 1 register = 1 character -> characterLength: 5 writes 5 registers (read back with length: 5).\n" +
+                    "var wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\n" +
+                    "// 2) 1 register = 2 characters (non-swap) -> characterLength: 10 writes 5 registers (read back with length: 5).\n" +
+                    "var wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\n" +
+                    "// 3) 1 register = 2 characters (swap) -> characterLength: 10 writes 5 registers (read back with length: 5).\n" +
+                    "var wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\n\n";
+            }
 
             string writeSnippet =
                 "// ==========================================================================\n" +
@@ -1700,13 +2038,7 @@ namespace NWPLC.DemoAvalonia.Controls
                 "var wI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", 1234);\n" +
                 "var wI32 = await plc.WriteInt32Async(\"" + wordAddr + "\", 100000);\n" +
                 "var wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\n\n" +
-                "// --- STRING WRITE (characterLength = total PLC field width; remaining bytes padded with 0x00) ---\n" +
-                "// 1) 1 register = 1 character -> characterLength: 5 writes 5 registers (read back with length: 5).\n" +
-                "var wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\n" +
-                "// 2) 1 register = 2 characters (non-swap) -> characterLength: 10 writes 5 registers (read back with length: 5).\n" +
-                "var wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\n" +
-                "// 3) 1 register = 2 characters (swap) -> characterLength: 10 writes 5 registers (read back with length: 5).\n" +
-                "var wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\n\n" +
+                stringWriteBlock +
                 "// --- B. BATCH ARRAY WRITE ---\n" +
                 "var wArrBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", new bool[] { true, false, true });\n" +
                 "var wArrI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", new short[] { 10, 20, 30, 40 });";
@@ -1714,6 +2046,13 @@ namespace NWPLC.DemoAvalonia.Controls
             if (hasMultiSlaveExample)
             {
                 writeSnippet += "\n\n// --- C. MULTI-SLAVE OVERRIDE ---\nvar wSlave2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500, slaveId: 2);";
+            }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            {
+                writeSnippet +=
+                    "\n\n// --- C. MULTI-CPU WRITE (e.g., CPU No 2 -> DestinationModuleIo = 0x03E1) ---\n" +
+                    "plc.DestinationModuleIo = 0x03E1; // CPU 1 = 0x03E0, CPU 2 = 0x03E1, CPU 3 = 0x03E2, CPU 4 = 0x03E3\n" +
+                    "var wCpu2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500);";
             }
             _txtHowToWrite.Text = writeSnippet;
 
@@ -1734,6 +2073,24 @@ namespace NWPLC.DemoAvalonia.Controls
                 rows.Add(new[] { "Holding Register (4x)", "4x / 40001", "4x1, 40001", "Word / Float / String", "R/W", "FC03 Read, FC06/FC16 Write" });
                 rows.Add(new[] { "Holding Bit (4x.b)", "4x.bit", "4x1.5", "Bit (Bool)", "R/W", "Bit 0..15 in Holding Register" });
                 rows.Add(new[] { "Multi-Slave Prefix", "<id>#<addr>", "2#4x1, s=3;4x10", "Any", "R/W", "Route to specific RS-485 Slave ID" });
+            }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                rows.Add(new[] { "Coil (0x)", "0x / 00001", "0x1, 00001", "Bit (Bool)", "R/W", "FC01 Read, FC05/FC15 Write (RTU)" });
+                rows.Add(new[] { "Discrete Input (1x)", "1x / 10001", "1x1, 10001", "Bit (Bool)", "R", "FC02 Read Discrete Inputs (RTU)" });
+                rows.Add(new[] { "Input Register (3x)", "3x / 30001", "3x1, 30001", "Word / Float", "R", "FC04 Read Input Registers (RTU)" });
+                rows.Add(new[] { "Holding Register (4x)", "4x / 40001", "4x1, 40001", "Word / Float / String", "R/W", "FC03 Read, FC06/FC16 Write (RTU)" });
+                rows.Add(new[] { "Holding Bit (4x.b)", "4x.bit", "4x1.5", "Bit (Bool)", "R/W", "Bit 0..15 in Holding Register" });
+                rows.Add(new[] { "Multi-Slave Prefix", "<id>#<addr>", "2#4x1, s=3;4x10", "Any", "R/W", "Overrides serial Slave ID per request" });
+            }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                rows.Add(new[] { "Digital I/O", "X / Y", "X0, Y0", "Bit (Bool)", "R/W", "Direct simulator memory; X writes update the input source" });
+                rows.Add(new[] { "Bit Areas", "M/T/C/SM/S/LM", "M0, T0, C0, SM0, S0, LM0", "Bit (Bool)", "R/W", "Simulator bit memory" });
+                rows.Add(new[] { "Analog", "AI / AQ", "AI0, AQ0", "Word", "R/W", "Analog input and output memory" });
+                rows.Add(new[] { "Data Registers", "V/TV/CV/SV/LV", "V0, TV0, CV0, SV0, LV0", "Word / Float / String", "R/W", "Simulator word memory (ABCD)" });
+                rows.Add(new[] { "Register Bit", "V.bit", "V10.3", "Bit (Bool)", "R/W", "Bit 0..15 in a word" });
+                rows.Add(new[] { "Raw Address", "0..65535", "33280", "Word / Bit", "R/W", "Haiwell internal memory address" });
             }
             else if (_protocolKey.StartsWith("Haiwell", StringComparison.OrdinalIgnoreCase))
             {
@@ -1800,6 +2157,16 @@ namespace NWPLC.DemoAvalonia.Controls
                 rows.Add(new[] { "Data Register (D)", "D / D.bit", "D0, D100, D100.5", "Word / Bit / Float", "R/W", "General Data Registers" });
                 rows.Add(new[] { "Internal Relay (M)", "M", "M0, M100", "Bit (Bool)", "R/W", "Internal Auxiliary Relays" });
                 rows.Add(new[] { "Input / Output", "I / Q / X / Y", "I0, Q0", "Bit (Bool)", "R / R/W", "Digital Inputs & Outputs" });
+            }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                rows.Add(new[] { "Bit Memory (M)", "M / M.b", "M0.0, M10.3", "Bit (Bool)", "R/W", "Flag bits; bit 0..7 per byte" });
+                rows.Add(new[] { "Memory Byte/Word/DWord/LReal", "MB/MW/MD/ML", "MB0, MW100, MD200, ML300", "Byte / Word / Int32 / Float / 64-bit", "R/W", "Absolute memory area" });
+                rows.Add(new[] { "Input (I)", "I / IB/IW/ID/IL", "I0.0, IB0, IW0, ID0, IL0", "Bit / Byte / Word / DWord / LReal", "R", "Process image inputs" });
+                rows.Add(new[] { "Output (Q)", "Q / QB/QW/QD/QL", "Q0.0, QB0, QW0, QD0, QL0", "Bit / Byte / Word / DWord / LReal", "R/W", "Process image outputs" });
+                rows.Add(new[] { "Data Block (DB)", "DBn.DBB/DBW/DBD/DBL", "DB1.DBB0, DB1.DBW6, DB1.DBD8, DB1.DBL12", "Byte / Word / Int32 / Float / 64-bit", "R/W", "DB must be NON-optimized; enable PUT/GET" });
+                rows.Add(new[] { "Data Block Bit (DBX)", "DBn.DBXb.b", "DB1.DBX0.0, DB1.DBX10.2", "Bit (Bool)", "R/W", "Bit 0..7 inside DB byte" });
+                rows.Add(new[] { "S7 STRING", "DBn.DBBx", "DB1.DBB20", "String", "R/W", "Header [max][actual]; ReadString length = capacity" });
             }
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {

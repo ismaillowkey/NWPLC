@@ -9,6 +9,7 @@ using NWPLC.PlcLib.Keyence;
 using NWPLC.PlcLib.Modbus;
 using NWPLC.PlcLib.Omron;
 using NWPLC.PlcLib.Schneider;
+using NWPLC.PlcLib.Siemens;
 
 namespace NWPLC.Demo.Controls
 {
@@ -36,6 +37,11 @@ namespace NWPLC.Demo.Controls
         private TextBox? _txtStation;
         private TextBox? _txtDestNode;
         private TextBox? _txtSourceNode;
+        private TextBox? _txtNetworkNo;
+        private TextBox? _txtPcNo;
+        private TextBox? _txtCpuNo;
+        private TextBox? _txtRack;
+        private TextBox? _txtSlot;
         private ComboBox? _cmbDataFormat;
         private ComboBox? _cmbOmronModel;
         private ComboBox? _cmbIdecMode;
@@ -189,6 +195,10 @@ namespace NWPLC.Demo.Controls
             {
                 BuildModbusTcpConnectionPanel();
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                BuildModbusSerialConnectionPanel();
+            }
             else if (_protocolKey == "Haiwell Tcp")
             {
                 BuildHaiwellTcpConnectionPanel();
@@ -200,6 +210,10 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "Haiwell Serial Rtu")
             {
                 BuildHaiwellSerialConnectionPanel();
+            }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                BuildNetToHaiwellHappyConnectionPanel();
             }
             else if (_protocolKey == "Omron Fins Tcp")
             {
@@ -229,7 +243,7 @@ namespace NWPLC.Demo.Controls
             {
                 BuildMitsubishiFx3uEthernetConnectionPanel();
             }
-            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
                 BuildMitsubishiQj71EthernetConnectionPanel();
             }
@@ -256,6 +270,10 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {
                 BuildSchneiderTcpConnectionPanel();
+            }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                BuildSiemensS7ConnectionPanel();
             }
             else
             {
@@ -317,6 +335,116 @@ namespace NWPLC.Demo.Controls
             {
                 lblIp, _txtIp, lblPort, _txtPort, lblSlave, _txtStation,
                 lblConn, _txtConnTime, lblRecv, _txtRecvTime,
+                lblFormat, _cmbDataFormat, _chkAddressFromZero, _chkAutoReconnect
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 1B. Modbus RTU Serial: COM Port, BaudRate (default 9600), DataBits (8), Parity (None), StopBits (One), Slave ID (1), Recv-Time, ByteOrder, Zero-Based Addressing, AutoReconnect.
+        /// </summary>
+        private void BuildModbusSerialConnectionPanel()
+        {
+            Label lblCom = new Label { Text = "COM Port:", Location = new Point(12, 13), AutoSize = true };
+            _cmbComPort = new ComboBox
+            {
+                Location = new Point(78, 10),
+                Width = 86,
+                DropDownStyle = ComboBoxStyle.DropDown
+            };
+            string[] ports = SerialPort.GetPortNames();
+            if (ports.Length > 0)
+            {
+                _cmbComPort.Items.AddRange(ports);
+                _cmbComPort.SelectedIndex = 0;
+            }
+            else
+            {
+                _cmbComPort.Items.AddRange(new object[] { "COM1", "COM2", "COM3", "COM4" });
+                _cmbComPort.SelectedIndex = 0;
+            }
+
+            Label lblBaud = new Label { Text = "BaudRate:", Location = new Point(176, 13), AutoSize = true };
+            _cmbBaudRate = new ComboBox
+            {
+                Location = new Point(240, 10),
+                Width = 76,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbBaudRate.Items.AddRange(new object[] { "4800", "9600", "19200", "38400", "57600", "115200" });
+            _cmbBaudRate.SelectedItem = "9600";
+
+            Label lblDataBits = new Label { Text = "DataBits:", Location = new Point(328, 13), AutoSize = true };
+            _cmbDataBits = new ComboBox
+            {
+                Location = new Point(384, 10),
+                Width = 46,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbDataBits.Items.AddRange(new object[] { "7", "8" });
+            _cmbDataBits.SelectedItem = "8";
+
+            Label lblParity = new Label { Text = "Parity:", Location = new Point(442, 13), AutoSize = true };
+            _cmbParity = new ComboBox
+            {
+                Location = new Point(484, 10),
+                Width = 68,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbParity.Items.AddRange(new object[] { "None", "Even", "Odd" });
+            _cmbParity.SelectedItem = "None";
+
+            Label lblStop = new Label { Text = "StopBits:", Location = new Point(562, 13), AutoSize = true };
+            _cmbStopBits = new ComboBox
+            {
+                Location = new Point(618, 10),
+                Width = 60,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbStopBits.Items.AddRange(new object[] { "One", "Two" });
+            _cmbStopBits.SelectedItem = "One";
+
+            CreateConnectDisconnectButtons(694, 8);
+
+            Label lblStation = new Label { Text = "Slave ID:", Location = new Point(12, 46), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(82, 43), Width = 44, Text = "1" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(140, 46), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(236, 43), Width = 54, Text = "3000" };
+
+            Label lblFormat = new Label { Text = "ByteOrder (32/64-bit):", Location = new Point(304, 46), AutoSize = true };
+            _cmbDataFormat = new ComboBox
+            {
+                Location = new Point(434, 43),
+                Width = 76,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbDataFormat.Items.AddRange(new object[] { "CDAB", "ABCD", "BADC", "DCBA" });
+            _cmbDataFormat.SelectedItem = "CDAB";
+            _cmbDataFormat.SelectedIndexChanged += CmbDataFormat_SelectedIndexChanged;
+
+            _chkAddressFromZero = new CheckBox
+            {
+                Text = "Zero-Based Addressing (0-based)",
+                Location = new Point(528, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(742, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblCom, _cmbComPort, lblBaud, _cmbBaudRate, lblDataBits, _cmbDataBits,
+                lblParity, _cmbParity, lblStop, _cmbStopBits,
+                lblStation, _txtStation, lblRecv, _txtRecvTime,
                 lblFormat, _cmbDataFormat, _chkAddressFromZero, _chkAutoReconnect
             });
 
@@ -625,6 +753,30 @@ namespace NWPLC.Demo.Controls
             });
         }
 
+        private void BuildNetToHaiwellHappyConnectionPanel()
+        {
+            CreateConnectDisconnectButtons(12, 8);
+
+            _lblSimStatus = new Label
+            {
+                Text = "Status: Disconnected",
+                Location = new Point(214, 13),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.Firebrick
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Namespace: NetToHaiwellHappy.Core (HaiwellSimulatorEngine) - Direct local HaiwellHappy attach (No IP/Port required)",
+                Location = new Point(12, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[] { _lblSimStatus, lblInfo });
+        }
+
         /// <summary>
         /// 3E-2. Mitsubishi FX5U Ethernet (MC Protocol 3E Binary over TCP): IP (192.168.0.10), Port (5007), Conn-Time, Recv-Time, ByteOrder, AutoReconnect.
         /// </summary>
@@ -724,11 +876,21 @@ namespace NWPLC.Demo.Controls
         /// </summary>
         private void BuildMitsubishiQj71EthernetConnectionPanel()
         {
+            _pnlConnection.Height = 110;
+
             Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
             _txtIp = new TextBox { Location = new Point(82, 10), Width = 130, Text = "192.168.0.10" };
 
-            Label lblPort = new Label { Text = "MC 3E Port:", Location = new Point(226, 13), AutoSize = true };
-            _txtPort = new TextBox { Location = new Point(302, 10), Width = 58, Text = "5000" };
+            string portLabelText = "MC 3E Port:";
+            string defaultPortText = "5000";
+            if (_protocolKey == "MELSEC-Q EasySocket")
+            {
+                portLabelText = "Port:";
+                defaultPortText = "5007";
+            }
+
+            Label lblPort = new Label { Text = portLabelText, Location = new Point(226, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(302, 10), Width = 58, Text = defaultPortText };
 
             Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(374, 13), AutoSize = true };
             _txtConnTime = new TextBox { Location = new Point(474, 10), Width = 54, Text = "3000" };
@@ -758,12 +920,57 @@ namespace NWPLC.Demo.Controls
                 AutoSize = true,
                 Checked = false
             };
-            _chkUseUdp.CheckedChanged += (s, e) => PopulateHowToTabs();
+            _chkUseUdp.CheckedChanged += (s, e) =>
+            {
+                if (_protocolKey == "MELSEC-Q EasySocket" && _txtPort != null)
+                {
+                    if (_chkUseUdp.Checked && _txtPort.Text == "5007")
+                    {
+                        _txtPort.Text = "5006";
+                    }
+                    else if (!_chkUseUdp.Checked && _txtPort.Text == "5006")
+                    {
+                        _txtPort.Text = "5007";
+                    }
+                }
+                PopulateHowToTabs();
+            };
+
+            Label lblNet = new Label { Text = "Network No:", Location = new Point(12, 79), AutoSize = true };
+            _txtNetworkNo = new TextBox
+            {
+                Location = new Point(90, 76),
+                Width = 48,
+                Text = "0"
+            };
+            _txtNetworkNo.TextChanged += (s, e) => PopulateHowToTabs();
+
+            Label lblPc = new Label { Text = "PC / Station:", Location = new Point(150, 79), AutoSize = true };
+            _txtPcNo = new TextBox
+            {
+                Location = new Point(230, 76),
+                Width = 48,
+                Text = "FF"
+            };
+            _txtPcNo.TextChanged += (s, e) => PopulateHowToTabs();
+
+            Label lblCpu = new Label { Text = "CPU No:", Location = new Point(290, 79), AutoSize = true };
+            _txtCpuNo = new TextBox
+            {
+                Location = new Point(346, 76),
+                Width = 48,
+                Text = "1"
+            };
+            _txtCpuNo.TextChanged += (s, e) => PopulateHowToTabs();
 
             string qInfoText = "Protocol: QJ71E71 MC 3E Binary (TCP / UDP, Hex X/Y/B/W, Default Port 5000)";
             if (_protocolKey == "MELSEC-Q Ethernet")
             {
                 qInfoText = "Protocol: MELSEC-Q Built-in Ethernet MC 3E Binary (TCP / UDP, Hex X/Y/B/W, Default Port 5000)";
+            }
+            else if (_protocolKey == "MELSEC-Q EasySocket")
+            {
+                qInfoText = "Protocol: MELSEC-Q EasySocket (TCP 5007 / UDP 5006, D/W/M/X/Y + Motion #)";
             }
 
             Label lblInfo = new Label
@@ -777,8 +984,99 @@ namespace NWPLC.Demo.Controls
             _pnlConnection.Controls.AddRange(new Control[]
             {
                 lblIp, _txtIp, lblPort, _txtPort, lblConn, _txtConnTime, lblRecv, _txtRecvTime,
-                lblFmt, _cmbDataFormat, _chkAutoReconnect, _chkUseUdp, lblInfo
+                lblFmt, _cmbDataFormat, _chkAutoReconnect, _chkUseUdp, lblInfo,
+                lblNet, _txtNetworkNo, lblPc, _txtPcNo, lblCpu, _txtCpuNo
             });
+        }
+
+        private static byte ResolveNetworkNumber(string? networkText)
+        {
+            if (string.IsNullOrWhiteSpace(networkText))
+            {
+                return 0;
+            }
+
+            string trimmed = networkText.Trim();
+            if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                string hexPart = trimmed.Substring(2);
+                byte hexValue;
+                if (byte.TryParse(
+                    hexPart,
+                    System.Globalization.NumberStyles.HexNumber,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out hexValue))
+                {
+                    return hexValue;
+                }
+
+                return 0;
+            }
+
+            byte decimalValue;
+            if (byte.TryParse(
+                trimmed,
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out decimalValue))
+            {
+                return decimalValue;
+            }
+
+            return 0;
+        }
+
+        private static byte ResolvePcNumber(string? pcText)
+        {
+            if (string.IsNullOrWhiteSpace(pcText))
+            {
+                return 0xFF;
+            }
+
+            string trimmed = pcText.Trim();
+            if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                trimmed = trimmed.Substring(2);
+            }
+
+            byte hexValue;
+            if (byte.TryParse(
+                trimmed,
+                System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out hexValue))
+            {
+                return hexValue;
+            }
+
+            return 0xFF;
+        }
+
+        private static ushort ResolveDestinationModuleIoFromCpuNo(string? cpuText)
+        {
+            if (string.IsNullOrWhiteSpace(cpuText))
+            {
+                return 0x03FF;
+            }
+
+            int cpuNo;
+            if (!int.TryParse(cpuText.Trim(), out cpuNo))
+            {
+                return 0x03FF;
+            }
+
+            if (cpuNo <= 0)
+            {
+                return 0x03FF;
+            }
+
+            int ioAddress = 0x03E0 + (cpuNo - 1);
+            if (ioAddress > 0x03FE)
+            {
+                return 0x03FF;
+            }
+
+            return (ushort)ioAddress;
         }
 
         /// <summary>
@@ -920,6 +1218,57 @@ namespace NWPLC.Demo.Controls
             _pnlConnection.Controls.AddRange(new Control[]
             {
                 lblIp, _txtIp, lblPort, _txtPort, lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
+        /// <summary>
+        /// 7. Siemens S7-1200/1500 (S7comm over ISO-on-TCP, Port 102): IP, Port, Rack, Slot, Conn-Time, Recv-Time, AutoReconnect.
+        /// Absolute addressing only (I, Q, M, DB). DB targets must be non-optimized in TIA Portal.
+        /// </summary>
+        private void BuildSiemensS7ConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 120, Text = "192.168.0.1" };
+
+            Label lblPort = new Label { Text = "Port:", Location = new Point(214, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(248, 10), Width = 54, Text = "102" };
+
+            Label lblRack = new Label { Text = "Rack:", Location = new Point(314, 13), AutoSize = true };
+            _txtRack = new TextBox { Location = new Point(354, 10), Width = 34, Text = "0" };
+
+            Label lblSlot = new Label { Text = "Slot:", Location = new Point(396, 13), AutoSize = true };
+            _txtSlot = new TextBox { Location = new Point(430, 10), Width = 34, Text = "1" };
+
+            Label lblConn = new Label { Text = "Conn-Time (ms):", Location = new Point(474, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(574, 10), Width = 54, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(640, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(736, 10), Width = 54, Text = "3000" };
+
+            CreateConnectDisconnectButtons(808, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Siemens S7-1200/1500 S7comm over ISO-on-TCP (Port 102) - Absolute I/Q/M/DB addressing, DB must be NON-optimized",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblRack, _txtRack, lblSlot, _txtSlot,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
             });
 
             AttachLiveSnippetUpdateEvents();
@@ -1216,6 +1565,20 @@ namespace NWPLC.Demo.Controls
                 defaultWriteAddr = "4x1";
                 supportsSlaveOverride = true;
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                exampleAddr = "4x1  (or 0x1, 1x1, 3x1, 4x1.5, 2#4x1, s=2;4x1)";
+                defaultReadAddr = "4x1";
+                defaultWriteAddr = "4x1";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                exampleAddr = "M0  (or X0, Y0, V0, V10.3, AI0, TV0, 33280)";
+                defaultReadAddr = "M0";
+                defaultWriteAddr = "M0";
+                supportsSlaveOverride = false;
+            }
             else if (_protocolKey.StartsWith("Haiwell", StringComparison.OrdinalIgnoreCase))
             {
                 exampleAddr = "M0  (or V0, V100, V100.5, X0, Y0, SV0, 2#V100)";
@@ -1251,9 +1614,16 @@ namespace NWPLC.Demo.Controls
                 defaultWriteAddr = "D0";
                 supportsSlaveOverride = false;
             }
-            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
-                exampleAddr = "D0  (or D100.5, M0, L0, F0, V0, X1F, Y1F, B1F, W1F, R0, ZR0, SM400, SD0)";
+                if (_protocolKey == "MELSEC-Q EasySocket")
+                {
+                    exampleAddr = "D0  (or #0, D100.5, M0, L0, F0, V0, X1F, Y1F, B1F, W1F, R0, ZR0, SM400, SD0)";
+                }
+                else
+                {
+                    exampleAddr = "D0  (or D100.5, M0, L0, F0, V0, X1F, Y1F, B1F, W1F, R0, ZR0, SM400, SD0)";
+                }
                 defaultReadAddr = "D0";
                 defaultWriteAddr = "D0";
                 supportsSlaveOverride = false;
@@ -1292,6 +1662,13 @@ namespace NWPLC.Demo.Controls
                 defaultReadAddr = "%MW0";
                 defaultWriteAddr = "%MW0";
                 supportsSlaveOverride = true;
+            }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                exampleAddr = "MW100  (or M0.0, I0.1, Q0.0, MB0, DB1.DBW0, DB1.DBX0.0)";
+                defaultReadAddr = "MW100";
+                defaultWriteAddr = "MW100";
+                supportsSlaveOverride = false;
             }
 
             _lblBannerInfo.Text = "Protocols: " + _protocolKey + "      |   Supported Address: " + exampleAddr;
@@ -1352,6 +1729,11 @@ namespace NWPLC.Demo.Controls
             if (_plcClient is NetToCXSim.Core.OmronSimulatorEngine sim && sim.IsConnected)
             {
                 _lblSimStatus.Text = "Status: Connected (" + sim.DetectedCpuType + ", PID: " + sim.ProcessId + ")";
+                _lblSimStatus.ForeColor = Color.ForestGreen;
+            }
+            else if (_plcClient is NetToHaiwellHappy.Core.HaiwellSimulatorEngine haiwellSim && haiwellSim.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (" + haiwellSim.DetectedCpuType + ", PID: " + haiwellSim.ProcessId + ")";
                 _lblSimStatus.ForeColor = Color.ForestGreen;
             }
             else if (_plcClient is NetToGXSim2.Core.GxSimulatorEngine gx2 && gx2.IsConnected)
@@ -1468,6 +1850,44 @@ namespace NWPLC.Demo.Controls
                 client = new NWModbusTcp(ip, port, station, zeroBased, autoReconnect);
                 client.ByteOrder = GetSelectedEndianFormat();
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                string com = "COM1";
+                if (_cmbComPort != null)
+                {
+                    com = _cmbComPort.Text.Trim();
+                }
+
+                int baud = 9600;
+                if (_cmbBaudRate != null)
+                {
+                    int.TryParse(_cmbBaudRate.Text, out baud);
+                }
+
+                int dataBits = 8;
+                if (_cmbDataBits != null)
+                {
+                    int.TryParse(_cmbDataBits.Text, out dataBits);
+                }
+
+                Parity parity = Parity.None;
+                if (_cmbParity != null)
+                {
+                    parity = (Parity)Enum.Parse(typeof(Parity), _cmbParity.Text);
+                }
+
+                StopBits stopBits = StopBits.One;
+                if (_cmbStopBits != null)
+                {
+                    stopBits = (StopBits)Enum.Parse(typeof(StopBits), _cmbStopBits.Text);
+                }
+
+                bool zeroBased = _chkAddressFromZero != null && _chkAddressFromZero.Checked;
+                NWModbusSerial serialClient = new NWModbusSerial(
+                    com, baud, station, parity, dataBits, stopBits, zeroBased, autoReconnect);
+                serialClient.ByteOrder = GetSelectedEndianFormat();
+                client = serialClient;
+            }
             else if (_protocolKey == "Haiwell Tcp")
             {
                 client = new NWHaiwellTcp(ip, port, station, autoReconnect);
@@ -1566,6 +1986,11 @@ namespace NWPLC.Demo.Controls
                 client = new NetToCXSim.Core.OmronSimulatorEngine();
                 client.AutoReconnect = autoReconnect;
             }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                client = new NetToHaiwellHappy.Core.HaiwellSimulatorEngine();
+                client.AutoReconnect = autoReconnect;
+            }
             else if (_protocolKey == "FX5U Ethernet")
             {
                 client = new NWMitsubishiFX5UEthernet(ip, port, autoReconnect);
@@ -1574,23 +1999,44 @@ namespace NWPLC.Demo.Controls
             {
                 client = new NWMitsubishiFX3UEthernet(ip, port, autoReconnect);
             }
-            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
                 bool isUdp = false;
                 if (_chkUseUdp != null && _chkUseUdp.Checked)
                 {
                     isUdp = true;
                 }
-                if (_protocolKey == "MELSEC-Q Ethernet")
+                byte networkNo = ResolveNetworkNumber(_txtNetworkNo?.Text);
+                byte pcNo = ResolvePcNumber(_txtPcNo?.Text);
+                ushort destModuleIo = ResolveDestinationModuleIoFromCpuNo(_txtCpuNo?.Text);
+                if (_protocolKey == "MELSEC-Q EasySocket")
+                {
+                    NWMitsubishiEasySocket easyClient = new NWMitsubishiEasySocket(
+                        ip,
+                        port,
+                        useUdp: isUdp,
+                        networkNumber: networkNo,
+                        pcNumber: pcNo,
+                        destinationModuleIo: destModuleIo,
+                        autoReconnect: autoReconnect);
+                    client = easyClient;
+                }
+                else if (_protocolKey == "MELSEC-Q Ethernet")
                 {
                     NWMitsubishiMelsecQ qClient = new NWMitsubishiMelsecQ(ip, port, autoReconnect);
                     qClient.UseUDP = isUdp;
+                    qClient.NetworkNumber = networkNo;
+                    qClient.PcNumber = pcNo;
+                    qClient.DestinationModuleIo = destModuleIo;
                     client = qClient;
                 }
                 else
                 {
                     NWMitsubishiQJ71E71Ethernet qClient = new NWMitsubishiQJ71E71Ethernet(ip, port, autoReconnect);
                     qClient.UseUDP = isUdp;
+                    qClient.NetworkNumber = networkNo;
+                    qClient.PcNumber = pcNo;
+                    qClient.DestinationModuleIo = destModuleIo;
                     client = qClient;
                 }
             }
@@ -1635,6 +2081,22 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "Schneider M251 Tcp")
             {
                 client = new NWSchneiderM251Tcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                int rack = 0;
+                if (_txtRack != null)
+                {
+                    int.TryParse(_txtRack.Text.Trim(), out rack);
+                }
+
+                int slot = 1;
+                if (_txtSlot != null)
+                {
+                    int.TryParse(_txtSlot.Text.Trim(), out slot);
+                }
+
+                client = new NWSiemensS7Tcp(ip, port, rack, slot, autoReconnect);
             }
             else
             {
@@ -1869,6 +2331,40 @@ namespace NWPLC.Demo.Controls
                 strAddr = "4x20";
                 hasMultiSlaveExample = true;
             }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                string com = "COM1";
+                if (_cmbComPort != null) com = _cmbComPort.Text.Trim();
+                string baud = "9600";
+                if (_cmbBaudRate != null) baud = _cmbBaudRate.Text;
+                string dBits = "8";
+                if (_cmbDataBits != null) dBits = _cmbDataBits.Text;
+                string par = "None";
+                if (_cmbParity != null) par = _cmbParity.Text;
+                string sBits = "One";
+                if (_cmbStopBits != null) sBits = _cmbStopBits.Text;
+                string zeroBasedStr = "false";
+                if (_chkAddressFromZero != null && _chkAddressFromZero.Checked)
+                {
+                    zeroBasedStr = "true";
+                }
+                string endianStr = "CDAB";
+                if (_cmbDataFormat != null && _cmbDataFormat.SelectedItem != null)
+                {
+                    endianStr = _cmbDataFormat.SelectedItem.ToString() ?? "CDAB";
+                }
+
+                className = "NWModbusSerial";
+                ctorArgs = "\"" + com + "\", baudRate: " + baud + ", slaveId: " + station +
+                    ", Parity." + par + ", dataBits: " + dBits + ", StopBits." + sBits +
+                    ", zeroBasedAddressing: " + zeroBasedStr + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ReceiveTimeout = " + recvTime + ";\r\nplc.ByteOrder = EndianFormat." + endianStr + ";";
+                bitAddr = "0x1";
+                wordAddr = "4x1";
+                floatAddr = "4x10";
+                strAddr = "4x20";
+                hasMultiSlaveExample = true;
+            }
             else if (_protocolKey == "Haiwell Tcp")
             {
                 className = "NWHaiwellTcp";
@@ -1987,6 +2483,17 @@ namespace NWPLC.Demo.Controls
                 strAddr = "D20";
                 hasMultiSlaveExample = false;
             }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                className = "NetToHaiwellHappy.Core.HaiwellSimulatorEngine";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "M0";
+                wordAddr = "V0";
+                floatAddr = "V10";
+                strAddr = "V20";
+                hasMultiSlaveExample = false;
+            }
             else if (_protocolKey == "FX5U Ethernet")
             {
                 string fxByteOrder = "ABCD";
@@ -2019,7 +2526,7 @@ namespace NWPLC.Demo.Controls
                 strAddr = "D20";
                 hasMultiSlaveExample = false;
             }
-            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
                 string qByteOrder = "ABCD";
                 if (_cmbDataFormat != null && !string.IsNullOrWhiteSpace(_cmbDataFormat.Text))
@@ -2031,7 +2538,11 @@ namespace NWPLC.Demo.Controls
                 {
                     isUdpStr = "true";
                 }
-                if (_protocolKey == "MELSEC-Q Ethernet")
+                if (_protocolKey == "MELSEC-Q EasySocket")
+                {
+                    className = "NWMitsubishiEasySocket";
+                }
+                else if (_protocolKey == "MELSEC-Q Ethernet")
                 {
                     className = "NWMitsubishiMelsecQ";
                 }
@@ -2039,11 +2550,15 @@ namespace NWPLC.Demo.Controls
                 {
                     className = "NWMitsubishiQJ71E71Ethernet";
                 }
+                byte networkNo = ResolveNetworkNumber(_txtNetworkNo?.Text);
+                byte pcNo = ResolvePcNumber(_txtPcNo?.Text);
+                ushort destIo = ResolveDestinationModuleIoFromCpuNo(_txtCpuNo?.Text);
                 ctorArgs = "\"" + ip + "\", port: " + port;
                 extraProps =
                     "plc.UseUDP = " + isUdpStr + "; // false = TCP, true = UDP\r\n" +
-                    "plc.NetworkNumber = 0;\r\n" +
-                    "plc.PcNumber = 0xFF;\r\n" +
+                    "plc.NetworkNumber = " + networkNo + ";\r\n" +
+                    "plc.PcNumber = 0x" + pcNo.ToString("X2") + ";\r\n" +
+                    "plc.DestinationModuleIo = 0x" + destIo.ToString("X4") + ";\r\n" +
                     "plc.AutoReconnect = " + autoRecStr + ";\r\n" +
                     "plc.ConnectTimeout = " + connTime + ";\r\n" +
                     "plc.ReceiveTimeout = " + recvTime + ";\r\n" +
@@ -2142,10 +2657,33 @@ namespace NWPLC.Demo.Controls
                 strAddr = "%MW20";
                 hasMultiSlaveExample = true;
             }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                int rackVal = 0;
+                if (_txtRack != null)
+                {
+                    int.TryParse(_txtRack.Text.Trim(), out rackVal);
+                }
+
+                int slotVal = 1;
+                if (_txtSlot != null)
+                {
+                    int.TryParse(_txtSlot.Text.Trim(), out slotVal);
+                }
+
+                className = "NWSiemensS7Tcp";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", rack: " + rackVal + ", slot: " + slotVal + ", autoReconnect: " + autoRecStr;
+                extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + "; // Default ByteOrder: EndianFormat.ABCD (S7 big-endian)";
+                bitAddr = "M0.0";
+                wordAddr = "MW100";
+                floatAddr = "MD200";
+                strAddr = "DB1.DBB20";
+                hasMultiSlaveExample = false;
+            }
 
             // 1. Connect Tab Content
             string plcDeclType = "IPlcClient";
-            if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
                 plcDeclType = "var";
             }
@@ -2168,6 +2706,42 @@ namespace NWPLC.Demo.Controls
                 "plc.Disconnect();";
 
             // 2. Read Tab Content
+            string stringReadBlock;
+            if (_protocolKey == "Siemens S7 Tcp")
+            {
+                stringReadBlock =
+                    "// --- STRING READ (S7 STRING: length = maximum characters, 2-byte [max][actual] header parsed by driver) ---\r\n" +
+                    "PlcResult<string> rStr = await plc.ReadStringAsync(\"" + strAddr + "\", length: 20, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "if (rStr.IsSuccess)\r\n" +
+                    "{\r\n" +
+                    "    Console.WriteLine(\"String: \" + rStr.Data);\r\n" +
+                    "}\r\n" +
+                    "else\r\n" +
+                    "{\r\n" +
+                    "    Console.WriteLine(\"String Read Error: \" + rStr.ErrorMessage);\r\n" +
+                    "}\r\n\r\n";
+            }
+            else
+            {
+                stringReadBlock =
+                    "// --- STRING READ (length = number of 16-bit registers to read) ---\r\n" +
+                    "// Example: start at " + strAddr + " with length: 5 reads 5 consecutive 16-bit registers.\r\n" +
+                    "// 1) 1 register = 1 character -> length: 5 reads up to 5 characters (high byte of each register).\r\n" +
+                    "PlcResult<string> rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
+                    "// 2) 1 register = 2 characters (non-swap, high byte then low byte) -> length: 5 reads up to 10 characters.\r\n" +
+                    "PlcResult<string> rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
+                    "// 3) 1 register = 2 characters (swap, low byte then high byte) -> length: 5 reads up to 10 characters.\r\n" +
+                    "PlcResult<string> rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "if (rStr2ChSwap.IsSuccess)\r\n" +
+                    "{\r\n" +
+                    "    Console.WriteLine(\"String: \" + rStr2ChSwap.Data);\r\n" +
+                    "}\r\n" +
+                    "else\r\n" +
+                    "{\r\n" +
+                    "    Console.WriteLine(\"String Read Error: \" + rStr2ChSwap.ErrorMessage);\r\n" +
+                    "}\r\n\r\n";
+            }
+
             string readSnippet =
                 "// ==========================================================================\r\n" +
                 "// HOW TO READ DATA (" + _protocolKey + ")\r\n" +
@@ -2179,22 +2753,7 @@ namespace NWPLC.Demo.Controls
                 "PlcResult<ushort> rU16 = await plc.ReadUInt16Async(\"" + wordAddr + "\");\r\n" +
                 "PlcResult<int>    rI32 = await plc.ReadInt32Async(\"" + wordAddr + "\");\r\n" +
                 "PlcResult<float>  rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\r\n\r\n" +
-                "// --- STRING READ (length = number of 16-bit registers to read) ---\r\n" +
-                "// Example: start at " + strAddr + " with length: 5 reads 5 consecutive 16-bit registers.\r\n" +
-                "// 1) 1 register = 1 character -> length: 5 reads up to 5 characters (high byte of each register).\r\n" +
-                "PlcResult<string> rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
-                "// 2) 1 register = 2 characters (non-swap, high byte then low byte) -> length: 5 reads up to 10 characters.\r\n" +
-                "PlcResult<string> rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
-                "// 3) 1 register = 2 characters (swap, low byte then high byte) -> length: 5 reads up to 10 characters.\r\n" +
-                "PlcResult<string> rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
-                "if (rStr2ChSwap.IsSuccess)\r\n" +
-                "{\r\n" +
-                "    Console.WriteLine(\"String: \" + rStr2ChSwap.Data);\r\n" +
-                "}\r\n" +
-                "else\r\n" +
-                "{\r\n" +
-                "    Console.WriteLine(\"String Read Error: \" + rStr2ChSwap.ErrorMessage);\r\n" +
-                "}\r\n\r\n" +
+                stringReadBlock +
                 "if (rI16.IsSuccess)\r\n" +
                 "{\r\n" +
                 "    Console.WriteLine(\"Value: \" + rI16.Data);\r\n" +
@@ -2213,10 +2772,44 @@ namespace NWPLC.Demo.Controls
                     "\r\n\r\n// --- C. MULTI-SLAVE / STATION OVERRIDE READ (Optional slaveId) ---\r\n" +
                     "PlcResult<float[]> slave2Data  = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 3, slaveId: 2);";
             }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
+            {
+                readSnippet +=
+                    "\r\n\r\n// --- C. MULTI-CPU READ (e.g., CPU No 2 -> DestinationModuleIo = 0x03E1) ---\r\n" +
+                    "plc.DestinationModuleIo = 0x03E1; // CPU 1 = 0x03E0, CPU 2 = 0x03E1, CPU 3 = 0x03E2, CPU 4 = 0x03E3\r\n" +
+                    "var cpu2Val = await plc.ReadInt16Async(\"" + wordAddr + "\");";
+            }
 
             _txtHowToRead.Text = readSnippet;
 
             // 3. Write Tab Content
+            string stringWriteBlock;
+            if (_protocolKey == "Siemens S7 Tcp")
+            {
+                stringWriteBlock =
+                    "// --- STRING WRITE (S7 STRING: characterLength = capacity in characters; header [max][actual] auto-written, rest padded 0x00) ---\r\n" +
+                    "PlcResult wStr = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 20, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "if (!wStr.IsSuccess)\r\n" +
+                    "{\r\n" +
+                    "    Console.WriteLine(\"String Write Error: \" + wStr.ErrorMessage);\r\n" +
+                    "}\r\n\r\n";
+            }
+            else
+            {
+                stringWriteBlock =
+                    "// --- STRING WRITE (characterLength = total PLC field width in characters; remaining bytes padded with 0x00) ---\r\n" +
+                    "// 1) 1 register = 1 character -> characterLength: 5 writes 5 registers (read back with length: 5).\r\n" +
+                    "PlcResult wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
+                    "// 2) 1 register = 2 characters (non-swap, high byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
+                    "PlcResult wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
+                    "// 3) 1 register = 2 characters (swap, low byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
+                    "PlcResult wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "if (!wStr2ChSwap.IsSuccess)\r\n" +
+                    "{\r\n" +
+                    "    Console.WriteLine(\"String Write Error: \" + wStr2ChSwap.ErrorMessage);\r\n" +
+                    "}\r\n\r\n";
+            }
+
             string writeSnippet =
                 "// ==========================================================================\r\n" +
                 "// HOW TO WRITE DATA (" + _protocolKey + ")\r\n" +
@@ -2227,17 +2820,7 @@ namespace NWPLC.Demo.Controls
                 "PlcResult wI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", 1234);\r\n" +
                 "PlcResult wI32 = await plc.WriteInt32Async(\"" + wordAddr + "\", 100000);\r\n" +
                 "PlcResult wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\r\n\r\n" +
-                "// --- STRING WRITE (characterLength = total PLC field width in characters; remaining bytes padded with 0x00) ---\r\n" +
-                "// 1) 1 register = 1 character -> characterLength: 5 writes 5 registers (read back with length: 5).\r\n" +
-                "PlcResult wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
-                "// 2) 1 register = 2 characters (non-swap, high byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
-                "PlcResult wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
-                "// 3) 1 register = 2 characters (swap, low byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
-                "PlcResult wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
-                "if (!wStr2ChSwap.IsSuccess)\r\n" +
-                "{\r\n" +
-                "    Console.WriteLine(\"String Write Error: \" + wStr2ChSwap.ErrorMessage);\r\n" +
-                "}\r\n\r\n" +
+                stringWriteBlock +
                 "if (!wI16.IsSuccess)\r\n" +
                 "{\r\n" +
                 "    Console.WriteLine(\"Write Error: \" + wI16.ErrorMessage);\r\n" +
@@ -2252,6 +2835,13 @@ namespace NWPLC.Demo.Controls
                 writeSnippet +=
                     "\r\n\r\n// --- C. MULTI-SLAVE / STATION OVERRIDE WRITE (Optional slaveId) ---\r\n" +
                     "PlcResult wSlave2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500, slaveId: 2);";
+            }
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
+            {
+                writeSnippet +=
+                    "\r\n\r\n// --- C. MULTI-CPU WRITE (e.g., CPU No 2 -> DestinationModuleIo = 0x03E1) ---\r\n" +
+                    "plc.DestinationModuleIo = 0x03E1; // CPU 1 = 0x03E0, CPU 2 = 0x03E1, CPU 3 = 0x03E2, CPU 4 = 0x03E3\r\n" +
+                    "var wCpu2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500);";
             }
 
             _txtHowToWrite.Text = writeSnippet;
@@ -2273,6 +2863,25 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Holding Register (4x)", "4x / 40001 / D", "4x1, 40001, 100", "Word / Float / Int32 / String", "Read / Write", "FC03 Read, FC06/FC16 Write Holding Registers");
                 _dgvAddressList.Rows.Add("Holding Register Bit (4x.b)", "4x_Bit / 4x.bit", "4x1.5, 40001.0", "Bit (Bool)", "Read / Write", "Safe Read-Modify-Write bit 0..15 in Holding Register");
                 _dgvAddressList.Rows.Add("Multi-Slave Prefix", "<slave>#<addr> / s=<slave>;<addr>", "2#4x1, s=3;4x10", "Any Bit / Word", "Read / Write", "Routes request to specific RS485 Slave ID via Gateway");
+            }
+            else if (_protocolKey == "Modbus Serial Rtu")
+            {
+                _dgvAddressList.Rows.Add("Coil (0x)", "0x / 00001", "0x1, 00001", "Bit (Bool)", "Read / Write", "FC01 Read Coils, FC05/FC15 Write Coils (RTU)");
+                _dgvAddressList.Rows.Add("Discrete Input (1x)", "1x / 10001", "1x1, 10001", "Bit (Bool)", "Read Only", "FC02 Read Discrete Inputs (RTU)");
+                _dgvAddressList.Rows.Add("Input Register (3x)", "3x / 30001", "3x1, 30001", "Word / Float / Int32", "Read Only", "FC04 Read Input Registers (RTU)");
+                _dgvAddressList.Rows.Add("Input Register Bit (3x.b)", "3x_Bit / 3x.bit", "3x1.0, 3x10.15", "Bit (Bool)", "Read Only", "Bit 0..15 extraction inside Input Register");
+                _dgvAddressList.Rows.Add("Holding Register (4x)", "4x / 40001 / D", "4x1, 40001, 100", "Word / Float / Int32 / String", "Read / Write", "FC03 Read, FC06/FC16 Write Holding Registers (RTU)");
+                _dgvAddressList.Rows.Add("Holding Register Bit (4x.b)", "4x_Bit / 4x.bit", "4x1.5, 40001.0", "Bit (Bool)", "Read / Write", "Safe Read-Modify-Write bit 0..15 in Holding Register");
+                _dgvAddressList.Rows.Add("Multi-Slave Prefix", "<slave>#<addr> / s=<slave>;<addr>", "2#4x1, s=3;4x10", "Any Bit / Word", "Read / Write", "Overrides the serial Slave ID per request");
+            }
+            else if (_protocolKey == "NetToHaiwellHappy.Core")
+            {
+                _dgvAddressList.Rows.Add("Digital I/O", "X / Y", "X0, Y0", "Bit (Bool)", "Read / Write", "Direct simulator memory; X writes update the input source");
+                _dgvAddressList.Rows.Add("Bit Areas", "M/T/C/SM/S/LM", "M0, T0, C0, SM0, S0, LM0", "Bit (Bool)", "Read / Write", "Simulator bit memory");
+                _dgvAddressList.Rows.Add("Analog", "AI / AQ", "AI0, AQ0", "Word", "Read / Write", "Analog input and output memory");
+                _dgvAddressList.Rows.Add("Data Registers", "V/TV/CV/SV/LV", "V0, TV0, CV0, SV0, LV0", "Word / Float / String", "Read / Write", "Simulator word memory (ABCD)");
+                _dgvAddressList.Rows.Add("Register Bit", "V.bit", "V10.3", "Bit (Bool)", "Read / Write", "Bit 0..15 in a word");
+                _dgvAddressList.Rows.Add("Raw Address", "0..65535", "33280", "Word / Bit", "Read / Write", "Haiwell internal memory address");
             }
             else if (_protocolKey.StartsWith("Haiwell", StringComparison.OrdinalIgnoreCase))
             {
@@ -2322,10 +2931,19 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Shift Register (R)", "R", "R0, R10", "Bit (Bool)", "Read / Write", "Shift Register Bits");
                 _dgvAddressList.Rows.Add("Timer / Counter", "T / C", "T0, C0", "Bit / Word", "Read / Write", "Timer and Counter Status / Current Value");
             }
+            else if (_protocolKey == "Siemens S7 Tcp")
+            {
+                _dgvAddressList.Rows.Add("Bit Memory (M)", "M / M.b", "M0.0, M10.3", "Bit (Bool)", "Read / Write", "Flag bits; bit index 0..7 per byte");
+                _dgvAddressList.Rows.Add("Memory Byte / Word / DWord / LReal", "MB / MW / MD / ML", "MB0, MW100, MD200, ML300", "Byte / Word / Int32 / Float / 64-bit", "Read / Write", "Absolute memory area (byte offset)");
+                _dgvAddressList.Rows.Add("Input (I)", "I / I.b / IB/IW/ID/IL", "I0.0, IB0, IW0, ID0, IL0", "Bit / Byte / Word / DWord / LReal", "Read Only", "Process image inputs");
+                _dgvAddressList.Rows.Add("Output (Q)", "Q / Q.b / QB/QW/QD/QL", "Q0.0, QB0, QW0, QD0, QL0", "Bit / Byte / Word / DWord / LReal", "Read / Write", "Process image outputs");
+                _dgvAddressList.Rows.Add("Data Block (DB)", "DBn.DBB/DBW/DBD/DBL", "DB1.DBB0, DB1.DBW6, DB1.DBD8, DB1.DBL12", "Byte / Word / Int32 / Float / 64-bit", "Read / Write", "DB must be NON-optimized; enable PUT/GET on CPU");
+                _dgvAddressList.Rows.Add("Data Block Bit (DBX)", "DBn.DBXb.b", "DB1.DBX0.0, DB1.DBX10.2", "Bit (Bool)", "Read / Write", "Bit index 0..7 inside DB byte");
+                _dgvAddressList.Rows.Add("S7 STRING", "DBn.DBBx", "DB1.DBB20", "String", "Read / Write", "Header [max][actual]; ReadString length = capacity");
+            }
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {
-                _dgvAddressList.Rows.Add("Memory Word (%MW)", "%MW / MW / 4x", "%MW0, %MW100", "Word / Int32 / Float / String", "Read / Write", "Internal Memory Words (%MW0..%MW65535)");
-                _dgvAddressList.Rows.Add("Memory Word Bit (%MW.b)", "%MWx.b", "%MW10.0, %MW10.15", "Bit (Bool)", "Read / Write", "Bit 0..15 extraction / RMW inside %MW");
+                _dgvAddressList.Rows.Add("Memory Word (%MW)", "%MW / MW / 4x", "%MW0, %MW100", "Word / Int32 / Float / String", "Read / Write", "Internal Memory Words (%MW0..%MW65535)");                _dgvAddressList.Rows.Add("Memory Word Bit (%MW.b)", "%MWx.b", "%MW10.0, %MW10.15", "Bit (Bool)", "Read / Write", "Bit 0..15 extraction / RMW inside %MW");
                 _dgvAddressList.Rows.Add("Memory Double Word (%MD)", "%MD / MD", "%MD0, %MD10", "Int32 / UInt32 / Float", "Read / Write", "32-bit Double Word mapped to %MW pairs");
                 _dgvAddressList.Rows.Add("Memory Bit (%M)", "%M / M / 0x", "%M0, %M100", "Bit (Bool)", "Read / Write", "Internal Boolean Memory Bits");
                 _dgvAddressList.Rows.Add("Digital Input (%I)", "%I / %IX / 1x", "%I0.0, %I0.5", "Bit (Bool)", "Read Only", "Physical Discrete Inputs");
@@ -2334,9 +2952,13 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Output Word (%QW)", "%QW", "%QW0, %QW1", "Word (16-bit)", "Read / Write", "Analog / Physical Output Words");
                 _dgvAddressList.Rows.Add("System Bit / Word", "%S / %SW", "%S0, %SW0", "Bit / Word", "Read / Write", "Modicon System Bits (%S) and System Words (%SW)");
             }
-            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet")
+            else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
                 _dgvAddressList.Rows.Add("Data Register (D)", "D", "D0, D100, D10000", "Word / Int32 / Float / String", "Read / Write", "Data Registers (Decimal)");
+                if (_protocolKey == "MELSEC-Q EasySocket")
+                {
+                    _dgvAddressList.Rows.Add("Motion Register (#)", "#", "#0, #100, #10.3", "Word / Int32 / Bit-in-Word", "Read / Write", "Motion CPU Register (Decimal, CPU No 2+)");
+                }
                 _dgvAddressList.Rows.Add("Data Register Bit (D.b)", "D.bit", "D100.0, D100.15", "Bit (Bool)", "Read / Write", "Bit 0..15 access inside D Register");
                 _dgvAddressList.Rows.Add("File Register (R / ZR)", "R / ZR", "R0, ZR0, ZR1000", "Word / Int32 / Float", "Read / Write", "File Registers (R / Serial ZR)");
                 _dgvAddressList.Rows.Add("Link Register (W / SW)", "W / SW", "W0, W1F0, SW0", "Word (16-bit)", "Read / Write", "Link Registers (Hexadecimal)");

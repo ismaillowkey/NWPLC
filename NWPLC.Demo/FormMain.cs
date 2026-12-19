@@ -66,7 +66,7 @@ namespace NWPLC.Demo
 
             Label lblVersion = new Label
             {
-                Text = "Version: 0.5.0",
+                Text = "Version: 0.6.4",
                 Location = new Point(168, 7),
                 AutoSize = true,
                 ForeColor = Color.White
@@ -169,6 +169,7 @@ namespace NWPLC.Demo
             // 1. Modbus
             TreeNode nodeModbus = CreateCategoryNode("Modbus");
             nodeModbus.Nodes.Add(CreateProtocolNode("Modbus Tcp"));
+            nodeModbus.Nodes.Add(CreateProtocolNode("Modbus Serial Rtu"));
             _treeDevices.Nodes.Add(nodeModbus);
 
             // 2. Haiwell
@@ -176,6 +177,7 @@ namespace NWPLC.Demo
             nodeHaiwell.Nodes.Add(CreateProtocolNode("Haiwell Tcp"));
             nodeHaiwell.Nodes.Add(CreateProtocolNode("Haiwell Udp"));
             nodeHaiwell.Nodes.Add(CreateProtocolNode("Haiwell Serial Rtu"));
+            nodeHaiwell.Nodes.Add(CreateProtocolNode("NetToHaiwellHappy.Core"));
             _treeDevices.Nodes.Add(nodeHaiwell);
 
             // 3. Omron
@@ -213,22 +215,31 @@ namespace NWPLC.Demo
             nodeMitsubishi.Nodes.Add(CreateProtocolNode("FX3U Ethernet"));
             nodeMitsubishi.Nodes.Add(CreateProtocolNode("QJ71E71 Ethernet"));
             nodeMitsubishi.Nodes.Add(CreateProtocolNode("MELSEC-Q Ethernet"));
+            nodeMitsubishi.Nodes.Add(CreateProtocolNode("MELSEC-Q EasySocket"));
             nodeMitsubishi.Nodes.Add(CreateProtocolNode("NetToGXSim2.Core"));
             nodeMitsubishi.Nodes.Add(CreateProtocolNode("NetToGXSim3.Core"));
             _treeDevices.Nodes.Add(nodeMitsubishi);
 
+            // 7B. Siemens
+            TreeNode nodeSiemens = CreateCategoryNode("Siemens");
+            nodeSiemens.Nodes.Add(CreateProtocolNode("Siemens S7 Tcp"));
+            _treeDevices.Nodes.Add(nodeSiemens);
+
             // 8. Server (slave) modes - these live outside IPlcClient.
             TreeNode nodeServer = CreateCategoryNode("Server");
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.ModbusServerKey));
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.HaiwellServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.OmronServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.MitsubishiServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.IdecServerKey));
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.KeyenceServerKey));
             _treeDevices.Nodes.Add(nodeServer);
 
             nodeModbus.Expand();
             nodeHaiwell.Expand();
             nodeOmron.Expand();
             nodeMitsubishi.Expand();
+            nodeSiemens.Expand();
             nodeServer.Expand();
             _treeDevices.EndUpdate();
         }
@@ -271,8 +282,8 @@ namespace NWPLC.Demo
             Label lblSub = new Label
             {
                 Text = "Select any PLC protocol on the left Device List (click or double-click) to open a new test tab.\r\n" +
-                       "You can open multiple tabs simultaneously (e.g., Modbus TCP, Haiwell TCP, Omron FINS UDP, Keyence KV, IDEC FC6A, Schneider M221).\r\n" +
-                       "The Server group opens slave/server tabs (Mitsubishi MC 3E, IDEC Modbus/Maintenance) which run outside IPlcClient.",
+                       "You can open multiple tabs simultaneously (e.g., Modbus TCP, Haiwell TCP, Omron FINS UDP, Keyence KV, IDEC FC6A, Schneider M221, Siemens S7comm).\r\n" +
+                       "The Server group opens slave/server tabs (Mitsubishi MC 3E TCP/UDP, IDEC Modbus/Maintenance) which run outside IPlcClient.",
                 Location = new Point(26, 56),
                 Size = new Size(860, 60),
                 Font = new Font("Segoe UI", 9.5F),
@@ -283,16 +294,17 @@ namespace NWPLC.Demo
             {
                 Text = "Quick Launch Protocol Tab",
                 Location = new Point(26, 112),
-                Size = new Size(880, 272)
+                Size = new Size(880, 352)
             };
 
             string[] quickProtocols = new string[]
             {
-                "Modbus Tcp", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu",
+                "Modbus Tcp", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
-                UserControlPlcServerSession.ModbusServerKey, UserControlPlcServerSession.OmronServerKey, UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey,
-                "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core"
+                UserControlPlcServerSession.ModbusServerKey, UserControlPlcServerSession.HaiwellServerKey, UserControlPlcServerSession.OmronServerKey, UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey, UserControlPlcServerSession.KeyenceServerKey,
+                "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "MELSEC-Q EasySocket", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core",
+                "Siemens S7 Tcp"
             };
 
             for (int i = 0; i < quickProtocols.Length; i++)
@@ -515,7 +527,9 @@ namespace NWPLC.Demo
                 "- Keyence    : DM100, DM100.5, MR0, R0, EM0\r\n" +
                 "- IDEC       : D0, D100.5, M0, I0, Q0\r\n" +
                 "- Schneider  : %MW0, %MW0.5, %M0, %I0.0, %Q0.0\r\n" +
-                "- Mitsubishi : D0, D100.5, M0, L0, X0, Y0, R0, W0";
+                "- Mitsubishi : D0, D100.5, M0, L0, X0, Y0, R0, W0\r\n" +
+                "- Siemens    : MW100, M0.0, I0.1, Q0.0, MB0, DB1.DBW0, DB1.DBX0.0\r\n" +
+                "Server tabs  : Mitsubishi MC 3E (TCP default, UDP via the server tab checkbox), IDEC Modbus/Maintenance";
 
             MessageBox.Show(this, helpText, "NWPLC Help", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -524,10 +538,10 @@ namespace NWPLC.Demo
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\r\n" +
-                "Version : 0.5.0\r\n" +
+                "Version : 0.6.4\r\n" +
                 "Runtime : .NET Framework 4.7.2\r\n\r\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\r\n" +
-                "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi Simulators, and Server modes.";
+                "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi, Siemens S7comm Simulators, and Server modes.";
 
             MessageBox.Show(this, aboutText, "About NWPLC Test Tool", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
