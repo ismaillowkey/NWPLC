@@ -12,7 +12,7 @@ namespace NWPLC.PlcLib.Mitsubishi
     {
         SM, SD, X, Y, M, L, F, V, B, D, W,
         TS, TC, TN, SS, SC, SN, CS, CC, CN,
-        SB, SW, S, DX, DY, Z, R, ZR
+        SB, SW, S, DX, DY, Z, R, ZR, MotionRegister
     }
 
     internal sealed class MitsubishiQj71DeviceInfo
@@ -117,6 +117,7 @@ namespace NWPLC.PlcLib.Mitsubishi
             map["Z"]  = new MitsubishiQj71DeviceInfo(MitsubishiQj71DeviceType.Z,  "Z",  0xCC, false, 10, 0, 15);
             map["R"]  = new MitsubishiQj71DeviceInfo(MitsubishiQj71DeviceType.R,  "R",  0xAF, false, 10, 0, 3132767);
             map["ZR"] = new MitsubishiQj71DeviceInfo(MitsubishiQj71DeviceType.ZR, "ZR", 0xB0, false, 10, 0, 1042431);
+            map["#"]  = new MitsubishiQj71DeviceInfo(MitsubishiQj71DeviceType.MotionRegister, "#", 0xE0, false, 10, 0, 65535);
 
             return map;
         }
@@ -189,13 +190,16 @@ namespace NWPLC.PlcLib.Mitsubishi
                 }
             }
 
-            if (string.IsNullOrEmpty(matchedPrefix) && upper.Length >= 1 && char.IsLetter(upper[0]))
+            if (string.IsNullOrEmpty(matchedPrefix) && upper.Length >= 1)
             {
-                string one = upper.Substring(0, 1);
-                if (DeviceMap.ContainsKey(one))
+                if (upper[0] == '#' || char.IsLetter(upper[0]))
                 {
-                    matchedPrefix = one;
-                    numberPart = upper.Substring(1);
+                    string one = upper.Substring(0, 1);
+                    if (DeviceMap.ContainsKey(one))
+                    {
+                        matchedPrefix = one;
+                        numberPart = upper.Substring(1);
+                    }
                 }
             }
 
