@@ -48,6 +48,7 @@ namespace NWPLC.DemoAvalonia.Controls
         private TextBlock _lblWriteSlave = null!;
         private TextBox _txtWriteSlaveId = null!;
         private TextBox _txtWriteValue = null!;
+        private TextBox _txtWriteStrLength = null!;
         private ComboBox _cmbWriteEncoding = null!;
         private TextBlock _lblTimeCost = null!;
         private TextBlock _lblMaxTime = null!;
@@ -118,8 +119,8 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 Margin = new Thickness(4)
             };
-            rootGrid.ColumnDefinitions.Add(new ColumnDefinition(56, GridUnitType.Star));
-            rootGrid.ColumnDefinitions.Add(new ColumnDefinition(44, GridUnitType.Star));
+            rootGrid.ColumnDefinitions.Add(new ColumnDefinition(60, GridUnitType.Star));
+            rootGrid.ColumnDefinitions.Add(new ColumnDefinition(40, GridUnitType.Star));
 
             Border readCard = BuildReadGroupBox();
             readCard.Margin = new Thickness(0, 0, 3, 0);
@@ -236,28 +237,50 @@ namespace NWPLC.DemoAvalonia.Controls
             rightBtns.Children.Add(MakeButtonRow(MakeReadButton("r-long", "r-long"), MakeReadButton("r-ulong", "r-ulong")));
             rightBtns.Children.Add(MakeButtonRow(MakeReadButton("r-float", "r-float"), MakeReadButton("r-double", "r-double")));
 
+            // Bordered String Section (Read)
+            StackPanel readStringContent = new StackPanel { Spacing = 4 };
+            readStringContent.Children.Add(new TextBlock
+            {
+                Text = "String",
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(60, 75, 100))
+            });
+
             StackPanel strLenRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             strLenRow.Children.Add(MakeLabel("length:"));
             _txtReadStrLength = MakeInput("10", 46);
             strLenRow.Children.Add(_txtReadStrLength);
-            strLenRow.Children.Add(MakeReadButton("r-string", "r-string", 120));
-            rightBtns.Children.Add(strLenRow);
+            strLenRow.Children.Add(MakeReadButton("r-string", "r-string", 112));
+            readStringContent.Children.Add(strLenRow);
 
-            rightBtns.Children.Add(MakeButtonRow(
-                MakeReadButton("r-string 2ch", "r-string-2char"),
-                MakeReadButton("r-string 2ch swap", "r-string-swap")));
+            readStringContent.Children.Add(MakeButtonRow(
+                MakeReadButton("r-string 2ch", "r-string-2char", 105),
+                MakeReadButton("r-string 2ch swap", "r-string-swap", 105)));
 
             StackPanel encRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
             encRow.Children.Add(MakeLabel("Encoding:"));
             _cmbReadEncoding = new ComboBox
             {
-                Width = 136,
+                Width = 144,
                 FontSize = 11.5,
                 ItemsSource = new[] { "ASCII", "UTF8", "Unicode" },
                 SelectedIndex = 0
             };
             encRow.Children.Add(_cmbReadEncoding);
-            rightBtns.Children.Add(encRow);
+            readStringContent.Children.Add(encRow);
+
+            Border readStringBorder = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(180, 188, 200)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5),
+                Margin = new Thickness(0, 2, 0, 0),
+                Background = new SolidColorBrush(Color.FromRgb(250, 251, 253)),
+                Child = readStringContent
+            };
+            rightBtns.Children.Add(readStringBorder);
 
             Grid.SetColumn(leftOpts, 0);
             Grid.SetColumn(_txtReadResult, 1);
@@ -380,25 +403,58 @@ namespace NWPLC.DemoAvalonia.Controls
             leftCol.Children.Add(rowMaxMin);
             leftCol.Children.Add(rowAveTick);
 
-            StackPanel rightBtns = new StackPanel { Spacing = 4, Width = 200 };
+            StackPanel rightBtns = new StackPanel { Spacing = 4, Width = 228 };
             rightBtns.Children.Add(MakeButtonRow(MakeWriteButton("Write Bit", "w-bit"), MakeWriteButton("w-byte", "w-byte")));
             rightBtns.Children.Add(MakeButtonRow(MakeWriteButton("w-short", "w-short"), MakeWriteButton("w-ushort", "w-ushort")));
             rightBtns.Children.Add(MakeButtonRow(MakeWriteButton("w-int", "w-int"), MakeWriteButton("w-uint", "w-uint")));
             rightBtns.Children.Add(MakeButtonRow(MakeWriteButton("w-long", "w-long"), MakeWriteButton("w-ulong", "w-ulong")));
             rightBtns.Children.Add(MakeButtonRow(MakeWriteButton("w-float", "w-float"), MakeWriteButton("w-double", "w-double")));
-            rightBtns.Children.Add(MakeButtonRow(MakeWriteButton("w-hex", "w-hex"), MakeWriteButton("w-string", "w-string")));
+            rightBtns.Children.Add(MakeWriteButton("w-hex", "w-hex", 110));
 
-            StackPanel encRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
+            // Bordered String Section (Write)
+            StackPanel writeStringContent = new StackPanel { Spacing = 4 };
+            writeStringContent.Children.Add(new TextBlock
+            {
+                Text = "String",
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(60, 75, 100))
+            });
+
+            StackPanel writeStrLenRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            writeStrLenRow.Children.Add(MakeLabel("length:"));
+            _txtWriteStrLength = MakeInput("10", 46);
+            writeStrLenRow.Children.Add(_txtWriteStrLength);
+            writeStrLenRow.Children.Add(MakeWriteButton("w-string", "w-string", 112));
+            writeStringContent.Children.Add(writeStrLenRow);
+
+            writeStringContent.Children.Add(MakeButtonRow(
+                MakeWriteButton("w-string 2ch", "w-string-2char", 105),
+                MakeWriteButton("w-string 2ch swap", "w-string-swap", 105)));
+
+            StackPanel encRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 2, 0, 0) };
             encRow.Children.Add(MakeLabel("Encoding:"));
             _cmbWriteEncoding = new ComboBox
             {
-                Width = 122,
+                Width = 144,
                 FontSize = 11.5,
                 ItemsSource = new[] { "ASCII", "UTF8", "Unicode" },
                 SelectedIndex = 0
             };
             encRow.Children.Add(_cmbWriteEncoding);
-            rightBtns.Children.Add(encRow);
+            writeStringContent.Children.Add(encRow);
+
+            Border writeStringBorder = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(180, 188, 200)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5),
+                Margin = new Thickness(0, 2, 0, 0),
+                Background = new SolidColorBrush(Color.FromRgb(250, 251, 253)),
+                Child = writeStringContent
+            };
+            rightBtns.Children.Add(writeStringBorder);
 
             Grid.SetColumn(leftCol, 0);
             Grid.SetColumn(rightBtns, 1);
@@ -457,12 +513,12 @@ namespace NWPLC.DemoAvalonia.Controls
             return btn;
         }
 
-        private Button MakeWriteButton(string text, string methodKey)
+        private Button MakeWriteButton(string text, string methodKey, double width = 110)
         {
             Button btn = new Button
             {
                 Content = text,
-                Width = 96,
+                Width = width,
                 Height = 27,
                 FontSize = 11.5,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -1110,11 +1166,32 @@ namespace NWPLC.DemoAvalonia.Controls
                         ? await _plcClient.WriteBytesAsync(address, hexBytes, slaveOverride)
                         : _plcClient.WriteBytes(address, hexBytes, slaveOverride);
                 }
-                else if (methodKey == "w-string")
+                else if (methodKey == "w-string" || methodKey == "w-string-2char" || methodKey == "w-string-swap")
                 {
-                    result = useAsync
-                        ? await _plcClient.WriteStringAsync(address, rawValue, slaveOverride, encoding)
-                        : _plcClient.WriteString(address, rawValue, slaveOverride, encoding);
+                    StringDataFormat fmt = StringDataFormat.OneRegisterIs1Character;
+                    if (methodKey == "w-string-2char")
+                    {
+                        fmt = StringDataFormat.OneRegisterIs2CharacterNonSwap;
+                    }
+                    else if (methodKey == "w-string-swap")
+                    {
+                        fmt = StringDataFormat.OneRegisterIs2CharacterSwap;
+                    }
+
+                    ushort charLen = (ushort)Math.Max(1, rawValue.Length);
+                    ushort parsedWriteLen;
+                    if (ushort.TryParse((_txtWriteStrLength.Text ?? string.Empty).Trim(), out parsedWriteLen) && parsedWriteLen > 0)
+                    {
+                        charLen = parsedWriteLen;
+                    }
+                    if (useAsync)
+                    {
+                        result = await _plcClient.WriteStringAsync(address, rawValue, characterLength: charLen, dataFormat: fmt, slaveId: slaveOverride, encoding: encoding);
+                    }
+                    else
+                    {
+                        result = _plcClient.WriteString(address, rawValue, characterLength: charLen, dataFormat: fmt, slaveId: slaveOverride, encoding: encoding);
+                    }
                 }
             }
             catch (Exception ex)

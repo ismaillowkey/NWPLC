@@ -47,6 +47,7 @@ namespace NWPLC.Demo.Controls
         private Label _lblWriteSlave = null!;
         private TextBox _txtWriteSlaveId = null!;
         private TextBox _txtWriteValue = null!;
+        private TextBox _txtWriteStrLength = null!;
         private ComboBox _cmbWriteEncoding = null!;
         private Label _lblTimeCost = null!;
         private Label _lblMaxTime = null!;
@@ -143,8 +144,8 @@ namespace NWPLC.Demo.Controls
             splitMain.Dock = DockStyle.Fill;
             splitMain.ColumnCount = 2;
             splitMain.RowCount = 1;
-            splitMain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56F));
-            splitMain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44F));
+            splitMain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            splitMain.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
             splitMain.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             splitMain.Padding = new Padding(4);
 
@@ -236,45 +237,56 @@ namespace NWPLC.Demo.Controls
             // Right Side Read Buttons Panel
             Panel pnlReadButtons = new Panel
             {
-                Location = new Point(336, 30),
-                Size = new Size(274, 224)
+                Location = new Point(332, 26),
+                Size = new Size(194, 272)
             };
 
-            AddReadButton(pnlReadButtons, "Read Bit", "r-bit", 0, 0);
-            AddReadButton(pnlReadButtons, "r-byte", "r-byte", 94, 0);
+            AddReadButton(pnlReadButtons, "Read Bit", "r-bit", 2, 0);
+            AddReadButton(pnlReadButtons, "r-byte", "r-byte", 96, 0);
 
-            AddReadButton(pnlReadButtons, "r-short", "r-short", 0, 31);
-            AddReadButton(pnlReadButtons, "r-ushort", "r-ushort", 94, 31);
+            AddReadButton(pnlReadButtons, "r-short", "r-short", 2, 31);
+            AddReadButton(pnlReadButtons, "r-ushort", "r-ushort", 96, 31);
 
-            AddReadButton(pnlReadButtons, "r-int", "r-int", 0, 62);
-            AddReadButton(pnlReadButtons, "r-uint", "r-uint", 94, 62);
+            AddReadButton(pnlReadButtons, "r-int", "r-int", 2, 62);
+            AddReadButton(pnlReadButtons, "r-uint", "r-uint", 96, 62);
 
-            AddReadButton(pnlReadButtons, "r-long", "r-long", 0, 93);
-            AddReadButton(pnlReadButtons, "r-ulong", "r-ulong", 94, 93);
+            AddReadButton(pnlReadButtons, "r-long", "r-long", 2, 93);
+            AddReadButton(pnlReadButtons, "r-ulong", "r-ulong", 96, 93);
 
-            AddReadButton(pnlReadButtons, "r-float", "r-float", 0, 124);
-            AddReadButton(pnlReadButtons, "r-double", "r-double", 94, 124);
+            AddReadButton(pnlReadButtons, "r-float", "r-float", 2, 124);
+            AddReadButton(pnlReadButtons, "r-double", "r-double", 96, 124);
 
-            Label lblLen = new Label { Text = "length:", Location = new Point(0, 160), AutoSize = true };
-            _txtReadStrLength = new TextBox { Location = new Point(46, 157), Width = 42, Text = "10" };
+            // Bordered String GroupBox (Read)
+            GroupBox grpReadString = new GroupBox
+            {
+                Text = "String",
+                Location = new Point(0, 155),
+                Size = new Size(192, 114)
+            };
+
+            Label lblLen = new Label { Text = "length:", Location = new Point(6, 21), AutoSize = true };
+            _txtReadStrLength = new TextBox { Location = new Point(50, 18), Width = 40, Text = "10" };
             tt.SetToolTip(_txtReadStrLength, "Number of 16-bit registers to read; characters per register depend on the selected string format.");
-            pnlReadButtons.Controls.Add(lblLen);
-            pnlReadButtons.Controls.Add(_txtReadStrLength);
-            AddReadButton(pnlReadButtons, "r-string", "r-string", 0, 155);
-            AddReadButton(pnlReadButtons, "r-string 2ch", "r-string-2char", 92, 155);
-            AddReadButton(pnlReadButtons, "r-string 2ch swap", "r-string-swap", 184, 155);
+            grpReadString.Controls.Add(lblLen);
+            grpReadString.Controls.Add(_txtReadStrLength);
+            AddReadButton(grpReadString, "r-string", "r-string", 96, 16);
 
-            Label lblEnc = new Label { Text = "Encoding:", Location = new Point(0, 194), AutoSize = true };
+            AddReadButton(grpReadString, "r-string 2ch", "r-string-2char", 6, 48);
+            AddReadButton(grpReadString, "r-string 2ch swap", "r-string-swap", 96, 48);
+
+            Label lblEnc = new Label { Text = "Encoding:", Location = new Point(6, 85), AutoSize = true };
             _cmbReadEncoding = new ComboBox
             {
-                Location = new Point(66, 191),
-                Width = 115,
+                Location = new Point(68, 82),
+                Width = 116,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbReadEncoding.Items.AddRange(new object[] { "ASCII", "UTF8", "Unicode BE" });
             _cmbReadEncoding.SelectedIndex = 0;
-            pnlReadButtons.Controls.Add(lblEnc);
-            pnlReadButtons.Controls.Add(_cmbReadEncoding);
+            grpReadString.Controls.Add(lblEnc);
+            grpReadString.Controls.Add(_cmbReadEncoding);
+
+            pnlReadButtons.Controls.Add(grpReadString);
 
             pnlUpperRead.Resize += (s, e) =>
             {
@@ -421,39 +433,57 @@ namespace NWPLC.Demo.Controls
             // Right Side Write Buttons Panel
             Panel pnlWriteButtons = new Panel
             {
-                Location = new Point(248, 4),
-                Size = new Size(184, 224)
+                Location = new Point(242, 2),
+                Size = new Size(194, 294)
             };
 
-            AddWriteButton(pnlWriteButtons, "Write Bit", "w-bit", 0, 0);
-            AddWriteButton(pnlWriteButtons, "w-byte", "w-byte", 94, 0);
+            AddWriteButton(pnlWriteButtons, "Write Bit", "w-bit", 2, 0);
+            AddWriteButton(pnlWriteButtons, "w-byte", "w-byte", 96, 0);
 
-            AddWriteButton(pnlWriteButtons, "w-short", "w-short", 0, 31);
-            AddWriteButton(pnlWriteButtons, "w-ushort", "w-ushort", 94, 31);
+            AddWriteButton(pnlWriteButtons, "w-short", "w-short", 2, 29);
+            AddWriteButton(pnlWriteButtons, "w-ushort", "w-ushort", 96, 29);
 
-            AddWriteButton(pnlWriteButtons, "w-int", "w-int", 0, 62);
-            AddWriteButton(pnlWriteButtons, "w-uint", "w-uint", 94, 62);
+            AddWriteButton(pnlWriteButtons, "w-int", "w-int", 2, 58);
+            AddWriteButton(pnlWriteButtons, "w-uint", "w-uint", 96, 58);
 
-            AddWriteButton(pnlWriteButtons, "w-long", "w-long", 0, 93);
-            AddWriteButton(pnlWriteButtons, "w-ulong", "w-ulong", 94, 93);
+            AddWriteButton(pnlWriteButtons, "w-long", "w-long", 2, 87);
+            AddWriteButton(pnlWriteButtons, "w-ulong", "w-ulong", 96, 87);
 
-            AddWriteButton(pnlWriteButtons, "w-float", "w-float", 0, 124);
-            AddWriteButton(pnlWriteButtons, "w-double", "w-double", 94, 124);
+            AddWriteButton(pnlWriteButtons, "w-float", "w-float", 2, 116);
+            AddWriteButton(pnlWriteButtons, "w-double", "w-double", 96, 116);
 
-            AddWriteButton(pnlWriteButtons, "w-hex", "w-hex", 0, 155);
-            AddWriteButton(pnlWriteButtons, "w-string", "w-string", 94, 155);
+            AddWriteButton(pnlWriteButtons, "w-hex", "w-hex", 2, 145);
 
-            Label lblWEnc = new Label { Text = "Encoding:", Location = new Point(0, 194), AutoSize = true };
+            // Bordered String GroupBox (Write)
+            GroupBox grpWriteString = new GroupBox
+            {
+                Text = "String",
+                Location = new Point(0, 176),
+                Size = new Size(192, 114)
+            };
+
+            Label lblWLen = new Label { Text = "length:", Location = new Point(6, 21), AutoSize = true };
+            _txtWriteStrLength = new TextBox { Location = new Point(50, 18), Width = 40, Text = "10" };
+            grpWriteString.Controls.Add(lblWLen);
+            grpWriteString.Controls.Add(_txtWriteStrLength);
+            AddWriteButton(grpWriteString, "w-string", "w-string", 96, 16);
+
+            AddWriteButton(grpWriteString, "w-string 2ch", "w-string-2char", 6, 48);
+            AddWriteButton(grpWriteString, "w-string 2ch swap", "w-string-swap", 96, 48);
+
+            Label lblWEnc = new Label { Text = "Encoding:", Location = new Point(6, 85), AutoSize = true };
             _cmbWriteEncoding = new ComboBox
             {
-                Location = new Point(66, 191),
-                Width = 115,
+                Location = new Point(68, 82),
+                Width = 116,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbWriteEncoding.Items.AddRange(new object[] { "ASCII", "UTF8", "Unicode BE" });
             _cmbWriteEncoding.SelectedIndex = 0;
-            pnlWriteButtons.Controls.Add(lblWEnc);
-            pnlWriteButtons.Controls.Add(_cmbWriteEncoding);
+            grpWriteString.Controls.Add(lblWEnc);
+            grpWriteString.Controls.Add(_cmbWriteEncoding);
+
+            pnlWriteButtons.Controls.Add(grpWriteString);
 
             pnlUpperWrite.Resize += (s, e) =>
             {
@@ -1315,15 +1345,31 @@ namespace NWPLC.Demo.Controls
                         result = _plcClient.WriteBytes(address, hexBytes, slaveOverride);
                     }
                 }
-                else if (methodKey == "w-string")
+                else if (methodKey == "w-string" || methodKey == "w-string-2char" || methodKey == "w-string-swap")
                 {
+                    StringDataFormat fmt = StringDataFormat.OneRegisterIs1Character;
+                    if (methodKey == "w-string-2char")
+                    {
+                        fmt = StringDataFormat.OneRegisterIs2CharacterNonSwap;
+                    }
+                    else if (methodKey == "w-string-swap")
+                    {
+                        fmt = StringDataFormat.OneRegisterIs2CharacterSwap;
+                    }
+
+                    ushort charLen = (ushort)Math.Max(1, rawValue.Length);
+                    ushort parsedWriteLen;
+                    if (ushort.TryParse((_txtWriteStrLength.Text ?? string.Empty).Trim(), out parsedWriteLen) && parsedWriteLen > 0)
+                    {
+                        charLen = parsedWriteLen;
+                    }
                     if (useAsync)
                     {
-                        result = await _plcClient.WriteStringAsync(address, rawValue, slaveOverride, encoding);
+                        result = await _plcClient.WriteStringAsync(address, rawValue, characterLength: charLen, dataFormat: fmt, slaveId: slaveOverride, encoding: encoding);
                     }
                     else
                     {
-                        result = _plcClient.WriteString(address, rawValue, slaveOverride, encoding);
+                        result = _plcClient.WriteString(address, rawValue, characterLength: charLen, dataFormat: fmt, slaveId: slaveOverride, encoding: encoding);
                     }
                 }
             }
