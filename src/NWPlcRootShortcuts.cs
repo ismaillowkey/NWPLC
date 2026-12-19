@@ -18,7 +18,7 @@ namespace NWPLC
         /// Initializes a new instance of the <see cref="NWModbus"/> (Modbus TCP) client.
         /// </summary>
         public NWModbus(string ip = "127.0.0.1", int port = 502, byte slaveId = 1, bool autoReconnect = false)
-            : base(ip, port, slaveId, autoReconnect)
+            : base(ip, port, slaveId, zeroBasedAddressing: false, autoReconnect: autoReconnect)
         {
         }
     }
