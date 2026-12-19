@@ -24,16 +24,17 @@ NWPLC/
 │   ├── Interfaces/
 │   │   └── IPlcClient.cs             # Unified contract across all PLC protocols
 │   ├── PlcLib/
-│   │   ├── Modbus/                   # NWModbusTcp (Modbus TCP & Multi-Slave Gateway)
+│   │   ├── Modbus/                   # NWModbusTcp (Modbus TCP & Multi-Slave Gateway), NWModbusSerial (Modbus RTU Serial)
 │   │   ├── Haiwell/                  # NWHaiwellTcp, NWHaiwellUdp, NWHaiwellSerial
 │   │   ├── Idec/                     # NWIdecFC6ATcp, NWIdecMicroSmartTcp, NWIdecMicroTcp
 │   │   ├── Keyence/                  # NWKeyenceTcp, NWKeyenceUdp
 │   │   ├── Schneider/                # NWSchneiderM221Tcp, NWSchneiderM241Tcp, NWSchneiderM251Tcp
 │   │   ├── Mitsubishi/               # NWMitsubishiFX5UEthernet (MC Protocol 3E), MitsubishiAddress
+│   │   ├── Siemens/                 # NWSiemensS7Tcp (S7comm ISO-on-TCP), SiemensS7Address, SiemensS7Protocol
 │   │   ├── NetToCXSim.Core/          # IOmronSimulatorEngine, OmronSimulatorEngine (namespace NetToCXSim.Core)
 │   │   ├── NetToGXSim3.Core/         # GxSimulatorEngine, GxSimMemoryBridge, PlcMemoryMirror (namespace NetToGXSim3.Core)
 │   │   └── Omron/                    # NWOmronFinsTcp, NWOmronFinsUdp, NWOmronSerial, NWOmronUsb
-│   ├── NWPlcRootShortcuts.cs         # Root-level shortcuts (NWModbus, NWOmron, NWHaiwell, NWIdec, NWKeyence, NWSchneider, NWMitsubishi)
+│   ├── NWPlcRootShortcuts.cs         # Root-level shortcuts (NWModbus, NWOmron, NWHaiwell, NWIdec, NWKeyence, NWSchneider, NWMitsubishi, NWSiemens)
 │   └── NWPLC.csproj                  # Multi-target library (net47, net472, netstandard2.0, net6.0, net8.0, net10.0)
 ├── NWPLC.Demo/                       # Interactive WinForms GUI Test Tool (.NET Framework 4.7.2)
 ├── exampleConsole/                   # Console examples per PLC protocol (.NET 8.0)
@@ -47,6 +48,7 @@ NWPLC/
 | Brand / Protocol | Primary Client Class | Shortcut / Compatibility Alias | Default Endian |
 | :--- | :--- | :--- | :--- |
 | **Modbus TCP** | `NWModbusTcp` | `NWModbus`, `ModbusTcpClient` | `CDAB` |
+| **Modbus RTU Serial** | `NWModbusSerial` | — | `CDAB` |
 | **Omron FINS/TCP** | `NWOmronFinsTcp` | `NWOmron`, `OmronFinsTcp` | `ABCD` |
 | **Omron FINS/UDP** | `NWOmronFinsUdp` | `OmronFinsUdp` | `ABCD` |
 | **Omron HostLink Serial** | `NWOmronSerial` | `OmronSerialCJCSCP` | `ABCD` |
@@ -63,6 +65,7 @@ NWPLC/
 | **Schneider M241 TCP** | `NWSchneiderM241Tcp` | `SchneiderM241` | `CDAB` |
 | **Schneider M251 TCP** | `NWSchneiderM251Tcp` | `SchneiderM251` | `CDAB` |
 | **Mitsubishi FX5U (MC 3E)** | `NWMitsubishiFX5UEthernet` | `NWMitsubishi`, `NWMitsubishiFx5u` | `ABCD` |
+| **Siemens S7-1200/1500 (S7comm)** | `NWSiemensS7Tcp` | `NWSiemens` | `ABCD` |
 
 ---
 
@@ -202,6 +205,41 @@ else
 }
 await plc.DisconnectAsync();
 ```
+
+### 3.1b Modbus RTU Serial
+
+```csharp
+using System.IO.Ports;
+using NWPLC;
+
+using var plc = new NWModbusSerial(
+    portName: "COM3",
+    baudRate: 9600,
+    slaveId: 1,
+    parity: Parity.None,
+    dataBits: 8,
+    stopBits: StopBits.One,
+    zeroBasedAddressing: false);
+
+plc.AutoReconnect = false;
+plc.ReceiveTimeout = 1000;
+
+var open = await plc.ConnectAsync();
+if (!open.IsSuccess)
+{
+    Console.WriteLine($"Open COM3 failed: {open.ErrorMessage}");
+    return;
+}
+
+await plc.WriteInt16Async("4x10", 1234);
+var holding = await plc.ReadInt16Async("4x10");
+var coil = await plc.ReadBoolAsync("0x1");
+var inputWord = await plc.ReadUInt16Async("3x1");
+
+plc.Disconnect();
+```
+
+Modbus RTU uses the same address grammar as Modbus TCP (`0x`, `1x`, `3x`, `4x`, `4x1.5`, `2#4x1`, `s=2;4x1`) and the same `CDAB` default byte order. FC 01/02/03/04 read, FC 05/06/0F/10 write; CRC-16 is handled by the driver.
 
 ### 3.2 Haiwell
 
@@ -605,6 +643,42 @@ Root shortcut:
 ```csharp
 using var plc = new NWMitsubishi("192.168.0.10", 5007);
 ```
+
+### 3.8 Siemens S7-1200 / S7-1500 (S7comm, ISO-on-TCP)
+
+```csharp
+using NWPLC;
+
+using var plc = new NWSiemensS7Tcp("192.168.0.1", port: 102, rack: 0, slot: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Bit memory (M), inputs (I), outputs (Q)
+var m0 = await plc.ReadBoolAsync("M0.0");
+var i0 = await plc.ReadBoolAsync("I0.1");
+await plc.WriteBoolAsync("M10.3", true);
+
+// Word and 32-bit memory
+var mw100 = await plc.ReadInt16Async("MW100");
+var md200 = await plc.ReadFloatAsync("MD200");
+await plc.WriteInt16Async("MW110", 1234);
+
+// Data Block (must be non-optimized in TIA Portal)
+var dbWords = await plc.ReadWordsAsync("DB1.DBW0", 10);
+var dbBit = await plc.ReadBoolAsync("DB1.DBX0.2");
+await plc.WriteFloatAsync("DB1.DBD10", 12.5f);
+
+// S7 STRING stored at DBB20 with a 20-character capacity
+var text = await plc.ReadStringAsync("DB1.DBB20", 20);
+await plc.WriteStringAsync("DB1.DBB20", "LINE-01", 20, StringDataFormat.OneRegisterIs2CharacterNonSwap);
+```
+
+Notes:
+- Default endpoint is port `102`, rack `0`, slot `1` (typical S7-1200/S7-1500 connection).
+- In TIA Portal enable **"Permit access with PUT/GET communication from remote partner"**.
+- Target Data Blocks must be **non-optimized** (`Optimized block access` off). Symbolic addressing is not supported by this client.
+- S7 `STRING` is handled natively: the 2-byte header `[max][actual]` is read/written by `SiemensS7String`. The `length` argument is the STRING **capacity** (max characters), and `StringDataFormat` is ignored because S7 stores characters as consecutive bytes.
+- Byte order is `ABCD` (S7 is big-endian), so `ReadFloat("MD200")` is correct out of the box.
 
 ## 4. Reading and Writing Strings
 
@@ -1044,3 +1118,92 @@ await plc.DisconnectAsync();
 | **Latch Relay** | `L` | `L0`, `L100`, `L7679` | Bit (`bool`) | Decimal latch bit relays |
 | **Input Relay** | `X` | `X0`, `X7`, `X10` | Bit (`bool`) | Octal input bits |
 | **Output Relay** | `Y` | `Y0`, `Y7`, `Y10` | Bit (`bool`) | Octal output bits |
+
+---
+
+## 7. Result Envelope & Error Codes
+
+### 7.1 `PlcResult` / `PlcResult<T>` contract
+
+Every public operation returns `PlcResult` (or `PlcResult<T>`), never throws for PLC, address, or transport failures.
+
+| Member | Failure value | Meaning |
+| :--- | :--- | :--- |
+| `IsSuccess` | `false` | Operation did not complete successfully |
+| `Data` / `Content` | `null` / `default(T)` | No payload is produced on failure (never zero-filled) |
+| `ErrorMessage` / `Message` | non-empty string | Human-readable reason, including protocol detail |
+| `ErrorCode` | one of `PlcErrorCode` | Stable numeric category (see 7.2) |
+
+```csharp
+var res = await plc.ReadWordsAsync("DB1.DBW0", 10);
+if (!res.IsSuccess)
+{
+    Console.WriteLine($"Code: {res.ErrorCode} - {res.ErrorMessage}");
+    // e.g. Code: -300 - S7 read item rejected: address out of range or invalid (0x05)
+}
+```
+
+### 7.2 Error code table (`src/Core/PlcErrorCode.cs`)
+
+All drivers use the same constants. Protocol-specific detail (S7 item code, Modbus exception code, end code) is appended to `ErrorMessage`, so the numeric code never changes per brand.
+
+| Code | Constant | Meaning | Typical cause / action |
+| :--- | :--- | :--- | :--- |
+| `0` | `Success` | Operation succeeded | - |
+| `-1` | `Unknown` | Unclassified failure | Inspect `ErrorMessage` |
+| `-100` | `ConnectionFailed` | Connection could not be opened | Wrong IP/port, refused, host unreachable; Siemens COTP/TSAP rejected |
+| `-101` | `ConnectionTimeout` | Connect attempt timed out | `ConnectTimeout` elapsed; check cable, IP, rack/slot |
+| `-102` | `NotConnected` | Client is not connected | Call `Connect()`; with `AutoReconnect = false` the driver fails fast |
+| `-103` | `SendFailed` | Writing the request to the transport failed | Socket closed mid-request; reconnect |
+| `-104` | `ReceiveTimeout` | No complete response before `ReceiveTimeout` | PLC slow/not answering; driver disconnects so retry can fire |
+| `-105` | `ConnectionLost` | Peer closed or frame truncated mid-read | PLC reboot/cable drop; reconnect |
+| `-106` | `CommunicationError` | Other transport/socket exception | Inspect `ErrorMessage` |
+| `-200` | `InvalidAddress` | Address syntax or device not supported | Fix string (e.g. `M0.8` is invalid: bit is 0-7) |
+| `-201` | `InvalidQuantity` | Quantity is zero or invalid | Pass `quantity >= 1` |
+| `-202` | `InvalidValue` | Value/array null, empty, or out of range | e.g. S7 STRING longer than its capacity |
+| `-300` | `ProtocolError` | PLC received the request and rejected it | Bad/absent address, DB optimized, permission denied, Modbus exception |
+| `-301` | `InvalidResponse` | Response malformed, truncated, or checksum failed | Frame length/header mismatch; not a PLC rejection |
+| `-302` | `NotSupported` | Operation not implemented for this driver/address | Use a supported API/address form |
+
+### 7.3 Triage order
+
+1. `-200` / `-201` / `-202` → caller input problem; no network involved.
+2. `-102` → connect first (or enable `AutoReconnect`).
+3. `-100` / `-101` / `-103` / `-104` / `-105` / `-106` → transport problem; check network/PLC.
+4. `-300` / `-301` → the PLC was reached. Fix address/DB/permissions; do not treat as a connection loss.
+5. `IsSuccess = true` with unexpected values → wrong address area, offset, or byte order, not an error path.
+
+Only transport failures trigger the `AutoReconnect` retry path. A `ProtocolError` is never retried automatically.
+
+### 7.4 Siemens S7 detail (reported inside `ErrorMessage`)
+
+The S7 protocol has two rejection layers. Both surface as `ErrorCode = -300 (ProtocolError)`; the exact class/code is in the message. Truncated frames surface as `-301` instead.
+
+Header error class (`DescribeS7HeaderError`):
+
+| Class | Meaning |
+| :--- | :--- |
+| `0x81` | Application relationship error |
+| `0x82` | Object definition error |
+| `0x83` | No resources available |
+| `0x84` | Service processing error |
+| `0x85` | Supplies error |
+| `0x87` | Access error (permission / PUT-GET disabled) |
+
+Per-item return code (`DescribeItemError`):
+
+| Return code | Meaning | Typical fix |
+| :--- | :--- | :--- |
+| `0x01` | Hardware fault | Check CPU diagnostics |
+| `0x03` | Access not allowed | Enable DB "Accessible from HMI" / PUT-GET |
+| `0x05` | Address out of range or invalid | Offset beyond DB size, or **DB is optimized** |
+| `0x06` | Data type not supported | Check the requested area/element |
+| `0x07` | Data type inconsistent | Mixing symbolic/absolute assumptions |
+| `0x0A` | Object does not exist | DB number not present/not downloaded |
+
+Rules of thumb for `NWSiemensS7Tcp`:
+
+- `DBx` read rejected with `0x05`/`0x0A` → the DB does not exist, the offset is outside its size, or **`Optimized block access` is ON**. Set it OFF and download again.
+- CPU-wide access requires **"Permit access with PUT/GET communication from remote partner"**; otherwise expect class `0x87`.
+- `ReadString` returns `-202` when the text exceeds the STRING capacity and `-301` when the header is malformed (`actual > max` or truncated payload).
+- `M`/`MW`/`I`/`Q` are absolute by design; only DB addresses depend on the optimization setting.
