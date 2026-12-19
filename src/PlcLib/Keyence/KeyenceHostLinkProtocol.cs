@@ -110,17 +110,17 @@ namespace NWPLC.PlcLib.Keyence
         }
 
         /// <summary>
-        /// Builds ASCII command to switch PLC CPU mode (M0 = RUN, M1 = PROGRAM).
+        /// Builds ASCII command to switch PLC CPU mode (M0 = PROGRAM, M1 = RUN).
         /// </summary>
         public static string BuildModeCommand(KeyencePlcMode mode)
         {
             if (mode == KeyencePlcMode.Run)
             {
-                return "M0" + Delimiter;
+                return "M1" + Delimiter;
             }
             else
             {
-                return "M1" + Delimiter;
+                return "M0" + Delimiter;
             }
         }
 
