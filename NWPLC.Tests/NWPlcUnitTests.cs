@@ -52,7 +52,9 @@ namespace NWPLC.Tests
                 new NWKeyence("127.0.0.1", 8501),
                 new NWSchneider("127.0.0.1", 502),
                 new NWMitsubishi("127.0.0.1", 5007),
-                new NWSiemens("127.0.0.1", 102)
+                new NWSiemens("127.0.0.1", 102),
+                new NWDeltaDVPEthernet("127.0.0.1", 502),
+                new NWDelta("127.0.0.1", 502)
             };
 
             foreach (IPlcClient client in clients)

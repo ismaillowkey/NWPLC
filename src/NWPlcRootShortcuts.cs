@@ -1,4 +1,5 @@
 using System;
+using NWPLC.PlcLib.Delta;
 using NWPLC.PlcLib.Haiwell;
 using NWPLC.PlcLib.Idec;
 using NWPLC.PlcLib.Keyence;
@@ -138,6 +139,25 @@ namespace NWPLC
             int slot = 1,
             bool autoReconnect = true)
             : base(ipAddress, port, rack, slot, autoReconnect)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Root-level shortcut client for Delta DVP-Series Ethernet (<see cref="NWDeltaDVPEthernet"/>).
+    /// Implements Modbus TCP over Ethernet (Default Port: 502).
+    /// </summary>
+    public class NWDelta : NWDeltaDVPEthernet
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="NWDelta"/> (Delta DVP Ethernet) client.
+        /// </summary>
+        public NWDelta(
+            string ipAddress = "192.168.1.5",
+            int port = 502,
+            byte stationId = 1,
+            bool autoReconnect = false)
+            : base(ipAddress: ipAddress, port: port, stationId: stationId, autoReconnect: autoReconnect)
         {
         }
     }
