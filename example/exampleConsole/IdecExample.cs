@@ -44,7 +44,7 @@ namespace NWPLC.ExampleConsole
 
                 // 1. Read & Write Internal Relay (M0) and Output (Q0 - octal notation Q0..Q7, Q10..Q17)
                 await plc.WriteBoolAsync("M0", true);
-                PlcResult<bool> readM0 = await plc.ReadBoolAsync("M0");
+                var readM0 = await plc.ReadBoolAsync("M0");
                 if (readM0.IsSuccess)
                 {
                     Console.WriteLine("ReadBool M0 = " + readM0.Data);
@@ -52,28 +52,29 @@ namespace NWPLC.ExampleConsole
 
                 // 2. Read & Write Data Register (D100), Bit-in-Word (D100.5), Float (D110), and String (D120)
                 await plc.WriteInt16Async("D100", 3210);
-                PlcResult<short> readD100 = await plc.ReadInt16Async("D100");
+                var readD100 = await plc.ReadInt16Async("D100");
                 if (readD100.IsSuccess)
                 {
                     Console.WriteLine("ReadInt16 D100 = " + readD100.Data);
                 }
 
                 await plc.WriteBoolAsync("D100.5", true);
-                PlcResult<bool> readDBit = await plc.ReadBoolAsync("D100.5");
+                var readDBit = await plc.ReadBoolAsync("D100.5");
                 if (readDBit.IsSuccess)
                 {
                     Console.WriteLine("ReadBool D100.5 = " + readDBit.Data);
                 }
 
                 await plc.WriteFloatAsync("D110", 75.25f);
-                PlcResult<float> readFloat = await plc.ReadFloatAsync("D110");
+                var readFloat = await plc.ReadFloatAsync("D110");
                 if (readFloat.IsSuccess)
                 {
                     Console.WriteLine("ReadFloat D110 = " + readFloat.Data);
                 }
 
-                await plc.WriteStringAsync("D120", "IDEC-FC6A", encoding: Encoding.ASCII);
-                PlcResult<string> readStr = await plc.ReadStringAsync("D120", length: 9, encoding: Encoding.ASCII);
+                await plc.WriteStringAsync("D120", "IDEC-FC6A", characterLength: 9,
+                    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);
+                var readStr = await plc.ReadStringAsync("D120", length: 9, encoding: Encoding.ASCII);
                 if (readStr.IsSuccess)
                 {
                     Console.WriteLine("ReadString D120 = " + readStr.Data);

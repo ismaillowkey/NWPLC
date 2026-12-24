@@ -41,7 +41,7 @@ namespace NWPLC.ExampleConsole
 
                 // 1. Read & Write Memory Bit (%M0) and Digital Output (%Q0.0)
                 await plc.WriteBoolAsync("%M0", true);
-                PlcResult<bool> readM0 = await plc.ReadBoolAsync("%M0");
+                var readM0 = await plc.ReadBoolAsync("%M0");
                 if (readM0.IsSuccess)
                 {
                     Console.WriteLine("ReadBool %M0 = " + readM0.Data);
@@ -49,14 +49,14 @@ namespace NWPLC.ExampleConsole
 
                 // 2. Read & Write Memory Word (%MW0), Bit-in-Word (%MW10.5), Memory Double (%MD0 / Float), & String
                 await plc.WriteInt16Async("%MW0", 1500);
-                PlcResult<short> readMw0 = await plc.ReadInt16Async("%MW0");
+                var readMw0 = await plc.ReadInt16Async("%MW0");
                 if (readMw0.IsSuccess)
                 {
                     Console.WriteLine("ReadInt16 %MW0 = " + readMw0.Data);
                 }
 
                 await plc.WriteBoolAsync("%MW10.5", true);
-                PlcResult<bool> readMwBit = await plc.ReadBoolAsync("%MW10.5");
+                var readMwBit = await plc.ReadBoolAsync("%MW10.5");
                 if (readMwBit.IsSuccess)
                 {
                     Console.WriteLine("ReadBool %MW10.5 = " + readMwBit.Data);
@@ -64,14 +64,15 @@ namespace NWPLC.ExampleConsole
 
                 // 32-bit Float at %MW20 (or using %MD10 which automatically maps to %MW20)
                 await plc.WriteFloatAsync("%MW20", 60.0f);
-                PlcResult<float> readFloat = await plc.ReadFloatAsync("%MW20");
+                var readFloat = await plc.ReadFloatAsync("%MW20");
                 if (readFloat.IsSuccess)
                 {
                     Console.WriteLine("ReadFloat %MW20 = " + readFloat.Data);
                 }
 
-                await plc.WriteStringAsync("%MW30", "MODICON-M221", encoding: Encoding.ASCII);
-                PlcResult<string> readStr = await plc.ReadStringAsync("%MW30", length: 12, encoding: Encoding.ASCII);
+                await plc.WriteStringAsync("%MW30", "MODICON-M221", characterLength: 12,
+                    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);
+                var readStr = await plc.ReadStringAsync("%MW30", length: 12, encoding: Encoding.ASCII);
                 if (readStr.IsSuccess)
                 {
                     Console.WriteLine("ReadString %MW30 = " + readStr.Data);

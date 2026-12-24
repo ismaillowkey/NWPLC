@@ -44,14 +44,14 @@ namespace NWPLC.ExampleConsole
 
                 // 1. Read & Write Internal Relay Bit (M0) and Digital Output (Y0)
                 await plc.WriteBoolAsync("M0", true);
-                PlcResult<bool> readM0 = await plc.ReadBoolAsync("M0");
+                var readM0 = await plc.ReadBoolAsync("M0");
                 if (readM0.IsSuccess)
                 {
                     Console.WriteLine("ReadBool M0 = " + readM0.Data);
                 }
 
                 // 2. Read Digital Input (X0 - Read Only)
-                PlcResult<bool> readX0 = await plc.ReadBoolAsync("X0");
+                var readX0 = await plc.ReadBoolAsync("X0");
                 if (readX0.IsSuccess)
                 {
                     Console.WriteLine("ReadBool X0 = " + readX0.Data);
@@ -59,7 +59,7 @@ namespace NWPLC.ExampleConsole
 
                 // 3. Read & Write Data Register V (16-bit, 32-bit Int, Float, String)
                 await plc.WriteInt16Async("V0", 2500);
-                PlcResult<short> readV0 = await plc.ReadInt16Async("V0");
+                var readV0 = await plc.ReadInt16Async("V0");
                 if (readV0.IsSuccess)
                 {
                     Console.WriteLine("ReadInt16 V0 = " + readV0.Data);
@@ -67,7 +67,7 @@ namespace NWPLC.ExampleConsole
 
                 // Bit access within Word Register V (e.g.: V100.5)
                 await plc.WriteBoolAsync("V100.5", true);
-                PlcResult<bool> readVBit = await plc.ReadBoolAsync("V100.5");
+                var readVBit = await plc.ReadBoolAsync("V100.5");
                 if (readVBit.IsSuccess)
                 {
                     Console.WriteLine("ReadBool V100.5 = " + readVBit.Data);
@@ -75,15 +75,16 @@ namespace NWPLC.ExampleConsole
 
                 // 32-bit Float at V10 (occupies V10 & V11)
                 await plc.WriteFloatAsync("V10", 50.75f);
-                PlcResult<float> readFloat = await plc.ReadFloatAsync("V10");
+                var readFloat = await plc.ReadFloatAsync("V10");
                 if (readFloat.IsSuccess)
                 {
                     Console.WriteLine("ReadFloat V10 = " + readFloat.Data);
                 }
 
                 // ASCII String at V20
-                await plc.WriteStringAsync("V20", "HAIWELL-OK", encoding: Encoding.ASCII);
-                PlcResult<string> readStr = await plc.ReadStringAsync("V20", length: 10, encoding: Encoding.ASCII);
+                await plc.WriteStringAsync("V20", "HAIWELL-OK", characterLength: 10,
+                    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);
+                var readStr = await plc.ReadStringAsync("V20", length: 10, encoding: Encoding.ASCII);
                 if (readStr.IsSuccess)
                 {
                     Console.WriteLine("ReadString V20 = " + readStr.Data);
@@ -114,7 +115,7 @@ namespace NWPLC.ExampleConsole
                     return;
                 }
 
-                PlcResult<short> readV0 = await plc.ReadInt16Async("V0");
+                var readV0 = await plc.ReadInt16Async("V0");
                 if (readV0.IsSuccess)
                 {
                     Console.WriteLine("Haiwell UDP ReadInt16 V0 = " + readV0.Data);
@@ -154,13 +155,13 @@ namespace NWPLC.ExampleConsole
                 }
 
                 // Supports RS-485 Multi-Slave via slaveId parameter or prefix "2#V0"
-                PlcResult<short> readSlave1 = await plc.ReadInt16Async("V0", slaveId: 1);
+                var readSlave1 = await plc.ReadInt16Async("V0", slaveId: 1);
                 if (readSlave1.IsSuccess)
                 {
                     Console.WriteLine("Slave 1 V0 = " + readSlave1.Data);
                 }
 
-                PlcResult<short> readSlave2 = await plc.ReadInt16Async("2#V0");
+                var readSlave2 = await plc.ReadInt16Async("2#V0");
                 if (readSlave2.IsSuccess)
                 {
                     Console.WriteLine("Slave 2 V0 = " + readSlave2.Data);

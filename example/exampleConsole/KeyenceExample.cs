@@ -41,7 +41,7 @@ namespace NWPLC.ExampleConsole
 
                 // 1. Read & Write Internal Relay (MR0) and I/O Relay (R0)
                 await plc.WriteBoolAsync("MR0", true);
-                PlcResult<bool> readMr0 = await plc.ReadBoolAsync("MR0");
+                var readMr0 = await plc.ReadBoolAsync("MR0");
                 if (readMr0.IsSuccess)
                 {
                     Console.WriteLine("ReadBool MR0 = " + readMr0.Data);
@@ -49,28 +49,29 @@ namespace NWPLC.ExampleConsole
 
                 // 2. Read & Write Data Memory (DM100), Bit-in-Word (DM100.5), Float (DM110), and String (DM120)
                 await plc.WriteInt16Async("DM100", 4500);
-                PlcResult<short> readDm100 = await plc.ReadInt16Async("DM100");
+                var readDm100 = await plc.ReadInt16Async("DM100");
                 if (readDm100.IsSuccess)
                 {
                     Console.WriteLine("ReadInt16 DM100 = " + readDm100.Data);
                 }
 
                 await plc.WriteBoolAsync("DM100.5", true);
-                PlcResult<bool> readDmBit = await plc.ReadBoolAsync("DM100.5");
+                var readDmBit = await plc.ReadBoolAsync("DM100.5");
                 if (readDmBit.IsSuccess)
                 {
                     Console.WriteLine("ReadBool DM100.5 = " + readDmBit.Data);
                 }
 
                 await plc.WriteFloatAsync("DM110", 3.14159f);
-                PlcResult<float> readFloat = await plc.ReadFloatAsync("DM110");
+                var readFloat = await plc.ReadFloatAsync("DM110");
                 if (readFloat.IsSuccess)
                 {
                     Console.WriteLine("ReadFloat DM110 = " + readFloat.Data);
                 }
 
-                await plc.WriteStringAsync("DM120", "KEYENCE-KV", encoding: Encoding.ASCII);
-                PlcResult<string> readStr = await plc.ReadStringAsync("DM120", length: 10, encoding: Encoding.ASCII);
+                await plc.WriteStringAsync("DM120", "KEYENCE-KV", characterLength: 10,
+                    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);
+                var readStr = await plc.ReadStringAsync("DM120", length: 10, encoding: Encoding.ASCII);
                 if (readStr.IsSuccess)
                 {
                     Console.WriteLine("ReadString DM120 = " + readStr.Data);
@@ -100,7 +101,7 @@ namespace NWPLC.ExampleConsole
                     return;
                 }
 
-                PlcResult<short> readDm100 = await plc.ReadInt16Async("DM100");
+                var readDm100 = await plc.ReadInt16Async("DM100");
                 if (readDm100.IsSuccess)
                 {
                     Console.WriteLine("Keyence UDP ReadInt16 DM100 = " + readDm100.Data);

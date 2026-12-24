@@ -56,7 +56,7 @@ namespace NWPLC.ExampleConsole
                     Console.WriteLine("WriteBool 0x1 failed: " + writeCoil.ErrorMessage);
                 }
 
-                PlcResult<bool> readCoil = await plc.ReadBoolAsync("0x1");
+                var readCoil = await plc.ReadBoolAsync("0x1");
                 if (readCoil.IsSuccess)
                 {
                     Console.WriteLine("ReadBool 0x1 = " + readCoil.Data);
@@ -64,7 +64,7 @@ namespace NWPLC.ExampleConsole
 
                 // Bit access within Holding Register (Bit-in-Word: 5th bit on register 4x1)
                 await plc.WriteBoolAsync("4x1.5", true);
-                PlcResult<bool> readBitInWord = await plc.ReadBoolAsync("4x1.5");
+                var readBitInWord = await plc.ReadBoolAsync("4x1.5");
                 if (readBitInWord.IsSuccess)
                 {
                     Console.WriteLine("ReadBool Bit-in-Word 4x1.5 = " + readBitInWord.Data);
@@ -75,7 +75,7 @@ namespace NWPLC.ExampleConsole
                 // ------------------------------------------------------------
                 // 16-bit Signed Short (Int16)
                 await plc.WriteInt16Async("4x10", 1234);
-                PlcResult<short> rShort = await plc.ReadInt16Async("4x10");
+                var rShort = await plc.ReadInt16Async("4x10");
                 if (rShort.IsSuccess)
                 {
                     Console.WriteLine("ReadInt16 4x10 = " + rShort.Data);
@@ -84,7 +84,7 @@ namespace NWPLC.ExampleConsole
                 // Batch / Multiple 16-bit Registers
                 short[] batchValues = new short[] { 100, 200, 300, 400 };
                 await plc.WriteInt16Async("4x20", batchValues);
-                PlcResult<short[]> rBatch = await plc.ReadInt16Async("4x20", quantity: 4);
+                var rBatch = await plc.ReadInt16Async("4x20", quantity: 4);
                 if (rBatch.IsSuccess && rBatch.Data != null)
                 {
                     Console.WriteLine("ReadInt16 Batch 4x20 (4 words) = " + string.Join(", ", rBatch.Data));
@@ -92,15 +92,16 @@ namespace NWPLC.ExampleConsole
 
                 // 32-bit Float (2 Registers: 4x30 and 4x31)
                 await plc.WriteFloatAsync("4x30", 123.45f);
-                PlcResult<float> rFloat = await plc.ReadFloatAsync("4x30");
+                var rFloat = await plc.ReadFloatAsync("4x30");
                 if (rFloat.IsSuccess)
                 {
                     Console.WriteLine("ReadFloat 4x30 = " + rFloat.Data);
                 }
 
                 // ASCII String
-                await plc.WriteStringAsync("4x50", "NWPLC-MODBUS", encoding: Encoding.ASCII);
-                PlcResult<string> rStr = await plc.ReadStringAsync("4x50", length: 12, encoding: Encoding.ASCII);
+                await plc.WriteStringAsync("4x50", "NWPLC-MODBUS", characterLength: 12,
+                    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);
+                var rStr = await plc.ReadStringAsync("4x50", length: 12, encoding: Encoding.ASCII);
                 if (rStr.IsSuccess)
                 {
                     Console.WriteLine("ReadString 4x50 = " + rStr.Data);
@@ -110,14 +111,14 @@ namespace NWPLC.ExampleConsole
                 // C. MULTI-SLAVE GATEWAY (Single TCP Connection to Multiple Slave IDs)
                 // ------------------------------------------------------------
                 // Method 1: Via optional slaveId parameter
-                PlcResult<short> slave2Val = await plc.ReadInt16Async("4x1", slaveId: 2);
+                var slave2Val = await plc.ReadInt16Async("4x1", slaveId: 2);
                 if (slave2Val.IsSuccess)
                 {
                     Console.WriteLine("Slave 2 (via parameter) 4x1 = " + slave2Val.Data);
                 }
 
                 // Method 2: Via address prefix "2#4x1" or "s=3;4x1"
-                PlcResult<short> slave3Val = await plc.ReadInt16Async("s=3;4x1");
+                var slave3Val = await plc.ReadInt16Async("s=3;4x1");
                 if (slave3Val.IsSuccess)
                 {
                     Console.WriteLine("Slave 3 (via prefix s=3;) 4x1 = " + slave3Val.Data);

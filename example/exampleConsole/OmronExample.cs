@@ -47,7 +47,7 @@ namespace NWPLC.ExampleConsole
 
                 // 1. Read & Write Bit on CIO / Work Area (W) / Data Memory Bit (D100.5)
                 await plc.WriteBoolAsync("W0.00", true);
-                PlcResult<bool> readW0 = await plc.ReadBoolAsync("W0.00");
+                var readW0 = await plc.ReadBoolAsync("W0.00");
                 if (readW0.IsSuccess)
                 {
                     Console.WriteLine("ReadBool W0.00 = " + readW0.Data);
@@ -55,21 +55,22 @@ namespace NWPLC.ExampleConsole
 
                 // 2. Read & Write Data Memory Word (D0), Float (D10), and String (D20)
                 await plc.WriteInt16Async("D0", 2026);
-                PlcResult<short> readD0 = await plc.ReadInt16Async("D0");
+                var readD0 = await plc.ReadInt16Async("D0");
                 if (readD0.IsSuccess)
                 {
                     Console.WriteLine("ReadInt16 D0 = " + readD0.Data);
                 }
 
                 await plc.WriteFloatAsync("D10", 98.6f);
-                PlcResult<float> readFloat = await plc.ReadFloatAsync("D10");
+                var readFloat = await plc.ReadFloatAsync("D10");
                 if (readFloat.IsSuccess)
                 {
                     Console.WriteLine("ReadFloat D10 = " + readFloat.Data);
                 }
 
-                await plc.WriteStringAsync("D20", "OMRON-FINS", encoding: Encoding.ASCII);
-                PlcResult<string> readStr = await plc.ReadStringAsync("D20", length: 10, encoding: Encoding.ASCII);
+                await plc.WriteStringAsync("D20", "OMRON-FINS", characterLength: 10,
+                    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);
+                var readStr = await plc.ReadStringAsync("D20", length: 10, encoding: Encoding.ASCII);
                 if (readStr.IsSuccess)
                 {
                     Console.WriteLine("ReadString D20 = " + readStr.Data);
@@ -104,7 +105,7 @@ namespace NWPLC.ExampleConsole
                     return;
                 }
 
-                PlcResult<short> readD0 = await plc.ReadInt16Async("D0");
+                var readD0 = await plc.ReadInt16Async("D0");
                 if (readD0.IsSuccess)
                 {
                     Console.WriteLine("Omron FINS UDP ReadInt16 D0 = " + readD0.Data);
@@ -144,7 +145,7 @@ namespace NWPLC.ExampleConsole
                     return;
                 }
 
-                PlcResult<short> readD0 = await plc.ReadInt16Async("D0");
+                var readD0 = await plc.ReadInt16Async("D0");
                 if (readD0.IsSuccess)
                 {
                     Console.WriteLine("Omron HostLink ReadInt16 D0 = " + readD0.Data);
@@ -176,7 +177,7 @@ namespace NWPLC.ExampleConsole
                     return;
                 }
 
-                PlcResult<short> readD0 = await plc.ReadInt16Async("D0");
+                var readD0 = await plc.ReadInt16Async("D0");
                 if (readD0.IsSuccess)
                 {
                     Console.WriteLine("Omron USB ReadInt16 D0 = " + readD0.Data);
