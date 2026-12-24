@@ -13,76 +13,43 @@ echo ============================================================
 echo   NWPLC Library Publisher (Release DLL / NuGet)
 echo ============================================================
 echo.
-echo   Pilih Target Framework yang akan di-publish:
+echo   Pilih tindakan:
 echo.
-echo     [1] net47
-echo     [2] net472
-echo     [3] netstandard2.0
-echo     [4] net6.0
-echo     [5] net8.0
-echo     [6] net10.0
-echo.
-echo     [7] NuGet Package (.nupkg, semua TFM sekaligus)
-echo.
-echo     [0] Keluar
+echo     [1] PUBLISH DLL   - semua framework ke publish\[framework]
+echo     [2] CREATE NUPKG  - paket NuGet ke publish\nuget
 echo.
 set "CHOICE="
-set /p "CHOICE=Masukkan pilihan (0-7): "
+set /p "CHOICE=Masukkan pilihan (1-2): "
 
-if "%CHOICE%"=="1" goto :pub_net47
-if "%CHOICE%"=="2" goto :pub_net472
-if "%CHOICE%"=="3" goto :pub_netstandard20
-if "%CHOICE%"=="4" goto :pub_net60
-if "%CHOICE%"=="5" goto :pub_net80
-if "%CHOICE%"=="6" goto :pub_net100
-if "%CHOICE%"=="7" goto :pack_nuget
-if "%CHOICE%"=="0" goto :end_exit
+if "%CHOICE%"=="1" goto :publish_dll
+if "%CHOICE%"=="2" goto :pack_nuget
+if not defined CHOICE goto :end_exit
 
 echo.
-echo [ERROR] Pilihan "%CHOICE%" tidak valid. Silakan pilih angka 0 sampai 7.
+echo [ERROR] Pilihan "%CHOICE%" tidak valid. Pilih 1 atau 2.
 pause
 goto :menu
 
-:pub_net47
-set "TFM=net47"
-goto :do_publish
-
-:pub_net472
-set "TFM=net472"
-goto :do_publish
-
-:pub_netstandard20
-set "TFM=netstandard2.0"
-goto :do_publish
-
-:pub_net60
-set "TFM=net6.0"
-goto :do_publish
-
-:pub_net80
-set "TFM=net8.0"
-goto :do_publish
-
-:pub_net100
-set "TFM=net10.0"
-goto :do_publish
-
-:do_publish
-set "OUT_DIR=publish\%TFM%"
+:publish_dll
 echo.
 echo ------------------------------------------------------------
-echo   Publishing NWPLC [%TFM%] (Release)
-echo   Output: %CD%\%OUT_DIR%
+echo   Publishing NWPLC DLL untuk semua target framework (Release)
+echo   Output: %CD%\publish\[framework]
 echo ------------------------------------------------------------
 echo.
 
-dotnet publish "src\NWPLC.csproj" -c Release -f "%TFM%" -o "%OUT_DIR%"
-if errorlevel 1 goto :err_publish
+for %%F in (net47 net472 netstandard2.0 net6.0 net8.0 net10.0) do (
+    set "TFM=%%F"
+    echo.
+    echo [PUBLISH] %%F ke publish\%%F
+    dotnet publish "src\NWPLC.csproj" -c Release -f %%F -o "publish\%%F"
+    if errorlevel 1 goto :err_publish
+)
 
 echo.
 echo ============================================================
-echo   [SUKSES] Publish selesai!
-echo   Lokasi file DLL: %CD%\%OUT_DIR%
+echo   [SUKSES] Semua DLL selesai di-publish!
+echo   Lokasi: %CD%\publish\[framework]
 echo ============================================================
 echo.
 pause
