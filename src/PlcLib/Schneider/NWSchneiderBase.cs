@@ -13,10 +13,11 @@ namespace NWPLC
     /// </summary>
     public abstract class NWSchneiderBase : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
+        private readonly object _bitModifyLock = new object();
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
+        private bool _disposed;
 
         /// <summary>
         /// IP address of the Schneider Modicon PLC.
@@ -53,7 +54,7 @@ namespace NWPLC
         /// <summary>
         /// Base constructor initializing connection parameters.
         /// </summary>
-        protected NWSchneiderBase(string ipAddress, int port = 502, byte unitId = 1, bool autoReconnect = false)
+        protected NWSchneiderBase(string ipAddress, int port = 502, byte unitId = 1, bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
@@ -67,46 +68,70 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
-                try
+                return ConnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
+
+        private PlcResult ConnectCore()
+        {
+            try
+            {
+                DisconnectCore();
+                WaitReconnectCooldown();
+
+                TcpClient client = new TcpClient();
+                IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
+                bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
+
+                if (!success)
                 {
-                    Disconnect();
-
-                    TcpClient client = new TcpClient();
-                    IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
-                    bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
-
-                    if (!success)
-                    {
-                        client.Close();
-                        return PlcResult.Fail("Connection to Schneider PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
-                    }
-
-                    client.EndConnect(ar);
-                    client.ReceiveTimeout = ReceiveTimeout;
-                    client.SendTimeout = ReceiveTimeout;
-
-                    _tcpClient = client;
-                    _networkStream = client.GetStream();
-
-                    return PlcResult.Ok("Connected successfully to Schneider PLC " + Model + " at " + IpAddress + ":" + Port);
+                    client.Close();
+                    return PlcResult.Fail("Connection to Schneider PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
                 }
-                catch (Exception ex)
-                {
-                    Disconnect();
-                    return PlcResult.Fail("Failed to connect to Schneider PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
-                }
+
+                client.EndConnect(ar);
+                client.ReceiveTimeout = ReceiveTimeout;
+                client.SendTimeout = ReceiveTimeout;
+
+                _tcpClient = client;
+                _networkStream = client.GetStream();
+
+                return PlcResult.Ok("Connected successfully to Schneider PLC " + Model + " at " + IpAddress + ":" + Port);
+            }
+            catch (Exception ex)
+            {
+                DisconnectCore();
+                return PlcResult.Fail("Failed to connect to Schneider PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                Disconnect();
+                return await ConnectCoreAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
+
+        private async Task<PlcResult> ConnectCoreAsync()
+        {
+            try
+            {
+                DisconnectCore();
+                await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
                 TcpClient client = new TcpClient();
                 using (CancellationTokenSource cts = new CancellationTokenSource(ConnectTimeout))
@@ -130,42 +155,48 @@ namespace NWPLC
                 client.ReceiveTimeout = ReceiveTimeout;
                 client.SendTimeout = ReceiveTimeout;
 
-                lock (_syncLock)
-                {
-                    _tcpClient = client;
-                    _networkStream = client.GetStream();
-                }
+                _tcpClient = client;
+                _networkStream = client.GetStream();
 
                 return PlcResult.Ok("Connected successfully to Schneider PLC " + Model + " at " + IpAddress + ":" + Port);
             }
             catch (Exception ex)
             {
-                Disconnect();
+                DisconnectCore();
                 return PlcResult.Fail("Failed to connect async to Schneider PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
-            }
-            finally
-            {
-                _asyncLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
-                if (_networkStream != null)
-                {
-                    try { _networkStream.Dispose(); } catch { }
-                    _networkStream = null;
-                }
-
-                if (_tcpClient != null)
-                {
-                    try { _tcpClient.Close(); } catch { }
-                    _tcpClient = null;
-                }
+                DisconnectCore();
             }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
+
+        private void DisconnectCore()
+        {
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
+        }
+
+        /// <inheritdoc/>
+        public override void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            Disconnect();
+            _ioLock.Dispose();
+            _disposed = true;
         }
 
         #endregion
@@ -203,7 +234,7 @@ namespace NWPLC
 
                 if (bytesRead <= 0)
                 {
-                    Disconnect();
+                    DisconnectCore();
                     return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", PlcErrorCode.ConnectionLost);
                 }
 
@@ -218,16 +249,16 @@ namespace NWPLC
                 {
                     if (AutoReconnect)
                     {
-                        Disconnect();
+                        DisconnectCore();
                     }
                     return PlcResult<byte[]>.Fail("Response timeout communicating with Schneider PLC: " + ioEx.Message, PlcErrorCode.ReceiveTimeout);
                 }
-                Disconnect();
+                DisconnectCore();
                 return PlcResult<byte[]>.Fail("Data transmission error with Schneider PLC: " + ioEx.Message, PlcErrorCode.CommunicationError);
             }
             catch (Exception ex)
             {
-                Disconnect();
+                DisconnectCore();
                 return PlcResult<byte[]>.Fail("Data transmission error with Schneider PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
@@ -237,7 +268,8 @@ namespace NWPLC
         /// </summary>
         protected virtual PlcResult<byte[]> SendAndReceive(byte[] request)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 if (!IsConnected)
                 {
@@ -246,7 +278,7 @@ namespace NWPLC
                         return PlcResult<byte[]>.Fail("Not connected to Schneider PLC at " + IpAddress + ":" + Port + ". AutoReconnect is disabled, please call Connect() first.", PlcErrorCode.NotConnected);
                     }
 
-                    PlcResult connResult = Connect();
+                    PlcResult connResult = ConnectCore();
                     if (!connResult.IsSuccess)
                     {
                         return PlcResult<byte[]>.Fail(connResult.ErrorMessage, connResult.ErrorCode);
@@ -268,7 +300,7 @@ namespace NWPLC
                     return firstResult;
                 }
 
-                PlcResult reconnectResult = Connect();
+                PlcResult reconnectResult = ConnectCore();
                 if (!reconnectResult.IsSuccess)
                 {
                     return PlcResult<byte[]>.Fail("Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
@@ -276,18 +308,17 @@ namespace NWPLC
 
                 return TransmitOnce(request);
             }
+            finally
+            {
+                _ioLock.Release();
+            }
         }
 
         private async Task<PlcResult<byte[]>> TransmitOnceAsync(byte[] request)
         {
             try
             {
-                NetworkStream? stream;
-                lock (_syncLock)
-                {
-                    stream = _networkStream;
-                }
-
+                NetworkStream? stream = _networkStream;
                 if (stream == null)
                 {
                     return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", PlcErrorCode.NotConnected);
@@ -312,7 +343,7 @@ namespace NWPLC
                             {
                                 if (_tcpClient.Client.Poll(0, SelectMode.SelectRead) && _tcpClient.Client.Available == 0)
                                 {
-                                    Disconnect();
+                                    DisconnectCore();
                                     return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", PlcErrorCode.ConnectionLost);
                                 }
                             }
@@ -324,7 +355,7 @@ namespace NWPLC
 
                         if (bytesRead <= 0)
                         {
-                            Disconnect();
+                            DisconnectCore();
                             return PlcResult<byte[]>.Fail("Connection closed by Schneider PLC remote host.", PlcErrorCode.ConnectionLost);
                         }
 
@@ -336,7 +367,7 @@ namespace NWPLC
                     {
                         if (AutoReconnect)
                         {
-                            Disconnect();
+                            DisconnectCore();
                         }
                         return PlcResult<byte[]>.Fail("Response timeout communicating async with Schneider PLC at " + IpAddress + ":" + Port + " (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                     }
@@ -344,7 +375,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                Disconnect();
+                DisconnectCore();
                 return PlcResult<byte[]>.Fail("Data transmission error communicating async with Schneider PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
@@ -354,7 +385,7 @@ namespace NWPLC
         /// </summary>
         protected virtual async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsConnected)
@@ -364,10 +395,7 @@ namespace NWPLC
                         return PlcResult<byte[]>.Fail("Not connected to Schneider PLC at " + IpAddress + ":" + Port + ". AutoReconnect is disabled, please call ConnectAsync() first.", PlcErrorCode.NotConnected);
                     }
 
-                    _asyncLock.Release();
-                    PlcResult connResult = await ConnectAsync().ConfigureAwait(false);
-                    await _asyncLock.WaitAsync().ConfigureAwait(false);
-
+                    PlcResult connResult = await ConnectCoreAsync().ConfigureAwait(false);
                     if (!connResult.IsSuccess)
                     {
                         return PlcResult<byte[]>.Fail(connResult.ErrorMessage, connResult.ErrorCode);
@@ -389,10 +417,7 @@ namespace NWPLC
                     return firstResult;
                 }
 
-                _asyncLock.Release();
-                PlcResult reconnectResult = await ConnectAsync().ConfigureAwait(false);
-                await _asyncLock.WaitAsync().ConfigureAwait(false);
-
+                PlcResult reconnectResult = await ConnectCoreAsync().ConfigureAwait(false);
                 if (!reconnectResult.IsSuccess)
                 {
                     return PlcResult<byte[]>.Fail("Connection lost and failed to reconnect async: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
@@ -402,7 +427,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -802,7 +827,7 @@ namespace NWPLC
 
             if (addr.DeviceType == SchneiderDeviceType.MemoryWordBit)
             {
-                lock (_syncLock)
+                lock (_bitModifyLock)
                 {
                     PlcResult<ushort[]> regRes = ReadWords("%MW" + addr.AddressNumber, 1, targetUnitId);
                     if (!regRes.IsSuccess || regRes.Data == null || regRes.Data.Length == 0)
@@ -1036,66 +1061,6 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Communication client for Schneider Electric Modicon M221 Series PLCs (TM221) over Modbus TCP.
-    /// </summary>
-    public class NWSchneiderM221Tcp : NWSchneiderBase
-    {
-        /// <inheritdoc/>
-        public override SchneiderPlcModel Model
-        {
-            get { return SchneiderPlcModel.M221; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWSchneiderM221Tcp"/> class.
-        /// </summary>
-        public NWSchneiderM221Tcp(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, unitId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Communication client for Schneider Electric Modicon M241 Series PLCs over Modbus TCP.
-    /// </summary>
-    public class NWSchneiderM241Tcp : NWSchneiderBase
-    {
-        /// <inheritdoc/>
-        public override SchneiderPlcModel Model
-        {
-            get { return SchneiderPlcModel.M241; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWSchneiderM241Tcp"/> class.
-        /// </summary>
-        public NWSchneiderM241Tcp(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, unitId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Communication client for Schneider Electric Modicon M251 Series PLCs over Modbus TCP.
-    /// </summary>
-    public class NWSchneiderM251Tcp : NWSchneiderBase
-    {
-        /// <inheritdoc/>
-        public override SchneiderPlcModel Model
-        {
-            get { return SchneiderPlcModel.M251; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWSchneiderM251Tcp"/> class.
-        /// </summary>
-        public NWSchneiderM251Tcp(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, unitId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
     /// Backward-compatible base alias for <see cref="NWSchneiderBase"/>.
     /// </summary>
     public abstract class NWModbusM22x : NWSchneiderBase
@@ -1103,51 +1068,10 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of the <see cref="NWModbusM22x"/> class.
         /// </summary>
-        protected NWModbusM22x(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
+        protected NWModbusM22x(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = true)
             : base(ipAddress, port, unitId, autoReconnect)
         {
         }
     }
 
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWSchneiderM221Tcp"/>.
-    /// </summary>
-    public class SchneiderM221 : NWSchneiderM221Tcp
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="SchneiderM221"/> class.
-        /// </summary>
-        public SchneiderM221(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, unitId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWSchneiderM241Tcp"/>.
-    /// </summary>
-    public class SchneiderM241 : NWSchneiderM241Tcp
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="SchneiderM241"/> class.
-        /// </summary>
-        public SchneiderM241(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, unitId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWSchneiderM251Tcp"/>.
-    /// </summary>
-    public class SchneiderM251 : NWSchneiderM251Tcp
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="SchneiderM251"/> class.
-        /// </summary>
-        public SchneiderM251(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, unitId, autoReconnect)
-        {
-        }
-    }
 }

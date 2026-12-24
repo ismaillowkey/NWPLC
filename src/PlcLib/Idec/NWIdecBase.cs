@@ -9,14 +9,20 @@ using NWPLC.PlcLib.Idec;
 namespace NWPLC
 {
     /// <summary>
-    /// Abstract base class for IDEC PLC client (supports Port 502 Modbus TCP and Port 2101 IDEC Maintenance ASCII).
+    /// Abstract base class for IDEC PLC clients.
     /// </summary>
+    /// <remarks>
+    /// All derived IDEC clients (<see cref="NWIdecFC6ATcp"/>, <see cref="NWIdecMicroSmartTcp"/>,
+    /// and <see cref="NWIdecMicroTcp"/>) share the exact same <see cref="IPlcClient"/> read/write API;
+    /// only the internal wire protocol differs (Modbus TCP when <see cref="UseMaintenanceAscii"/> is
+    /// <c>false</c>, or IDEC Maintenance ASCII when <see cref="UseMaintenanceAscii"/> is <c>true</c>).
+    /// </remarks>
     public abstract class NWIdecBase : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
+        private bool _disposed;
 
         /// <summary>
         /// IP address of the IDEC PLC.
@@ -24,7 +30,7 @@ namespace NWPLC
         public string IpAddress { get; set; } = "192.168.0.1";
 
         /// <summary>
-        /// Communication port number (Default: 502 for Modbus TCP or 2101 for IDEC Maintenance Protocol).
+        /// Communication port number (Default: 2101 for <see cref="NWIdecFC6ATcp"/> Maintenance ASCII, or 502 for Modbus TCP clients).
         /// </summary>
         public int Port { get; set; } = 502;
 
@@ -32,6 +38,19 @@ namespace NWPLC
         /// Active IDEC PLC model (FC6A, MicroSmart, or Micro).
         /// </summary>
         public abstract IdecPlcModel Model { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether this client speaks the IDEC Maintenance ASCII protocol
+        /// instead of Modbus TCP. Both modes expose the same <see cref="IPlcClient"/> read/write API;
+        /// only the internal wire protocol differs.
+        /// </summary>
+        protected virtual bool UseMaintenanceAscii
+        {
+            get
+            {
+                return false;
+            }
+        }
 
         /// <inheritdoc/>
         public override bool IsConnected
@@ -51,9 +70,9 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Base constructor to initialize IDEC connection parameters (AutoReconnect default: false).
+        /// Base constructor to initialize IDEC connection parameters (AutoReconnect default: true).
         /// </summary>
-        protected NWIdecBase(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
+        protected NWIdecBase(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
@@ -67,9 +86,14 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 return ConnectCoreSync();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -78,6 +102,7 @@ namespace NWPLC
             try
             {
                 DisconnectInternal();
+                WaitReconnectCooldown();
 
                 TcpClient client = new TcpClient();
                 IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
@@ -108,14 +133,14 @@ namespace NWPLC
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 return await ConnectCoreAsync().ConfigureAwait(false);
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -124,6 +149,7 @@ namespace NWPLC
             try
             {
                 DisconnectInternal();
+                await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
                 TcpClient client = new TcpClient();
                 using (CancellationTokenSource cts = new CancellationTokenSource(ConnectTimeout))
@@ -162,37 +188,20 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 DisconnectInternal();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private void DisconnectInternal()
         {
-            if (_networkStream != null)
-            {
-                try
-                {
-                    _networkStream.Dispose();
-                }
-                catch
-                {
-                }
-                _networkStream = null;
-            }
-
-            if (_tcpClient != null)
-            {
-                try
-                {
-                    _tcpClient.Close();
-                }
-                catch
-                {
-                }
-                _tcpClient = null;
-            }
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
         }
 
         #endregion
@@ -213,7 +222,8 @@ namespace NWPLC
         /// </summary>
         protected virtual PlcResult<byte[]> SendAndReceive(byte[] request)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 if (!IsConnected)
                 {
@@ -247,6 +257,10 @@ namespace NWPLC
                 }
 
                 return TransmitOnce(request);
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -292,7 +306,7 @@ namespace NWPLC
         /// </summary>
         protected virtual async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsConnected)
@@ -330,7 +344,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -431,7 +445,7 @@ namespace NWPLC
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -504,7 +518,7 @@ namespace NWPLC
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -577,7 +591,7 @@ namespace NWPLC
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -610,7 +624,7 @@ namespace NWPLC
                     return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                return PlcResult.Ok();
+                return IdecMaintenanceProtocol.ParseWriteResponse(netRes.Data, netRes.Data.Length);
             }
         }
 
@@ -634,7 +648,7 @@ namespace NWPLC
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -667,7 +681,7 @@ namespace NWPLC
                     return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                return PlcResult.Ok();
+                return IdecMaintenanceProtocol.ParseWriteResponse(netRes.Data, netRes.Data.Length);
             }
         }
 
@@ -699,7 +713,7 @@ namespace NWPLC
                 return PlcResult.Ok(isSet);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -738,30 +752,7 @@ namespace NWPLC
                     return PlcResult.Fail<bool>(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                byte[] resp = netRes.Data;
-                if (resp.Length >= 6 && resp[0] == IdecMaintenanceProtocol.ACK)
-                {
-                    if (resp[3] == '0' && resp.Length >= 7)
-                    {
-                        string hexStr = Encoding.ASCII.GetString(resp, 4, 2);
-                        int val;
-                        if (int.TryParse(hexStr, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val))
-                        {
-                            return PlcResult.Ok(val != 0);
-                        }
-                    }
-                    else if (resp[3] == '2')
-                    {
-                        return PlcResult.Fail<bool>("PLC IDEC mengembalikan status error saat membaca bit: " + address, PlcErrorCode.ProtocolError);
-                    }
-                }
-                else if (resp.Length > 0 && resp[0] == IdecMaintenanceProtocol.NAK)
-                {
-                    return PlcResult.Fail<bool>("PLC IDEC menolak perintah baca bit (NAK) untuk alamat: " + address, PlcErrorCode.ProtocolError);
-                }
-
-                string text = Encoding.ASCII.GetString(resp);
-                return PlcResult.Ok(text.Contains("1"));
+                return IdecMaintenanceProtocol.ParseReadBitResponse(netRes.Data, netRes.Data.Length, addr.DeviceType);
             }
         }
 
@@ -793,7 +784,7 @@ namespace NWPLC
                 return PlcResult.Ok(isSet);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -832,30 +823,7 @@ namespace NWPLC
                     return PlcResult.Fail<bool>(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                byte[] resp = netRes.Data;
-                if (resp.Length >= 6 && resp[0] == IdecMaintenanceProtocol.ACK)
-                {
-                    if (resp[3] == '0' && resp.Length >= 7)
-                    {
-                        string hexStr = Encoding.ASCII.GetString(resp, 4, 2);
-                        int val;
-                        if (int.TryParse(hexStr, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val))
-                        {
-                            return PlcResult.Ok(val != 0);
-                        }
-                    }
-                    else if (resp[3] == '2')
-                    {
-                        return PlcResult.Fail<bool>("PLC IDEC mengembalikan status error saat membaca bit: " + address, PlcErrorCode.ProtocolError);
-                    }
-                }
-                else if (resp.Length > 0 && resp[0] == IdecMaintenanceProtocol.NAK)
-                {
-                    return PlcResult.Fail<bool>("PLC IDEC menolak perintah baca bit (NAK) untuk alamat: " + address, PlcErrorCode.ProtocolError);
-                }
-
-                string text = Encoding.ASCII.GetString(resp);
-                return PlcResult.Ok(text.Contains("1"));
+                return IdecMaintenanceProtocol.ParseReadBitResponse(netRes.Data, netRes.Data.Length, addr.DeviceType);
             }
         }
 
@@ -898,7 +866,7 @@ namespace NWPLC
                 return PlcResult.Ok(bits);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -1001,7 +969,7 @@ namespace NWPLC
                 return PlcResult.Ok(bits);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -1105,7 +1073,7 @@ namespace NWPLC
                 return WriteWords(regAddr, new ushort[] { modified }, targetStation);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -1138,7 +1106,7 @@ namespace NWPLC
                     return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                return PlcResult.Ok();
+                return IdecMaintenanceProtocol.ParseWriteResponse(netRes.Data, netRes.Data.Length);
             }
         }
 
@@ -1182,7 +1150,7 @@ namespace NWPLC
                 return await WriteWordsAsync(regAddr, new ushort[] { modified }, targetStation).ConfigureAwait(false);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 ushort txId = IdecModbusProtocol.NextTransactionId();
                 byte fc;
@@ -1215,7 +1183,7 @@ namespace NWPLC
                     return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                return PlcResult.Ok();
+                return IdecMaintenanceProtocol.ParseWriteResponse(netRes.Data, netRes.Data.Length);
             }
         }
 
@@ -1227,7 +1195,7 @@ namespace NWPLC
                 return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 IdecAddress addr;
                 try
@@ -1275,7 +1243,7 @@ namespace NWPLC
                 return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            if (Port == 502)
+            if (!UseMaintenanceAscii)
             {
                 IdecAddress addr;
                 try
@@ -1320,119 +1288,14 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Disconnect();
-            _asyncLock.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// TCP communication client for IDEC MicroSmart FC6A PLC (FC6A All-in-One and FC6A Plus).
-    /// </summary>
-    public class NWIdecFC6ATcp : NWIdecBase
-    {
-        /// <inheritdoc/>
-        public override IdecPlcModel Model
-        {
-            get
-            {
-                return IdecPlcModel.FC6A;
-            }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of <see cref="NWIdecFC6ATcp"/>.
-        /// </summary>
-        public NWIdecFC6ATcp(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, stationId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// TCP communication client for IDEC MicroSmart PLC (FC4A / FC5A Pentra).
-    /// </summary>
-    public class NWIdecMicroSmartTcp : NWIdecBase
-    {
-        /// <inheritdoc/>
-        public override IdecPlcModel Model
-        {
-            get
-            {
-                return IdecPlcModel.MicroSmart;
-            }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of <see cref="NWIdecMicroSmartTcp"/>.
-        /// </summary>
-        public NWIdecMicroSmartTcp(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, stationId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// TCP communication client for legacy IDEC Micro PLC (Micro 1, Micro 3, FA Series).
-    /// </summary>
-    public class NWIdecMicroTcp : NWIdecBase
-    {
-        /// <inheritdoc/>
-        public override IdecPlcModel Model
-        {
-            get
-            {
-                return IdecPlcModel.Micro;
-            }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of <see cref="NWIdecMicroTcp"/>.
-        /// </summary>
-        public NWIdecMicroTcp(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, stationId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatibility alias class for <see cref="NWIdecFC6ATcp"/>.
-    /// </summary>
-    public class IdecMicroSmartFC6A : NWIdecFC6ATcp
-    {
-        /// <summary>
-        /// Initializes a new instance of <see cref="IdecMicroSmartFC6A"/>.
-        /// </summary>
-        public IdecMicroSmartFC6A(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, stationId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatibility alias class for <see cref="NWIdecMicroSmartTcp"/>.
-    /// </summary>
-    public class IdecMicroSmart : NWIdecMicroSmartTcp
-    {
-        /// <summary>
-        /// Initializes a new instance of <see cref="IdecMicroSmart"/>.
-        /// </summary>
-        public IdecMicroSmart(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, stationId, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatibility alias class for <see cref="NWIdecMicroTcp"/>.
-    /// </summary>
-    public class IdecMicro : NWIdecMicroTcp
-    {
-        /// <summary>
-        /// Initializes a new instance of <see cref="IdecMicro"/>.
-        /// </summary>
-        public IdecMicro(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
-            : base(ipAddress, port, stationId, autoReconnect)
-        {
+            _ioLock.Dispose();
+            _disposed = true;
         }
     }
 }

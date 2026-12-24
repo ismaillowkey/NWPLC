@@ -15,12 +15,12 @@ namespace NWPLC
     /// </summary>
     public class NWSiemensS7Tcp : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
         private ushort _negotiatedPduSize = 480;
         private int _referenceCounter;
+        private bool _disposed;
 
         /// <summary>
         /// Siemens PLC IP address (Default: "192.168.0.1").
@@ -72,14 +72,14 @@ namespace NWPLC
 
         /// <summary>
         /// Initializes a new instance of <see cref="NWSiemensS7Tcp"/>
-        /// (Default AutoReconnect: false, Default ByteOrder: ABCD).
+        /// (Default AutoReconnect: true, Default ByteOrder: ABCD).
         /// </summary>
         public NWSiemensS7Tcp(
             string ipAddress = "192.168.0.1",
             int port = 102,
             int rack = 0,
             int slot = 1,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
@@ -94,23 +94,28 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 return ConnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 return await ConnectCoreAsync().ConfigureAwait(false);
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -119,6 +124,7 @@ namespace NWPLC
             try
             {
                 DisconnectCore();
+                WaitReconnectCooldown();
 
                 TcpClient client = new TcpClient();
                 IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
@@ -190,6 +196,7 @@ namespace NWPLC
             try
             {
                 await DisconnectCoreAsync().ConfigureAwait(false);
+                await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
                 TcpClient client = new TcpClient();
                 client.ReceiveTimeout = ReceiveTimeout;
@@ -264,38 +271,20 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 DisconnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private PlcResult DisconnectCore()
         {
-            if (_networkStream != null)
-            {
-                try
-                {
-                    _networkStream.Dispose();
-                }
-                catch
-                {
-                }
-                _networkStream = null;
-            }
-
-            if (_tcpClient != null)
-            {
-                try
-                {
-                    _tcpClient.Close();
-                }
-                catch
-                {
-                }
-                _tcpClient = null;
-            }
-
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
             return PlcResult.Ok();
         }
 
@@ -332,7 +321,8 @@ namespace NWPLC
 
         private PlcResult<byte[]> ExecuteFrame(byte[] request)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 if (!IsConnected && AutoReconnect)
                 {
@@ -365,11 +355,15 @@ namespace NWPLC
 
                 return TransmitFrame(request);
             }
+            finally
+            {
+                _ioLock.Release();
+            }
         }
 
         private async Task<PlcResult<byte[]>> ExecuteFrameAsync(byte[] request)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsConnected && AutoReconnect)
@@ -405,7 +399,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -1560,8 +1554,14 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Disconnect();
-            _asyncLock.Dispose();
+            _ioLock.Dispose();
+            _disposed = true;
         }
     }
 }

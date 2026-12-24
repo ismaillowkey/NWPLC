@@ -16,7 +16,7 @@ namespace NWPLC
     /// <example>
     /// <code>
     /// using var plc = new NWMitsubishiFX5UEthernet("192.168.0.10");
-    /// plc.AutoReconnect = false;
+    /// plc.AutoReconnect = true;
     ///
     /// PlcResult connectResult = await plc.ConnectAsync();
     /// if (!connectResult.IsSuccess)
@@ -34,10 +34,10 @@ namespace NWPLC
     /// </example>
     public class NWMitsubishiFX5UEthernet : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
+        private bool _disposed;
 
         /// <summary>
         /// Mitsubishi PLC IP address (Default: "192.168.0.10").
@@ -95,12 +95,12 @@ namespace NWPLC
 
         /// <summary>
         /// Initializes a new instance of <see cref="NWMitsubishiFX5UEthernet"/>
-        /// (Default AutoReconnect: false, Default ByteOrder: ABCD).
+        /// (Default AutoReconnect: true, Default ByteOrder: ABCD).
         /// </summary>
         public NWMitsubishiFX5UEthernet(
             string ipAddress = "192.168.0.10",
             int port = 5007,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
@@ -119,23 +119,28 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 return ConnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 return await ConnectCoreAsync().ConfigureAwait(false);
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -144,6 +149,7 @@ namespace NWPLC
             try
             {
                 DisconnectCore();
+                WaitReconnectCooldown();
 
                 TcpClient client = new TcpClient();
                 IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
@@ -178,6 +184,7 @@ namespace NWPLC
             try
             {
                 DisconnectCore();
+                await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
                 TcpClient client = new TcpClient();
                 client.ReceiveTimeout = ReceiveTimeout;
@@ -216,37 +223,20 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 DisconnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private void DisconnectCore()
         {
-            if (_networkStream != null)
-            {
-                try
-                {
-                    _networkStream.Dispose();
-                }
-                catch
-                {
-                }
-                _networkStream = null;
-            }
-
-            if (_tcpClient != null)
-            {
-                try
-                {
-                    _tcpClient.Close();
-                }
-                catch
-                {
-                }
-                _tcpClient = null;
-            }
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
         }
 
         #endregion
@@ -263,7 +253,8 @@ namespace NWPLC
                 return PlcResult.Fail<byte[]>("Request frame cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 if (!IsConnected && AutoReconnect)
                 {
@@ -293,6 +284,10 @@ namespace NWPLC
                 }
 
                 return TransmitRequest(request, expectedMinimumPayloadLength);
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -374,7 +369,7 @@ namespace NWPLC
                 return PlcResult.Fail<byte[]>("Request frame cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsConnected && AutoReconnect)
@@ -408,7 +403,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -1298,9 +1293,14 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Disconnect();
-            _asyncLock.Dispose();
-            base.Dispose();
+            _ioLock.Dispose();
+            _disposed = true;
         }
     }
 
@@ -1315,7 +1315,7 @@ namespace NWPLC
         public NWMitsubishiFx5u(
             string ipAddress = "192.168.0.10",
             int port = 5007,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
             : base(ipAddress, port, autoReconnect)
         {
         }

@@ -15,12 +15,12 @@ namespace NWPLC
     /// </summary>
     public class NWKeyenceEthernet : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
         private UdpClient? _udpClient;
         private IPEndPoint? _remoteEndPoint;
+        private bool _disposed;
 
         /// <summary>
         /// Keyence PLC IP address (Default: "192.168.0.10").
@@ -66,13 +66,13 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Initializes a new instance of <see cref="NWKeyenceEthernet"/> (Default AutoReconnect: false, Default ByteOrder: ABCD).
+        /// Initializes a new instance of <see cref="NWKeyenceEthernet"/> (Default AutoReconnect: true, Default ByteOrder: ABCD).
         /// </summary>
         public NWKeyenceEthernet(
             string ipAddress = "192.168.0.10",
             int port = 8501,
             bool isUdp = false,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
@@ -86,23 +86,28 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 return ConnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 return await ConnectCoreAsync().ConfigureAwait(false);
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -131,6 +136,7 @@ namespace NWPLC
                 }
                 else
                 {
+                    WaitReconnectCooldown();
                     TcpClient client = new TcpClient();
                     IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
                     bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
@@ -170,6 +176,7 @@ namespace NWPLC
                 }
                 else
                 {
+                    await WaitReconnectCooldownAsync().ConfigureAwait(false);
                     TcpClient client = new TcpClient();
                     client.ReceiveTimeout = ReceiveTimeout;
                     client.SendTimeout = ReceiveTimeout;
@@ -205,37 +212,20 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 DisconnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private PlcResult DisconnectCore()
         {
-            if (_networkStream != null)
-            {
-                try
-                {
-                    _networkStream.Dispose();
-                }
-                catch
-                {
-                }
-                _networkStream = null;
-            }
-
-            if (_tcpClient != null)
-            {
-                try
-                {
-                    _tcpClient.Close();
-                }
-                catch
-                {
-                }
-                _tcpClient = null;
-            }
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
 
             if (_udpClient != null)
             {
@@ -279,7 +269,8 @@ namespace NWPLC
 
             byte[] requestBytes = Encoding.ASCII.GetBytes(command);
 
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 if (!IsConnected && AutoReconnect)
                 {
@@ -309,6 +300,10 @@ namespace NWPLC
                 }
 
                 return TransmitCommand(requestBytes);
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -384,7 +379,7 @@ namespace NWPLC
 
             byte[] requestBytes = Encoding.ASCII.GetBytes(command);
 
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsConnected && AutoReconnect)
@@ -418,7 +413,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -1465,8 +1460,14 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Disconnect();
-            _asyncLock.Dispose();
+            _ioLock.Dispose();
+            _disposed = true;
         }
     }
 
@@ -1479,7 +1480,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceTcp"/>.
         /// </summary>
-        public NWKeyenceTcp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
+        public NWKeyenceTcp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = true)
             : base(ipAddress, port, isUdp: false, autoReconnect: autoReconnect)
         {
         }
@@ -1494,7 +1495,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceUdp"/>.
         /// </summary>
-        public NWKeyenceUdp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
+        public NWKeyenceUdp(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = true)
             : base(ipAddress, port, isUdp: true, autoReconnect: autoReconnect)
         {
         }
@@ -1503,12 +1504,13 @@ namespace NWPLC
     /// <summary>
     /// Backward-compatible alias class for <see cref="NWKeyenceEthernet"/>.
     /// </summary>
+    [Obsolete("Use NWKeyenceEthernet instead.", false)]
     public class KeyenceEthernet : NWKeyenceEthernet
     {
         /// <summary>
         /// Initializes a new instance of <see cref="KeyenceEthernet"/>.
         /// </summary>
-        public KeyenceEthernet(string ipAddress = "192.168.0.10", int port = 8501, bool isUdp = false, bool autoReconnect = false)
+        public KeyenceEthernet(string ipAddress = "192.168.0.10", int port = 8501, bool isUdp = false, bool autoReconnect = true)
             : base(ipAddress, port, isUdp, autoReconnect)
         {
         }

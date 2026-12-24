@@ -13,10 +13,10 @@ namespace NWPLC
     /// </summary>
     public class NWModbusTcp : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
+        private bool _disposed;
 
         /// <summary>
         /// Determines whether addressing is 0-based (Default: false / 1-based, where address 1 = offset 0).
@@ -59,13 +59,13 @@ namespace NWPLC
         /// <param name="port">TCP Port (Default: 502).</param>
         /// <param name="slaveId">Default Slave ID / Unit ID (Default: 1).</param>
         /// <param name="zeroBasedAddressing">Whether to use 0-based addressing (Default: false / 1-based).</param>
-        /// <param name="autoReconnect">Whether to automatically reconnect on connection loss (Default: false).</param>
+        /// <param name="autoReconnect">Whether to automatically reconnect on connection loss (Default: true).</param>
         public NWModbusTcp(
             string ipAddress = "192.168.0.1",
             int port = 502,
             byte slaveId = 1,
             bool zeroBasedAddressing = false,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
@@ -80,15 +80,21 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 return ConnectCoreSync();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private PlcResult ConnectCoreSync()
         {
             DisconnectInternal();
+            WaitReconnectCooldown();
 
             try
             {
@@ -122,20 +128,21 @@ namespace NWPLC
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 return await ConnectCoreAsync().ConfigureAwait(false);
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
         private async Task<PlcResult> ConnectCoreAsync()
         {
             DisconnectInternal();
+            await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
             TcpClient client = new TcpClient();
             using (CancellationTokenSource cts = new CancellationTokenSource(ConnectTimeout))
@@ -181,38 +188,20 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 DisconnectInternal();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private void DisconnectInternal()
         {
-            if (_networkStream != null)
-            {
-                try
-                {
-                    _networkStream.Close();
-                    _networkStream.Dispose();
-                }
-                catch
-                {
-                }
-                _networkStream = null;
-            }
-
-            if (_tcpClient != null)
-            {
-                try
-                {
-                    _tcpClient.Close();
-                }
-                catch
-                {
-                }
-                _tcpClient = null;
-            }
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
         }
 
         #endregion
@@ -264,8 +253,18 @@ namespace NWPLC
 
         private PlcResult<byte[]> SendAndReceive(byte[] request, ushort expectedTxId, byte expectedFc)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult initialConn = ConnectCoreSync();
+                    if (!initialConn.IsSuccess)
+                    {
+                        return PlcResult.Fail<byte[]>(initialConn.ErrorMessage, initialConn.ErrorCode);
+                    }
+                }
+
                 PlcResult<byte[]> result = SendAndReceiveInternal(request, expectedTxId, expectedFc);
 
                 // Reconnect automatically only if AutoReconnect == true and socket is disconnected
@@ -283,6 +282,10 @@ namespace NWPLC
                 }
 
                 return result;
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -355,10 +358,10 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                // If timeout occurs on a slave behind gateway and AutoReconnect == false,
-                // do not disconnect TCP socket to the gateway as long as socket is still alive.
+                // If timeout occurs on a slave behind gateway, do not disconnect TCP socket to the gateway
+                // as long as the TCP socket is still alive.
                 bool isTimeout = IsTimeoutException(ex);
-                if (!isTimeout || AutoReconnect || _tcpClient == null || !_tcpClient.Connected)
+                if (!isTimeout || _tcpClient == null || !_tcpClient.Connected)
                 {
                     DisconnectInternal();
                 }
@@ -369,9 +372,18 @@ namespace NWPLC
 
         private async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request, ushort expectedTxId, byte expectedFc)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult initialConn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!initialConn.IsSuccess)
+                    {
+                        return PlcResult.Fail<byte[]>(initialConn.ErrorMessage, initialConn.ErrorCode);
+                    }
+                }
+
                 PlcResult<byte[]> result = await SendAndReceiveInternalAsync(request, expectedTxId, expectedFc).ConfigureAwait(false);
 
                 if (!result.IsSuccess && AutoReconnect && !IsConnected)
@@ -391,7 +403,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -467,7 +479,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 bool isTimeout = IsTimeoutException(ex);
-                if (!isTimeout || AutoReconnect || _tcpClient == null || !_tcpClient.Connected)
+                if (!isTimeout || _tcpClient == null || !_tcpClient.Connected)
                 {
                     DisconnectInternal();
                 }
@@ -1234,6 +1246,11 @@ namespace NWPLC
             try
             {
                 ModbusAddress addr = ModbusAddress.Parse(address);
+                if (addr.DeviceType == ModbusDeviceType.Coil || addr.DeviceType == ModbusDeviceType.DiscreteInput)
+                {
+                    return PlcResult.Fail<ushort[]>("Word reads require a register address (3x, 4x, or 6x).",
+                        PlcErrorCode.NotSupported);
+                }
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
                 byte targetUnitId = ResolveTargetUnitId(addr, slaveId);
 
@@ -1263,6 +1280,11 @@ namespace NWPLC
             try
             {
                 ModbusAddress addr = ModbusAddress.Parse(address);
+                if (addr.DeviceType == ModbusDeviceType.Coil || addr.DeviceType == ModbusDeviceType.DiscreteInput)
+                {
+                    return PlcResult.Fail<ushort[]>("Word reads require a register address (3x, 4x, or 6x).",
+                        PlcErrorCode.NotSupported);
+                }
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
                 byte targetUnitId = ResolveTargetUnitId(addr, slaveId);
 
@@ -1292,9 +1314,12 @@ namespace NWPLC
             try
             {
                 ModbusAddress addr = ModbusAddress.Parse(address);
-                if (addr.DeviceType == ModbusDeviceType.InputRegister || addr.DeviceType == ModbusDeviceType.DiscreteInput)
+                if (addr.DeviceType == ModbusDeviceType.Coil ||
+                    addr.DeviceType == ModbusDeviceType.InputRegister ||
+                    addr.DeviceType == ModbusDeviceType.DiscreteInput)
                 {
-                    return PlcResult.Fail("Cannot write words to read-only Input Register (3x) or Discrete Input (1x).", PlcErrorCode.NotSupported);
+                    return PlcResult.Fail("Word writes require a writable register address (4x or 6x).",
+                        PlcErrorCode.NotSupported);
                 }
 
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
@@ -1326,9 +1351,12 @@ namespace NWPLC
             try
             {
                 ModbusAddress addr = ModbusAddress.Parse(address);
-                if (addr.DeviceType == ModbusDeviceType.InputRegister || addr.DeviceType == ModbusDeviceType.DiscreteInput)
+                if (addr.DeviceType == ModbusDeviceType.Coil ||
+                    addr.DeviceType == ModbusDeviceType.InputRegister ||
+                    addr.DeviceType == ModbusDeviceType.DiscreteInput)
                 {
-                    return PlcResult.Fail("Cannot write words to read-only Input Register (3x) or Discrete Input (1x).", PlcErrorCode.NotSupported);
+                    return PlcResult.Fail("Word writes require a writable register address (4x or 6x).",
+                        PlcErrorCode.NotSupported);
                 }
 
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
@@ -1354,14 +1382,21 @@ namespace NWPLC
         /// <inheritdoc/>
         public override void Dispose()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             Disconnect();
-            _asyncLock.Dispose();
+            _ioLock.Dispose();
+            _disposed = true;
         }
     }
 
     /// <summary>
     /// Backward-compatible alias class for <see cref="NWModbusTcp"/>.
     /// </summary>
+    [Obsolete("Use NWModbusTcp instead.", false)]
     public class ModbusTcpClient : NWModbusTcp
     {
         /// <summary>
@@ -1372,7 +1407,7 @@ namespace NWPLC
             int port = 502,
             byte unitId = 1,
             bool zeroBasedAddressing = false,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
             : base(ipAddress, port, unitId, zeroBasedAddressing, autoReconnect)
         {
         }

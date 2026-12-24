@@ -1,5 +1,4 @@
 using System;
-using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,43 +7,35 @@ using NWPLC.PlcLib.Mitsubishi;
 namespace NWPLC
 {
     /// <summary>
-    /// Ethernet client for Mitsubishi MELSEC-Q QJ71E71-100 module using MC Protocol 3E frame (binary) over TCP or UDP.
-    /// Default transport is TCP (set <see cref="UseUDP"/> = true for UDP). Default port is 5000.
-    /// Supports hexadecimal X/Y/DX/DY/B/W/SB/SW and decimal M/L/F/V/S/SM/SD/D/R/ZR/T/C/Z devices.
+    /// Ethernet client for Mitsubishi MELSEC FX3U PLC using MC Protocol 1E frame (binary) over TCP.
+    /// Default port is 5000 (FX3U-ENET / FX3U-ENET-ADP / FX3U-ENET-L).
+    /// Supports X, Y (octal), M, SM, S, T/TS, C/CS, TV/TN, CV/CN, CV2, D, SD, R, and bit-in-word (D100.5).
     /// </summary>
-    public class NWMitsubishiQJ71E71Ethernet : PlcClientBase
+    public class NWMitsubishiFX3UEthernet : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
-        private UdpClient? _udpClient;
-        private bool _udpConnected;
+        private bool _disposed;
 
-        /// <summary>QJ71E71-100 module IP address (Default: "192.168.0.10").</summary>
+        /// <summary>
+        /// Mitsubishi FX3U PLC IP address (Default: "192.168.0.10").
+        /// </summary>
         public string IpAddress { get; set; }
 
-        /// <summary>MC Protocol 3E binary TCP/UDP port (Default: 5000).</summary>
+        /// <summary>
+        /// MC Protocol 1E TCP port (Default: 5000).
+        /// </summary>
         public int Port { get; set; }
 
         /// <summary>
-        /// When true, uses UDP transport instead of TCP (Default: false = TCP).
+        /// PC number used in the MC Protocol 1E header (Default: 0xFF = own station).
         /// </summary>
-        public bool UseUDP { get; set; }
-
-        /// <summary>Network number in MC 3E header (Default: 0).</summary>
-        public byte NetworkNumber { get; set; }
-
-        /// <summary>PC number in MC 3E header (Default: 0xFF = own station).</summary>
         public byte PcNumber { get; set; }
 
-        /// <summary>Destination module I/O number in MC 3E header (Default: 0x03FF).</summary>
-        public ushort DestinationModuleIo { get; set; }
-
-        /// <summary>Destination module station number in MC 3E header (Default: 0).</summary>
-        public byte DestinationModuleStation { get; set; }
-
-        /// <summary>Monitoring timer in units of 250 ms (Default: 0x0010 = 4 seconds).</summary>
+        /// <summary>
+        /// Monitoring timer of the MC Protocol 1E header, in units of 250 ms (Default: 0x0010 = 4 seconds).
+        /// </summary>
         public ushort MonitoringTimer { get; set; }
 
         /// <inheritdoc/>
@@ -52,11 +43,6 @@ namespace NWPLC
         {
             get
             {
-                if (UseUDP)
-                {
-                    return _udpClient != null && _udpConnected;
-                }
-
                 if (_tcpClient == null)
                 {
                     return false;
@@ -72,25 +58,20 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Initializes a new instance of <see cref="NWMitsubishiQJ71E71Ethernet"/>
-        /// (Default UseUDP: false, Default AutoReconnect: false, Default ByteOrder: ABCD).
+        /// Initializes a new instance of <see cref="NWMitsubishiFX3UEthernet"/>
+        /// (Default AutoReconnect: true, Default ByteOrder: ABCD).
         /// </summary>
-        public NWMitsubishiQJ71E71Ethernet(
+        public NWMitsubishiFX3UEthernet(
             string ipAddress = "192.168.0.10",
             int port = 5000,
-            bool autoReconnect = false,
-            bool useUdp = false)
+            bool autoReconnect = true)
         {
             IpAddress = ipAddress;
             Port = port;
             AutoReconnect = autoReconnect;
-            UseUDP = useUdp;
             ByteOrder = EndianFormat.ABCD;
 
-            NetworkNumber = 0;
             PcNumber = 0xFF;
-            DestinationModuleIo = 0x03FF;
-            DestinationModuleStation = 0;
             MonitoringTimer = 0x0010;
         }
 
@@ -99,58 +80,49 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 return ConnectInternal();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 return await ConnectInternalAsync().ConfigureAwait(false);
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 CloseTransport();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
         private PlcResult ConnectInternal()
         {
             CloseTransport();
-
-            if (UseUDP)
-            {
-                try
-                {
-                    UdpClient udp = new UdpClient();
-                    udp.Client.ReceiveTimeout = ReceiveTimeout;
-                    udp.Client.SendTimeout = ReceiveTimeout;
-                    udp.Connect(IpAddress, Port);
-
-                    _udpClient = udp;
-                    _udpConnected = true;
-                    return PlcResult.Ok("Connected to Mitsubishi QJ71E71 Ethernet (UDP " + IpAddress + ":" + Port + ").");
-                }
-                catch (Exception ex)
-                {
-                    CloseTransport();
-                    return PlcResult.Fail("Failed to open UDP socket to Mitsubishi MC 3E (" + IpAddress + ":" + Port + "): " + ex.Message, PlcErrorCode.ConnectionFailed);
-                }
-            }
+            WaitReconnectCooldown();
 
             try
             {
@@ -172,23 +144,19 @@ namespace NWPLC
 
                 _tcpClient = client;
                 _networkStream = stream;
-                return PlcResult.Ok("Connected to Mitsubishi QJ71E71 Ethernet (TCP " + IpAddress + ":" + Port + ").");
+                return PlcResult.Ok("Connected to Mitsubishi FX3U Ethernet (" + IpAddress + ":" + Port + ").");
             }
             catch (Exception ex)
             {
                 CloseTransport();
-                return PlcResult.Fail("Failed to connect to Mitsubishi MC 3E Ethernet (" + IpAddress + ":" + Port + "): " + ex.Message, PlcErrorCode.ConnectionFailed);
+                return PlcResult.Fail("Failed to connect to Mitsubishi FX3U Ethernet (" + IpAddress + ":" + Port + "): " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
         private async Task<PlcResult> ConnectInternalAsync()
         {
             CloseTransport();
-
-            if (UseUDP)
-            {
-                return await Task.Run(() => ConnectInternal()).ConfigureAwait(false);
-            }
+            await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
             try
             {
@@ -212,37 +180,31 @@ namespace NWPLC
 
                 _tcpClient = client;
                 _networkStream = stream;
-                return PlcResult.Ok("Connected to Mitsubishi QJ71E71 Ethernet (TCP " + IpAddress + ":" + Port + ").");
+                return PlcResult.Ok("Connected to Mitsubishi FX3U Ethernet (" + IpAddress + ":" + Port + ").");
             }
             catch (Exception ex)
             {
                 CloseTransport();
-                return PlcResult.Fail("Failed to connect to Mitsubishi MC 3E Ethernet (" + IpAddress + ":" + Port + "): " + ex.Message, PlcErrorCode.ConnectionFailed);
+                return PlcResult.Fail("Failed to connect to Mitsubishi FX3U Ethernet (" + IpAddress + ":" + Port + "): " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
         private void CloseTransport()
         {
-            _udpConnected = false;
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
+        }
 
-            if (_udpClient != null)
+        /// <inheritdoc/>
+        public override void Dispose()
+        {
+            if (_disposed)
             {
-                try { _udpClient.Close(); } catch { }
-                try { _udpClient.Dispose(); } catch { }
-                _udpClient = null;
+                return;
             }
 
-            if (_networkStream != null)
-            {
-                try { _networkStream.Dispose(); } catch { }
-                _networkStream = null;
-            }
-
-            if (_tcpClient != null)
-            {
-                try { _tcpClient.Close(); } catch { }
-                _tcpClient = null;
-            }
+            Disconnect();
+            _ioLock.Dispose();
+            _disposed = true;
         }
 
         #endregion
@@ -257,10 +219,10 @@ namespace NWPLC
                 return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -293,7 +255,8 @@ namespace NWPLC
                 return PlcResult.Fail<bool[]>("Address '" + address + "' is a word device. Use bit-in-word notation (e.g. D100.0) to read bits.", PlcErrorCode.InvalidAddress);
             }
 
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 PlcResult ready = EnsureConnectedSync();
                 if (!ready.IsSuccess)
@@ -307,36 +270,32 @@ namespace NWPLC
 
                 while (offset < quantity)
                 {
-                    ushort chunk = (ushort)Math.Min(MitsubishiQj71Protocol.MaxBitPoints, quantity - offset);
-                    byte[] req = MitsubishiQj71Protocol.BuildReadRequest(
-                        NetworkNumber,
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxBitsPerRequest, quantity - offset);
+                    byte[] req = MitsubishiFx3uProtocol.BuildReadRequest(
+                        MitsubishiFx3uProtocol.SubheaderReadBits,
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        true,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         parsed.DeviceIndex + offset,
                         chunk);
 
-                    PlcResult<byte[]> resp = SendAndReceiveSync(req);
+                    int expectedPayload = (chunk + 1) / 2;
+                    PlcResult<byte[]> resp = SendAndReceiveSync(req, MitsubishiFx3uProtocol.SubheaderReadBits, expectedPayload);
                     if (!resp.IsSuccess || resp.Data == null)
                     {
                         return PlcResult.Fail<bool[]>(resp.ErrorMessage ?? "Read bits failed.", resp.ErrorCode);
                     }
 
-                    int neededBytes = (chunk + 1) / 2;
-                    if (resp.Data.Length < neededBytes)
-                    {
-                        return PlcResult.Fail<bool[]>("Incomplete bit payload received from PLC.", PlcErrorCode.InvalidResponse);
-                    }
-
-                    bool[] chunkBits = MitsubishiQj71Protocol.ParseBitsPayload(resp.Data, chunk);
+                    bool[] chunkBits = MitsubishiFx3uProtocol.ParseBitsPayload(resp.Data, chunk);
                     Array.Copy(chunkBits, 0, allBits, offset, chunk);
                     offset += chunk;
                 }
 
                 return PlcResult.Ok(allBits);
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -354,10 +313,10 @@ namespace NWPLC
                 return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -398,7 +357,8 @@ namespace NWPLC
                 return PlcResult.Fail("Address '" + address + "' is a word device. Use bit-in-word notation (e.g. D100.0) to write bits.", PlcErrorCode.InvalidAddress);
             }
 
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 PlcResult ready = EnsureConnectedSync();
                 if (!ready.IsSuccess)
@@ -411,20 +371,17 @@ namespace NWPLC
 
                 while (offset < values.Length)
                 {
-                    int chunk = Math.Min(MitsubishiQj71Protocol.MaxBitPoints, values.Length - offset);
-                    byte[] req = MitsubishiQj71Protocol.BuildWriteBitsRequest(
-                        NetworkNumber,
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxBitsPerRequest, values.Length - offset);
+                    byte[] req = MitsubishiFx3uProtocol.BuildWriteBitsRequest(
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         parsed.DeviceIndex + offset,
                         values,
                         offset,
                         chunk);
 
-                    PlcResult<byte[]> resp = SendAndReceiveSync(req);
+                    PlcResult<byte[]> resp = SendAndReceiveSync(req, MitsubishiFx3uProtocol.SubheaderWriteBits, 0);
                     if (!resp.IsSuccess)
                     {
                         return PlcResult.Fail(resp.ErrorMessage ?? "Write bits failed.", resp.ErrorCode);
@@ -434,6 +391,10 @@ namespace NWPLC
                 }
 
                 return PlcResult.Ok();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -445,10 +406,10 @@ namespace NWPLC
                 return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -466,10 +427,10 @@ namespace NWPLC
                 return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -479,9 +440,10 @@ namespace NWPLC
             return WriteWordsInternal(parsed, values, slaveId);
         }
 
-        private PlcResult<ushort[]> ReadWordsInternal(MitsubishiQj71Address parsed, ushort quantity, byte? slaveId)
+        private PlcResult<ushort[]> ReadWordsInternal(MitsubishiFx3uAddress parsed, ushort quantity, byte? slaveId)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 PlcResult ready = EnsureConnectedSync();
                 if (!ready.IsSuccess)
@@ -495,7 +457,7 @@ namespace NWPLC
 
                 while (offset < quantity)
                 {
-                    ushort chunk = (ushort)Math.Min(MitsubishiQj71Protocol.MaxWordPoints, quantity - offset);
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxWordsPerRequest, quantity - offset);
                     int headNum;
                     if (parsed.IsBitDevice)
                     {
@@ -506,40 +468,37 @@ namespace NWPLC
                         headNum = parsed.DeviceIndex + offset;
                     }
 
-                    byte[] req = MitsubishiQj71Protocol.BuildReadRequest(
-                        NetworkNumber,
+                    byte[] req = MitsubishiFx3uProtocol.BuildReadRequest(
+                        MitsubishiFx3uProtocol.SubheaderReadWords,
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        false,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         headNum,
                         chunk);
 
-                    PlcResult<byte[]> resp = SendAndReceiveSync(req);
+                    PlcResult<byte[]> resp = SendAndReceiveSync(req, MitsubishiFx3uProtocol.SubheaderReadWords, chunk * 2);
                     if (!resp.IsSuccess || resp.Data == null)
                     {
                         return PlcResult.Fail<ushort[]>(resp.ErrorMessage ?? "Read words failed.", resp.ErrorCode);
                     }
 
-                    if (resp.Data.Length < chunk * 2)
-                    {
-                        return PlcResult.Fail<ushort[]>("Incomplete word payload received from PLC.", PlcErrorCode.InvalidResponse);
-                    }
-
-                    ushort[] chunkWords = MitsubishiQj71Protocol.ParseWordsPayload(resp.Data, chunk);
+                    ushort[] chunkWords = MitsubishiFx3uProtocol.ParseWordsPayload(resp.Data, chunk);
                     Array.Copy(chunkWords, 0, allWords, offset, chunk);
                     offset += chunk;
                 }
 
                 return PlcResult.Ok(allWords);
             }
+            finally
+            {
+                _ioLock.Release();
+            }
         }
 
-        private PlcResult WriteWordsInternal(MitsubishiQj71Address parsed, ushort[] values, byte? slaveId)
+        private PlcResult WriteWordsInternal(MitsubishiFx3uAddress parsed, ushort[] values, byte? slaveId)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 PlcResult ready = EnsureConnectedSync();
                 if (!ready.IsSuccess)
@@ -552,7 +511,7 @@ namespace NWPLC
 
                 while (offset < values.Length)
                 {
-                    int chunk = Math.Min(MitsubishiQj71Protocol.MaxWordPoints, values.Length - offset);
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxWordsPerRequest, values.Length - offset);
                     int headNum;
                     if (parsed.IsBitDevice)
                     {
@@ -563,19 +522,16 @@ namespace NWPLC
                         headNum = parsed.DeviceIndex + offset;
                     }
 
-                    byte[] req = MitsubishiQj71Protocol.BuildWriteWordsRequest(
-                        NetworkNumber,
+                    byte[] req = MitsubishiFx3uProtocol.BuildWriteWordsRequest(
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         headNum,
                         values,
                         offset,
                         chunk);
 
-                    PlcResult<byte[]> resp = SendAndReceiveSync(req);
+                    PlcResult<byte[]> resp = SendAndReceiveSync(req, MitsubishiFx3uProtocol.SubheaderWriteWords, 0);
                     if (!resp.IsSuccess)
                     {
                         return PlcResult.Fail(resp.ErrorMessage ?? "Write words failed.", resp.ErrorCode);
@@ -585,6 +541,10 @@ namespace NWPLC
                 }
 
                 return PlcResult.Ok();
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -600,10 +560,10 @@ namespace NWPLC
                 return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -636,7 +596,7 @@ namespace NWPLC
                 return PlcResult.Fail<bool[]>("Address '" + address + "' is a word device. Use bit-in-word notation (e.g. D100.0) to read bits.", PlcErrorCode.InvalidAddress);
             }
 
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 PlcResult ready = await EnsureConnectedAsync().ConfigureAwait(false);
@@ -651,31 +611,23 @@ namespace NWPLC
 
                 while (offset < quantity)
                 {
-                    ushort chunk = (ushort)Math.Min(MitsubishiQj71Protocol.MaxBitPoints, quantity - offset);
-                    byte[] req = MitsubishiQj71Protocol.BuildReadRequest(
-                        NetworkNumber,
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxBitsPerRequest, quantity - offset);
+                    byte[] req = MitsubishiFx3uProtocol.BuildReadRequest(
+                        MitsubishiFx3uProtocol.SubheaderReadBits,
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        true,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         parsed.DeviceIndex + offset,
                         chunk);
 
-                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req).ConfigureAwait(false);
+                    int expectedPayload = (chunk + 1) / 2;
+                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req, MitsubishiFx3uProtocol.SubheaderReadBits, expectedPayload).ConfigureAwait(false);
                     if (!resp.IsSuccess || resp.Data == null)
                     {
                         return PlcResult.Fail<bool[]>(resp.ErrorMessage ?? "Read bits failed.", resp.ErrorCode);
                     }
 
-                    int neededBytes = (chunk + 1) / 2;
-                    if (resp.Data.Length < neededBytes)
-                    {
-                        return PlcResult.Fail<bool[]>("Incomplete bit payload received from PLC.", PlcErrorCode.InvalidResponse);
-                    }
-
-                    bool[] chunkBits = MitsubishiQj71Protocol.ParseBitsPayload(resp.Data, chunk);
+                    bool[] chunkBits = MitsubishiFx3uProtocol.ParseBitsPayload(resp.Data, chunk);
                     Array.Copy(chunkBits, 0, allBits, offset, chunk);
                     offset += chunk;
                 }
@@ -684,7 +636,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -702,10 +654,10 @@ namespace NWPLC
                 return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -746,7 +698,7 @@ namespace NWPLC
                 return PlcResult.Fail("Address '" + address + "' is a word device. Use bit-in-word notation (e.g. D100.0) to write bits.", PlcErrorCode.InvalidAddress);
             }
 
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 PlcResult ready = await EnsureConnectedAsync().ConfigureAwait(false);
@@ -760,20 +712,17 @@ namespace NWPLC
 
                 while (offset < values.Length)
                 {
-                    int chunk = Math.Min(MitsubishiQj71Protocol.MaxBitPoints, values.Length - offset);
-                    byte[] req = MitsubishiQj71Protocol.BuildWriteBitsRequest(
-                        NetworkNumber,
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxBitsPerRequest, values.Length - offset);
+                    byte[] req = MitsubishiFx3uProtocol.BuildWriteBitsRequest(
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         parsed.DeviceIndex + offset,
                         values,
                         offset,
                         chunk);
 
-                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req).ConfigureAwait(false);
+                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req, MitsubishiFx3uProtocol.SubheaderWriteBits, 0).ConfigureAwait(false);
                     if (!resp.IsSuccess)
                     {
                         return PlcResult.Fail(resp.ErrorMessage ?? "Write bits failed.", resp.ErrorCode);
@@ -786,7 +735,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -798,10 +747,10 @@ namespace NWPLC
                 return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -819,10 +768,10 @@ namespace NWPLC
                 return PlcResult.Fail("Values array cannot be null or empty.", PlcErrorCode.InvalidValue);
             }
 
-            MitsubishiQj71Address parsed;
+            MitsubishiFx3uAddress parsed;
             try
             {
-                parsed = MitsubishiQj71Address.Parse(address);
+                parsed = MitsubishiFx3uAddress.Parse(address);
             }
             catch (Exception ex)
             {
@@ -832,9 +781,9 @@ namespace NWPLC
             return await WriteWordsInternalAsync(parsed, values, slaveId).ConfigureAwait(false);
         }
 
-        private async Task<PlcResult<ushort[]>> ReadWordsInternalAsync(MitsubishiQj71Address parsed, ushort quantity, byte? slaveId)
+        private async Task<PlcResult<ushort[]>> ReadWordsInternalAsync(MitsubishiFx3uAddress parsed, ushort quantity, byte? slaveId)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 PlcResult ready = await EnsureConnectedAsync().ConfigureAwait(false);
@@ -849,7 +798,7 @@ namespace NWPLC
 
                 while (offset < quantity)
                 {
-                    ushort chunk = (ushort)Math.Min(MitsubishiQj71Protocol.MaxWordPoints, quantity - offset);
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxWordsPerRequest, quantity - offset);
                     int headNum;
                     if (parsed.IsBitDevice)
                     {
@@ -860,29 +809,21 @@ namespace NWPLC
                         headNum = parsed.DeviceIndex + offset;
                     }
 
-                    byte[] req = MitsubishiQj71Protocol.BuildReadRequest(
-                        NetworkNumber,
+                    byte[] req = MitsubishiFx3uProtocol.BuildReadRequest(
+                        MitsubishiFx3uProtocol.SubheaderReadWords,
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        false,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         headNum,
                         chunk);
 
-                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req).ConfigureAwait(false);
+                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req, MitsubishiFx3uProtocol.SubheaderReadWords, chunk * 2).ConfigureAwait(false);
                     if (!resp.IsSuccess || resp.Data == null)
                     {
                         return PlcResult.Fail<ushort[]>(resp.ErrorMessage ?? "Read words failed.", resp.ErrorCode);
                     }
 
-                    if (resp.Data.Length < chunk * 2)
-                    {
-                        return PlcResult.Fail<ushort[]>("Incomplete word payload received from PLC.", PlcErrorCode.InvalidResponse);
-                    }
-
-                    ushort[] chunkWords = MitsubishiQj71Protocol.ParseWordsPayload(resp.Data, chunk);
+                    ushort[] chunkWords = MitsubishiFx3uProtocol.ParseWordsPayload(resp.Data, chunk);
                     Array.Copy(chunkWords, 0, allWords, offset, chunk);
                     offset += chunk;
                 }
@@ -891,13 +832,13 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
-        private async Task<PlcResult> WriteWordsInternalAsync(MitsubishiQj71Address parsed, ushort[] values, byte? slaveId)
+        private async Task<PlcResult> WriteWordsInternalAsync(MitsubishiFx3uAddress parsed, ushort[] values, byte? slaveId)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 PlcResult ready = await EnsureConnectedAsync().ConfigureAwait(false);
@@ -911,7 +852,7 @@ namespace NWPLC
 
                 while (offset < values.Length)
                 {
-                    int chunk = Math.Min(MitsubishiQj71Protocol.MaxWordPoints, values.Length - offset);
+                    int chunk = Math.Min(MitsubishiFx3uProtocol.MaxWordsPerRequest, values.Length - offset);
                     int headNum;
                     if (parsed.IsBitDevice)
                     {
@@ -922,19 +863,16 @@ namespace NWPLC
                         headNum = parsed.DeviceIndex + offset;
                     }
 
-                    byte[] req = MitsubishiQj71Protocol.BuildWriteWordsRequest(
-                        NetworkNumber,
+                    byte[] req = MitsubishiFx3uProtocol.BuildWriteWordsRequest(
                         pcNo,
-                        DestinationModuleIo,
-                        DestinationModuleStation,
                         MonitoringTimer,
-                        parsed.DeviceCode,
+                        parsed.DeviceCode1E,
                         headNum,
                         values,
                         offset,
                         chunk);
 
-                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req).ConfigureAwait(false);
+                    PlcResult<byte[]> resp = await SendAndReceiveAsync(req, MitsubishiFx3uProtocol.SubheaderWriteWords, 0).ConfigureAwait(false);
                     if (!resp.IsSuccess)
                     {
                         return PlcResult.Fail(resp.ErrorMessage ?? "Write words failed.", resp.ErrorCode);
@@ -947,7 +885,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -955,7 +893,7 @@ namespace NWPLC
 
         #region Wire I/O Helpers
 
-        private byte ResolvePcNumber(MitsubishiQj71Address parsed, byte? slaveId)
+        private byte ResolvePcNumber(MitsubishiFx3uAddress parsed, byte? slaveId)
         {
             if (slaveId.HasValue)
             {
@@ -970,14 +908,7 @@ namespace NWPLC
 
         private PlcResult EnsureConnectedSync()
         {
-            if (UseUDP)
-            {
-                if (_udpClient != null && _udpConnected)
-                {
-                    return PlcResult.Ok();
-                }
-            }
-            else if (IsConnected && _networkStream != null)
+            if (IsConnected && _networkStream != null)
             {
                 return PlcResult.Ok();
             }
@@ -987,19 +918,12 @@ namespace NWPLC
                 return ConnectInternal();
             }
 
-            return PlcResult.Fail("Not connected to Mitsubishi MC 3E Ethernet. Call Connect() first.", PlcErrorCode.NotConnected);
+            return PlcResult.Fail("Not connected to Mitsubishi FX3U Ethernet. Call Connect() first.", PlcErrorCode.NotConnected);
         }
 
         private async Task<PlcResult> EnsureConnectedAsync()
         {
-            if (UseUDP)
-            {
-                if (_udpClient != null && _udpConnected)
-                {
-                    return PlcResult.Ok();
-                }
-            }
-            else if (IsConnected && _networkStream != null)
+            if (IsConnected && _networkStream != null)
             {
                 return PlcResult.Ok();
             }
@@ -1009,31 +933,12 @@ namespace NWPLC
                 return await ConnectInternalAsync().ConfigureAwait(false);
             }
 
-            return PlcResult.Fail("Not connected to Mitsubishi MC 3E Ethernet. Call ConnectAsync() first.", PlcErrorCode.NotConnected);
+            return PlcResult.Fail("Not connected to Mitsubishi FX3U Ethernet. Call ConnectAsync() first.", PlcErrorCode.NotConnected);
         }
 
-        private PlcResult<byte[]> SendAndReceiveSync(byte[] request)
+        private PlcResult<byte[]> SendAndReceiveSync(byte[] request, byte requestSubheader, int expectedPayloadBytes)
         {
-            if (UseUDP)
-            {
-                PlcResult<byte[]> udpFirst = SendAndReceiveUdpSync(request);
-                if (udpFirst.IsSuccess || !AutoReconnect || udpFirst.ErrorCode >= 0)
-                {
-                    return udpFirst;
-                }
-
-                PlcResult udpReconnect = ConnectInternal();
-                if (!udpReconnect.IsSuccess)
-                {
-                    return PlcResult.Fail<byte[]>(
-                        "Connection lost and failed to reconnect: " + udpReconnect.ErrorMessage,
-                        udpReconnect.ErrorCode);
-                }
-
-                return SendAndReceiveUdpSync(request);
-            }
-
-            PlcResult<byte[]> firstResult = TransmitOnceSync(request);
+            PlcResult<byte[]> firstResult = TransmitOnceSync(request, requestSubheader, expectedPayloadBytes);
             if (firstResult.IsSuccess)
             {
                 return firstResult;
@@ -1051,10 +956,10 @@ namespace NWPLC
                     reconnectResult.ErrorCode);
             }
 
-            return TransmitOnceSync(request);
+            return TransmitOnceSync(request, requestSubheader, expectedPayloadBytes);
         }
 
-        private PlcResult<byte[]> TransmitOnceSync(byte[] request)
+        private PlcResult<byte[]> TransmitOnceSync(byte[] request, byte requestSubheader, int expectedPayloadBytes)
         {
             try
             {
@@ -1067,78 +972,50 @@ namespace NWPLC
                 _networkStream.WriteTimeout = ReceiveTimeout;
                 _networkStream.Write(request, 0, request.Length);
 
-                // 3E binary response header is 9 bytes: D0 00 | Net | PC | IO(2) | Station | DataLen(2)
-                byte[] header = ReadExactSync(_networkStream, 9);
-                if (header[0] != 0xD0 || header[1] != 0x00)
+                byte[] header = ReadExactSync(_networkStream, 2);
+                byte expectedSubheader = (byte)(requestSubheader + 0x80);
+                if (header[0] != expectedSubheader)
                 {
                     CloseTransport();
                     return PlcResult.Fail<byte[]>(
-                        "Invalid MC 3E response subheader: 0x" + header[0].ToString("X2") + header[1].ToString("X2") + ".",
+                        "Unexpected MC 1E response subheader: 0x" + header[0].ToString("X2") +
+                        " (expected 0x" + expectedSubheader.ToString("X2") + ").",
                         -105);
                 }
 
-                int dataLen = header[7] | (header[8] << 8);
-                if (dataLen < 2)
+                byte endCode = header[1];
+                if (endCode != 0x00)
                 {
-                    CloseTransport();
-                    return PlcResult.Fail<byte[]>("Invalid MC 3E response length: " + dataLen + ".", PlcErrorCode.InvalidResponse);
+                    if (endCode == 0x5B)
+                    {
+                        byte[] errByte = ReadExactSync(_networkStream, 1);
+                        return PlcResult.Fail<byte[]>(
+                            "FX3U MC 1E abnormal completion (end code 0x5B, detail 0x" + errByte[0].ToString("X2") + ").",
+                            errByte[0]);
+                    }
+                    return PlcResult.Fail<byte[]>(
+                        "FX3U MC 1E error completion code: 0x" + endCode.ToString("X2") + ".",
+                        endCode);
                 }
 
-                byte[] body = ReadExactSync(_networkStream, dataLen);
-                return Parse3EResponseBody(body, dataLen);
+                if (expectedPayloadBytes == 0)
+                {
+                    return PlcResult.Ok(Array.Empty<byte>());
+                }
+
+                byte[] payload = ReadExactSync(_networkStream, expectedPayloadBytes);
+                return PlcResult.Ok(payload);
             }
             catch (Exception ex)
             {
                 CloseTransport();
-                return PlcResult.Fail<byte[]>("MC 3E communication error: " + ex.Message, PlcErrorCode.CommunicationError);
+                return PlcResult.Fail<byte[]>("FX3U MC 1E communication error: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
-        private PlcResult<byte[]> SendAndReceiveUdpSync(byte[] request)
+        private async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request, byte requestSubheader, int expectedPayloadBytes)
         {
-            try
-            {
-                if (_udpClient == null)
-                {
-                    return PlcResult.Fail<byte[]>("UDP client is not available.", PlcErrorCode.NotConnected);
-                }
-
-                _udpClient.Client.ReceiveTimeout = ReceiveTimeout;
-                _udpClient.Client.SendTimeout = ReceiveTimeout;
-                _udpClient.Send(request, request.Length);
-
-                IPEndPoint remoteEp = new IPEndPoint(IPAddress.Any, 0);
-                byte[] packet = _udpClient.Receive(ref remoteEp);
-                return Parse3EUdpPacket(packet);
-            }
-            catch (Exception ex)
-            {
-                return PlcResult.Fail<byte[]>("MC 3E UDP communication error: " + ex.Message, PlcErrorCode.CommunicationError);
-            }
-        }
-
-        private async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request)
-        {
-            if (UseUDP)
-            {
-                PlcResult<byte[]> udpFirst = await SendAndReceiveUdpAsync(request).ConfigureAwait(false);
-                if (udpFirst.IsSuccess || !AutoReconnect || udpFirst.ErrorCode >= 0)
-                {
-                    return udpFirst;
-                }
-
-                PlcResult udpReconnect = await ConnectInternalAsync().ConfigureAwait(false);
-                if (!udpReconnect.IsSuccess)
-                {
-                    return PlcResult.Fail<byte[]>(
-                        "Connection lost and failed to reconnect: " + udpReconnect.ErrorMessage,
-                        udpReconnect.ErrorCode);
-                }
-
-                return await SendAndReceiveUdpAsync(request).ConfigureAwait(false);
-            }
-
-            PlcResult<byte[]> firstResult = await TransmitOnceAsync(request).ConfigureAwait(false);
+            PlcResult<byte[]> firstResult = await TransmitOnceAsync(request, requestSubheader, expectedPayloadBytes).ConfigureAwait(false);
             if (firstResult.IsSuccess)
             {
                 return firstResult;
@@ -1156,10 +1033,10 @@ namespace NWPLC
                     reconnectResult.ErrorCode);
             }
 
-            return await TransmitOnceAsync(request).ConfigureAwait(false);
+            return await TransmitOnceAsync(request, requestSubheader, expectedPayloadBytes).ConfigureAwait(false);
         }
 
-        private async Task<PlcResult<byte[]>> TransmitOnceAsync(byte[] request)
+        private async Task<PlcResult<byte[]>> TransmitOnceAsync(byte[] request, byte requestSubheader, int expectedPayloadBytes)
         {
             try
             {
@@ -1172,109 +1049,51 @@ namespace NWPLC
                 {
                     await _networkStream.WriteAsync(request, 0, request.Length, cts.Token).ConfigureAwait(false);
 
-                    byte[] header = await ReadExactAsync(_networkStream, 9, cts.Token).ConfigureAwait(false);
-                    if (header[0] != 0xD0 || header[1] != 0x00)
+                    byte[] header = await ReadExactAsync(_networkStream, 2, cts.Token).ConfigureAwait(false);
+                    byte expectedSubheader = (byte)(requestSubheader + 0x80);
+                    if (header[0] != expectedSubheader)
                     {
                         CloseTransport();
                         return PlcResult.Fail<byte[]>(
-                            "Invalid MC 3E response subheader: 0x" + header[0].ToString("X2") + header[1].ToString("X2") + ".",
+                            "Unexpected MC 1E response subheader: 0x" + header[0].ToString("X2") +
+                            " (expected 0x" + expectedSubheader.ToString("X2") + ").",
                             -105);
                     }
 
-                    int dataLen = header[7] | (header[8] << 8);
-                    if (dataLen < 2)
+                    byte endCode = header[1];
+                    if (endCode != 0x00)
                     {
-                        CloseTransport();
-                        return PlcResult.Fail<byte[]>("Invalid MC 3E response length: " + dataLen + ".", PlcErrorCode.InvalidResponse);
+                        if (endCode == 0x5B)
+                        {
+                            byte[] errByte = await ReadExactAsync(_networkStream, 1, cts.Token).ConfigureAwait(false);
+                            return PlcResult.Fail<byte[]>(
+                                "FX3U MC 1E abnormal completion (end code 0x5B, detail 0x" + errByte[0].ToString("X2") + ").",
+                                errByte[0]);
+                        }
+                        return PlcResult.Fail<byte[]>(
+                            "FX3U MC 1E error completion code: 0x" + endCode.ToString("X2") + ".",
+                            endCode);
                     }
 
-                    byte[] body = await ReadExactAsync(_networkStream, dataLen, cts.Token).ConfigureAwait(false);
-                    return Parse3EResponseBody(body, dataLen);
+                    if (expectedPayloadBytes == 0)
+                    {
+                        return PlcResult.Ok(Array.Empty<byte>());
+                    }
+
+                    byte[] payload = await ReadExactAsync(_networkStream, expectedPayloadBytes, cts.Token).ConfigureAwait(false);
+                    return PlcResult.Ok(payload);
                 }
             }
             catch (OperationCanceledException)
             {
                 CloseTransport();
-                return PlcResult.Fail<byte[]>("MC 3E receive timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
+                return PlcResult.Fail<byte[]>("FX3U MC 1E receive timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
             }
             catch (Exception ex)
             {
                 CloseTransport();
-                return PlcResult.Fail<byte[]>("MC 3E communication error: " + ex.Message, PlcErrorCode.CommunicationError);
+                return PlcResult.Fail<byte[]>("FX3U MC 1E communication error: " + ex.Message, PlcErrorCode.CommunicationError);
             }
-        }
-
-        private async Task<PlcResult<byte[]>> SendAndReceiveUdpAsync(byte[] request)
-        {
-            try
-            {
-                if (_udpClient == null)
-                {
-                    return PlcResult.Fail<byte[]>("UDP client is not available.", PlcErrorCode.NotConnected);
-                }
-
-                await _udpClient.SendAsync(request, request.Length).ConfigureAwait(false);
-
-                Task<UdpReceiveResult> recvTask = _udpClient.ReceiveAsync();
-                Task delayTask = Task.Delay(ReceiveTimeout);
-                Task completed = await Task.WhenAny(recvTask, delayTask).ConfigureAwait(false);
-
-                if (completed != recvTask)
-                {
-                    return PlcResult.Fail<byte[]>("MC 3E UDP receive timed out after " + ReceiveTimeout + " ms.", PlcErrorCode.ReceiveTimeout);
-                }
-
-                UdpReceiveResult udpResult = await recvTask.ConfigureAwait(false);
-                return Parse3EUdpPacket(udpResult.Buffer);
-            }
-            catch (Exception ex)
-            {
-                return PlcResult.Fail<byte[]>("MC 3E UDP communication error: " + ex.Message, PlcErrorCode.CommunicationError);
-            }
-        }
-
-        private static PlcResult<byte[]> Parse3EUdpPacket(byte[] packet)
-        {
-            if (packet == null || packet.Length < 11)
-            {
-                return PlcResult.Fail<byte[]>("Incomplete MC 3E UDP response packet.", PlcErrorCode.InvalidResponse);
-            }
-
-            if (packet[0] != 0xD0 || packet[1] != 0x00)
-            {
-                return PlcResult.Fail<byte[]>(
-                    "Invalid MC 3E UDP response subheader: 0x" + packet[0].ToString("X2") + packet[1].ToString("X2") + ".",
-                    -105);
-            }
-
-            int dataLen = packet[7] | (packet[8] << 8);
-            if (dataLen < 2 || packet.Length < 9 + dataLen)
-            {
-                return PlcResult.Fail<byte[]>("Invalid MC 3E UDP response length: " + dataLen + ".", PlcErrorCode.InvalidResponse);
-            }
-
-            byte[] body = new byte[dataLen];
-            Buffer.BlockCopy(packet, 9, body, 0, dataLen);
-            return Parse3EResponseBody(body, dataLen);
-        }
-
-        private static PlcResult<byte[]> Parse3EResponseBody(byte[] body, int dataLen)
-        {
-            ushort endCode = (ushort)(body[0] | (body[1] << 8));
-            if (endCode != 0x0000)
-            {
-                return PlcResult.Fail<byte[]>(
-                    "MC 3E error end code: 0x" + endCode.ToString("X4") + ".",
-                    endCode);
-            }
-
-            int payloadLen = dataLen - 2;
-            byte[] payload = new byte[payloadLen];
-            if (payloadLen > 0)
-            {
-                Buffer.BlockCopy(body, 2, payload, 0, payloadLen);
-            }
-            return PlcResult.Ok(payload);
         }
 
         private static byte[] ReadExactSync(NetworkStream stream, int count)

@@ -13,12 +13,12 @@ namespace NWPLC
     {
         /// <summary>
         /// Initializes a new instance of <see cref="NWMitsubishiMelsecQ"/>
-        /// (Default Port: 5000, Default UseUDP: false, Default AutoReconnect: false, Default ByteOrder: ABCD).
+        /// (Default Port: 5000, Default UseUDP: false, Default AutoReconnect: true, Default ByteOrder: ABCD).
         /// </summary>
         public NWMitsubishiMelsecQ(
             string ipAddress = "192.168.0.10",
             int port = 5000,
-            bool autoReconnect = false,
+            bool autoReconnect = true,
             bool useUdp = false,
             byte networkNumber = 0)
             : base(ipAddress, port, autoReconnect, useUdp)

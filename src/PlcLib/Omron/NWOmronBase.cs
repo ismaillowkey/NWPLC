@@ -16,13 +16,13 @@ namespace NWPLC
     /// </summary>
     public abstract class NWOmronBase : PlcClientBase
     {
-        private readonly object _syncLock = new object();
-        private readonly SemaphoreSlim _asyncLock = new SemaphoreSlim(1, 1);
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private OmronUsbDirectDriver? _usbDriver;
         private TcpClient? _tcpClient;
         private NetworkStream? _networkStream;
         private UdpClient? _udpClient;
         private SerialPort? _serialPort;
+        private bool _disposed;
 
         /// <summary>
         /// Destination node address DA1 (Default: 0 for direct USB, or remote PLC node for FINS/TCP &amp; FINS/UDP).
@@ -132,7 +132,7 @@ namespace NWPLC
         /// <summary>
         /// Base constructor.
         /// </summary>
-        protected NWOmronBase(bool autoReconnect = false)
+        protected NWOmronBase(bool autoReconnect = true)
         {
             AutoReconnect = autoReconnect;
             ByteOrder = EndianFormat.ABCD;
@@ -144,94 +144,105 @@ namespace NWPLC
         /// <inheritdoc/>
         public override PlcResult Connect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
-                Disconnect();
+                return ConnectCore();
+            }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
 
-                if (TransportType == OmronTransportType.UsbDirect)
+        private PlcResult ConnectCore()
+        {
+            DisconnectCore();
+
+            if (TransportType == OmronTransportType.UsbDirect)
+            {
+                _usbDriver = new OmronUsbDirectDriver();
+                PlcResult res = _usbDriver.Open(UsbDevicePath);
+                if (!res.IsSuccess)
                 {
-                    _usbDriver = new OmronUsbDirectDriver();
-                    PlcResult res = _usbDriver.Open(UsbDevicePath);
-                    if (!res.IsSuccess)
-                    {
-                        return res;
-                    }
-                    return PlcResult.Ok("Connected to Omron PLC " + Model + " via USB Direct (" + UsbDevicePath + ").");
+                    return res;
                 }
-                else if (TransportType == OmronTransportType.FinsUdp)
+                return PlcResult.Ok("Connected to Omron PLC " + Model + " via USB Direct (" + UsbDevicePath + ").");
+            }
+            else if (TransportType == OmronTransportType.FinsUdp)
+            {
+                try
                 {
-                    try
-                    {
-                        UdpClient udp = new UdpClient();
-                        udp.Client.ReceiveTimeout = ReceiveTimeout;
-                        udp.Client.SendTimeout = ReceiveTimeout;
-                        udp.Connect(IpAddress, Port);
-                        _udpClient = udp;
+                    UdpClient udp = new UdpClient();
+                    udp.Client.ReceiveTimeout = ReceiveTimeout;
+                    udp.Client.SendTimeout = ReceiveTimeout;
+                    udp.Connect(IpAddress, Port);
+                    _udpClient = udp;
 
-                        AutoDetectNodesIfNecessary();
+                    AutoDetectNodesIfNecessary();
 
-                        return PlcResult.Ok("Connected to Omron PLC " + Model + " via FINS/UDP at " + IpAddress + ":" + Port + " (SourceNode: " + SourceNode + ", DestinationNode: " + DestinationNode + ").");
-                    }
-                    catch (Exception ex)
-                    {
-                        Disconnect();
-                        return PlcResult.Fail("Failed to connect to Omron PLC via FINS/UDP: " + ex.Message, PlcErrorCode.ConnectionFailed);
-                    }
+                    return PlcResult.Ok("Connected to Omron PLC " + Model + " via FINS/UDP at " + IpAddress + ":" + Port + " (SourceNode: " + SourceNode + ", DestinationNode: " + DestinationNode + ").");
                 }
-                else if (TransportType == OmronTransportType.SerialHostLink)
+                catch (Exception ex)
                 {
-                    try
-                    {
-                        SerialPort sp = new SerialPort(PortName, BaudRate, Parity, DataBits, StopBits);
-                        sp.ReadTimeout = ReceiveTimeout;
-                        sp.WriteTimeout = ReceiveTimeout;
-                        sp.NewLine = "\r";
-                        sp.Open();
-                        _serialPort = sp;
-
-                        return PlcResult.Ok("Connected to Omron PLC " + Model + " via Serial Host Link (" + PortName + ", " + BaudRate + " baud).");
-                    }
-                    catch (Exception ex)
-                    {
-                        Disconnect();
-                        return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, PlcErrorCode.ConnectionFailed);
-                    }
+                    DisconnectCore();
+                    return PlcResult.Fail("Failed to connect to Omron PLC via FINS/UDP: " + ex.Message, PlcErrorCode.ConnectionFailed);
                 }
-                else
+            }
+            else if (TransportType == OmronTransportType.SerialHostLink)
+            {
+                try
                 {
-                    try
+                    SerialPort sp = new SerialPort(PortName, BaudRate, Parity, DataBits, StopBits);
+                    sp.ReadTimeout = ReceiveTimeout;
+                    sp.WriteTimeout = ReceiveTimeout;
+                    sp.NewLine = "\r";
+                    sp.Open();
+                    _serialPort = sp;
+
+                    return PlcResult.Ok("Connected to Omron PLC " + Model + " via Serial Host Link (" + PortName + ", " + BaudRate + " baud).");
+                }
+                catch (Exception ex)
+                {
+                    DisconnectCore();
+                    return PlcResult.Fail("Failed to open serial port " + PortName + ": " + ex.Message, PlcErrorCode.ConnectionFailed);
+                }
+            }
+            else
+            {
+                try
+                {
+                    WaitReconnectCooldown();
+                    TcpClient client = new TcpClient();
+                    IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
+                    bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
+
+                    if (!success)
                     {
-                        TcpClient client = new TcpClient();
-                        IAsyncResult ar = client.BeginConnect(IpAddress, Port, null, null);
-                        bool success = ar.AsyncWaitHandle.WaitOne(ConnectTimeout);
-
-                        if (!success)
-                        {
-                            client.Close();
-                            return PlcResult.Fail("Connection to Omron PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
-                        }
-
-                        client.EndConnect(ar);
-                        client.ReceiveTimeout = ReceiveTimeout;
-                        client.SendTimeout = ReceiveTimeout;
-
-                        _tcpClient = client;
-                        _networkStream = client.GetStream();
-
-                        PlcResult hsRes = PerformFinsTcpHandshake();
-                        if (!hsRes.IsSuccess)
-                        {
-                            Disconnect();
-                            return hsRes;
-                        }
-
-                        return PlcResult.Ok("Connected to Omron PLC " + Model + " via FINS/TCP at " + IpAddress + ":" + Port + " (ClientNode: " + SourceNode + ", ServerNode: " + DestinationNode + ").");
+                        client.Close();
+                        return PlcResult.Fail("Connection to Omron PLC at " + IpAddress + ":" + Port + " timed out (" + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
                     }
-                    catch (Exception ex)
+
+                    client.EndConnect(ar);
+                    client.ReceiveTimeout = ReceiveTimeout;
+                    client.SendTimeout = ReceiveTimeout;
+
+                    _tcpClient = client;
+                    _networkStream = client.GetStream();
+
+                    PlcResult hsRes = PerformFinsTcpHandshake();
+                    if (!hsRes.IsSuccess)
                     {
-                        Disconnect();
-                        return PlcResult.Fail("Failed to connect to Omron PLC via FINS/TCP: " + ex.Message, PlcErrorCode.ConnectionFailed);
+                        DisconnectCore();
+                        return hsRes;
                     }
+
+                    return PlcResult.Ok("Connected to Omron PLC " + Model + " via FINS/TCP at " + IpAddress + ":" + Port + " (ClientNode: " + SourceNode + ", ServerNode: " + DestinationNode + ").");
+                }
+                catch (Exception ex)
+                {
+                    DisconnectCore();
+                    return PlcResult.Fail("Failed to connect to Omron PLC via FINS/TCP: " + ex.Message, PlcErrorCode.ConnectionFailed);
                 }
             }
         }
@@ -239,15 +250,28 @@ namespace NWPLC
         /// <inheritdoc/>
         public override async Task<PlcResult> ConnectAsync()
         {
-            if (TransportType == OmronTransportType.UsbDirect || TransportType == OmronTransportType.FinsUdp || TransportType == OmronTransportType.SerialHostLink)
-            {
-                return await Task.Run(() => Connect()).ConfigureAwait(false);
-            }
-
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                Disconnect();
+                if (TransportType == OmronTransportType.UsbDirect || TransportType == OmronTransportType.FinsUdp || TransportType == OmronTransportType.SerialHostLink)
+                {
+                    return await Task.Run(() => ConnectCore()).ConfigureAwait(false);
+                }
+
+                return await ConnectTcpCoreAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
+
+        private async Task<PlcResult> ConnectTcpCoreAsync()
+        {
+            try
+            {
+                DisconnectCore();
+                await WaitReconnectCooldownAsync().ConfigureAwait(false);
 
                 TcpClient client = new TcpClient();
                 using (CancellationTokenSource cts = new CancellationTokenSource(ConnectTimeout))
@@ -271,16 +295,13 @@ namespace NWPLC
                 client.ReceiveTimeout = ReceiveTimeout;
                 client.SendTimeout = ReceiveTimeout;
 
-                lock (_syncLock)
-                {
-                    _tcpClient = client;
-                    _networkStream = client.GetStream();
-                }
+                _tcpClient = client;
+                _networkStream = client.GetStream();
 
                 PlcResult hsRes = await Task.Run(() => PerformFinsTcpHandshake()).ConfigureAwait(false);
                 if (!hsRes.IsSuccess)
                 {
-                    Disconnect();
+                    DisconnectCore();
                     return hsRes;
                 }
 
@@ -288,50 +309,59 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                Disconnect();
+                DisconnectCore();
                 return PlcResult.Fail("Failed to connect async to Omron PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
-            }
-            finally
-            {
-                _asyncLock.Release();
             }
         }
 
         /// <inheritdoc/>
         public override void Disconnect()
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
-                if (_usbDriver != null)
-                {
-                    try { _usbDriver.Close(); } catch { }
-                    _usbDriver = null;
-                }
-
-                if (_udpClient != null)
-                {
-                    try { _udpClient.Close(); } catch { }
-                    _udpClient = null;
-                }
-
-                if (_serialPort != null)
-                {
-                    try { _serialPort.Close(); _serialPort.Dispose(); } catch { }
-                    _serialPort = null;
-                }
-
-                if (_networkStream != null)
-                {
-                    try { _networkStream.Dispose(); } catch { }
-                    _networkStream = null;
-                }
-
-                if (_tcpClient != null)
-                {
-                    try { _tcpClient.Close(); } catch { }
-                    _tcpClient = null;
-                }
+                DisconnectCore();
             }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
+
+        private void DisconnectCore()
+        {
+            if (_usbDriver != null)
+            {
+                try { _usbDriver.Close(); } catch { }
+                _usbDriver = null;
+            }
+
+            if (_udpClient != null)
+            {
+                try { _udpClient.Close(); } catch { }
+                _udpClient = null;
+            }
+
+            if (_serialPort != null)
+            {
+                try { _serialPort.Close(); _serialPort.Dispose(); } catch { }
+                _serialPort = null;
+            }
+
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
+        }
+
+        /// <inheritdoc/>
+        public override void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            Disconnect();
+            _ioLock.Dispose();
+            _disposed = true;
         }
 
         #endregion
@@ -361,7 +391,7 @@ namespace NWPLC
                     PlcResult writeRes = _usbDriver.Write(request);
                     if (!writeRes.IsSuccess)
                     {
-                        Disconnect();
+                        DisconnectCore();
                         return PlcResult<byte[]>.Fail(writeRes.ErrorMessage, writeRes.ErrorCode);
                     }
 
@@ -427,7 +457,7 @@ namespace NWPLC
 
                     if (bytesRead <= 0)
                     {
-                        Disconnect();
+                        DisconnectCore();
                         return PlcResult<byte[]>.Fail("Connection closed by Omron PLC remote host.", PlcErrorCode.ConnectionLost);
                     }
 
@@ -440,7 +470,7 @@ namespace NWPLC
             {
                 if (TransportType == OmronTransportType.FinsTcp)
                 {
-                    Disconnect();
+                    DisconnectCore();
                 }
                 return PlcResult<byte[]>.Fail("Transmission error communicating with Omron PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
@@ -451,7 +481,8 @@ namespace NWPLC
         /// </summary>
         protected virtual PlcResult<byte[]> SendAndReceive(byte[] request, byte? unitOverride = null)
         {
-            lock (_syncLock)
+            _ioLock.Wait();
+            try
             {
                 if (!IsConnected)
                 {
@@ -460,7 +491,7 @@ namespace NWPLC
                         return PlcResult<byte[]>.Fail("Not connected to Omron PLC. AutoReconnect is disabled, please call Connect() first.", PlcErrorCode.NotConnected);
                     }
 
-                    PlcResult connResult = Connect();
+                    PlcResult connResult = ConnectCore();
                     if (!connResult.IsSuccess)
                     {
                         return PlcResult<byte[]>.Fail(connResult.ErrorMessage, connResult.ErrorCode);
@@ -478,13 +509,17 @@ namespace NWPLC
                     return firstResult;
                 }
 
-                PlcResult reconnectResult = Connect();
+                PlcResult reconnectResult = ConnectCore();
                 if (!reconnectResult.IsSuccess)
                 {
                     return PlcResult<byte[]>.Fail("Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
                 }
 
                 return TransmitOnce(request, unitOverride);
+            }
+            finally
+            {
+                _ioLock.Release();
             }
         }
 
@@ -498,12 +533,7 @@ namespace NWPLC
             {
                 try
                 {
-                    UdpClient? udp;
-                    lock (_syncLock)
-                    {
-                        udp = _udpClient;
-                    }
-
+                    UdpClient? udp = _udpClient;
                     if (udp == null)
                     {
                         return PlcResult<byte[]>.Fail("UDP socket is not initialized.", PlcErrorCode.NotConnected);
@@ -538,12 +568,7 @@ namespace NWPLC
 
             try
             {
-                NetworkStream? stream;
-                lock (_syncLock)
-                {
-                    stream = _networkStream;
-                }
-
+                NetworkStream? stream = _networkStream;
                 if (stream == null)
                 {
                     return PlcResult<byte[]>.Fail("NetworkStream is not initialized.", PlcErrorCode.NotConnected);
@@ -564,7 +589,7 @@ namespace NWPLC
 
                         if (completedTask != readTask)
                         {
-                            Disconnect();
+                            DisconnectCore();
                             return PlcResult<byte[]>.Fail("Response timeout communicating async with Omron PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                         }
 
@@ -572,7 +597,7 @@ namespace NWPLC
 
                         if (bytesRead <= 0)
                         {
-                            Disconnect();
+                            DisconnectCore();
                             return PlcResult<byte[]>.Fail("Connection closed by Omron PLC remote host.", PlcErrorCode.ConnectionLost);
                         }
 
@@ -582,14 +607,14 @@ namespace NWPLC
                     }
                     catch (OperationCanceledException)
                     {
-                        Disconnect();
+                        DisconnectCore();
                         return PlcResult<byte[]>.Fail("Response timeout communicating async with Omron PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Disconnect();
+                DisconnectCore();
                 return PlcResult<byte[]>.Fail("Data transmission error communicating async with Omron PLC: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
@@ -599,7 +624,7 @@ namespace NWPLC
         /// </summary>
         protected virtual async Task<PlcResult<byte[]>> SendAndReceiveAsync(byte[] request, byte? unitOverride = null)
         {
-            await _asyncLock.WaitAsync().ConfigureAwait(false);
+            await _ioLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsConnected)
@@ -609,9 +634,15 @@ namespace NWPLC
                         return PlcResult<byte[]>.Fail("Not connected to Omron PLC. AutoReconnect is disabled, please call ConnectAsync() first.", PlcErrorCode.NotConnected);
                     }
 
-                    _asyncLock.Release();
-                    PlcResult connResult = await ConnectAsync().ConfigureAwait(false);
-                    await _asyncLock.WaitAsync().ConfigureAwait(false);
+                    PlcResult connResult;
+                    if (TransportType == OmronTransportType.UsbDirect || TransportType == OmronTransportType.FinsUdp || TransportType == OmronTransportType.SerialHostLink)
+                    {
+                        connResult = await Task.Run(() => ConnectCore()).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        connResult = await ConnectTcpCoreAsync().ConfigureAwait(false);
+                    }
 
                     if (!connResult.IsSuccess)
                     {
@@ -630,9 +661,15 @@ namespace NWPLC
                     return firstResult;
                 }
 
-                _asyncLock.Release();
-                PlcResult reconnectResult = await ConnectAsync().ConfigureAwait(false);
-                await _asyncLock.WaitAsync().ConfigureAwait(false);
+                PlcResult reconnectResult;
+                if (TransportType == OmronTransportType.UsbDirect || TransportType == OmronTransportType.FinsUdp || TransportType == OmronTransportType.SerialHostLink)
+                {
+                    reconnectResult = await Task.Run(() => ConnectCore()).ConfigureAwait(false);
+                }
+                else
+                {
+                    reconnectResult = await ConnectTcpCoreAsync().ConfigureAwait(false);
+                }
 
                 if (!reconnectResult.IsSuccess)
                 {
@@ -643,7 +680,7 @@ namespace NWPLC
             }
             finally
             {
-                _asyncLock.Release();
+                _ioLock.Release();
             }
         }
 
@@ -1243,303 +1280,18 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Specialized client for Omron PLCs communicating over Ethernet using FINS/TCP (Port 9600).
-    /// Supports CP Series (with CP1W-MODTCP61 or CP1W-CIF41/ETN), CJ Series (CJ1, CJ2), and CS Series controllers.
-    /// </summary>
-    public class NWOmronFinsTcp : NWOmronBase
-    {
-        private readonly OmronPlcModel _plcModel;
-
-        /// <inheritdoc/>
-        public override OmronTransportType TransportType
-        {
-            get { return OmronTransportType.FinsTcp; }
-        }
-
-        /// <inheritdoc/>
-        public override OmronPlcModel Model
-        {
-            get { return _plcModel; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWOmronFinsTcp"/> client.
-        /// </summary>
-        public NWOmronFinsTcp(
-            string ipAddress = "192.168.250.1",
-            int port = 9600,
-            byte destinationNode = 0,
-            byte sourceNode = 1,
-            bool autoReconnect = false,
-            OmronPlcModel model = OmronPlcModel.CPSeries)
-            : base(autoReconnect)
-        {
-            if (string.IsNullOrEmpty(ipAddress))
-            {
-                IpAddress = "192.168.250.1";
-            }
-            else
-            {
-                IpAddress = ipAddress;
-            }
-
-            Port = port;
-            DestinationNode = destinationNode;
-            SourceNode = sourceNode;
-            _plcModel = model;
-        }
-    }
-
-    /// <summary>
-    /// Specialized client for Omron PLCs communicating over Ethernet using FINS/UDP (Port 9600).
-    /// Identical to the Weintek HMI "OMRON ETHERNET" driver.
-    /// </summary>
-    public class NWOmronFinsUdp : NWOmronBase
-    {
-        private readonly OmronPlcModel _plcModel;
-
-        /// <inheritdoc/>
-        public override OmronTransportType TransportType
-        {
-            get { return OmronTransportType.FinsUdp; }
-        }
-
-        /// <inheritdoc/>
-        public override OmronPlcModel Model
-        {
-            get { return _plcModel; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWOmronFinsUdp"/> client.
-        /// </summary>
-        public NWOmronFinsUdp(
-            string ipAddress = "192.168.2.32",
-            int port = 9600,
-            byte destinationNode = 1,
-            byte sourceNode = 0,
-            bool autoReconnect = false,
-            OmronPlcModel model = OmronPlcModel.CPSeries)
-            : base(autoReconnect)
-        {
-            if (string.IsNullOrEmpty(ipAddress))
-            {
-                IpAddress = "192.168.2.32";
-            }
-            else
-            {
-                IpAddress = ipAddress;
-            }
-
-            Port = port;
-            DestinationNode = destinationNode;
-            SourceNode = sourceNode;
-            _plcModel = model;
-        }
-    }
-
-    /// <summary>
-    /// Specialized client for Omron PLCs (CJ, CS, CP Series) communicating over Serial Port (RS-232 / RS-422 / RS-485)
-    /// using Omron Host Link FINS protocol ("@00FA...[FCS]*\r").
-    /// </summary>
-    public class NWOmronSerial : NWOmronBase
-    {
-        private readonly OmronPlcModel _plcModel;
-
-        /// <inheritdoc/>
-        public override OmronTransportType TransportType
-        {
-            get { return OmronTransportType.SerialHostLink; }
-        }
-
-        /// <inheritdoc/>
-        public override OmronPlcModel Model
-        {
-            get { return _plcModel; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWOmronSerial"/> client.
-        /// </summary>
-        public NWOmronSerial(
-            string portName = "COM1",
-            int baudRate = 9600,
-            Parity parity = Parity.Even,
-            int dataBits = 7,
-            StopBits stopBits = StopBits.Two,
-            byte unitNumber = 0,
-            bool autoReconnect = false,
-            OmronPlcModel model = OmronPlcModel.CPSeries)
-            : base(autoReconnect)
-        {
-            if (string.IsNullOrEmpty(portName))
-            {
-                PortName = "COM1";
-            }
-            else
-            {
-                PortName = portName;
-            }
-
-            BaudRate = baudRate;
-            Parity = parity;
-            DataBits = dataBits;
-            StopBits = stopBits;
-            UnitNumber = unitNumber;
-            DestinationNode = unitNumber;
-            SourceNode = 0;
-            _plcModel = model;
-        }
-    }
-
-    /// <summary>
-    /// Specialized client for Omron CP Series PLCs (CP1E, CP1L, CP1H) connected directly via USB cable (Type-B port).
-    /// </summary>
-    public class NWOmronUsb : NWOmronBase
-    {
-        /// <inheritdoc/>
-        public override OmronTransportType TransportType
-        {
-            get { return OmronTransportType.UsbDirect; }
-        }
-
-        /// <inheritdoc/>
-        public override OmronPlcModel Model
-        {
-            get { return OmronPlcModel.CPSeries; }
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWOmronUsb"/> client.
-        /// </summary>
-        public NWOmronUsb(
-            string usbDevicePath = @"\\.\OmronUsb0",
-            byte destinationNode = 0,
-            byte sourceNode = 1,
-            bool autoReconnect = false)
-            : base(autoReconnect)
-        {
-            if (string.IsNullOrEmpty(usbDevicePath))
-            {
-                UsbDevicePath = @"\\.\OmronUsb0";
-            }
-            else
-            {
-                UsbDevicePath = usbDevicePath;
-            }
-
-            DestinationNode = destinationNode;
-            SourceNode = sourceNode;
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NWOmronUsb"/> client specifying auto reconnect preference.
-        /// </summary>
-        public NWOmronUsb(bool autoReconnect)
-            : this(@"\\.\OmronUsb0", 0, 1, autoReconnect)
-        {
-        }
-    }
-
-    /// <summary>
     /// Backward-compatible base alias for <see cref="NWOmronBase"/>.
     /// </summary>
+    [Obsolete("Use NWOmronBase instead.", false)]
     public abstract class NNOmron : NWOmronBase
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="NNOmron"/> class.
         /// </summary>
-        protected NNOmron(bool autoReconnect = false)
+        protected NNOmron(bool autoReconnect = true)
             : base(autoReconnect)
         {
         }
     }
 
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWOmronFinsTcp"/>.
-    /// </summary>
-    public class OmronFinsTcp : NWOmronFinsTcp
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OmronFinsTcp"/> class.
-        /// </summary>
-        public OmronFinsTcp(
-            string ipAddress = "192.168.250.1",
-            int port = 9600,
-            byte destinationNode = 0,
-            byte sourceNode = 1,
-            bool autoReconnect = false,
-            OmronPlcModel model = OmronPlcModel.CPSeries)
-            : base(ipAddress, port, destinationNode, sourceNode, autoReconnect, model)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWOmronFinsUdp"/>.
-    /// </summary>
-    public class OmronFinsUdp : NWOmronFinsUdp
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OmronFinsUdp"/> class.
-        /// </summary>
-        public OmronFinsUdp(
-            string ipAddress = "192.168.2.32",
-            int port = 9600,
-            byte destinationNode = 1,
-            byte sourceNode = 0,
-            bool autoReconnect = false,
-            OmronPlcModel model = OmronPlcModel.CPSeries)
-            : base(ipAddress, port, destinationNode, sourceNode, autoReconnect, model)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWOmronSerial"/>.
-    /// </summary>
-    public class OmronSerialCJCSCP : NWOmronSerial
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OmronSerialCJCSCP"/> class.
-        /// </summary>
-        public OmronSerialCJCSCP(
-            string portName = "COM1",
-            int baudRate = 9600,
-            Parity parity = Parity.Even,
-            int dataBits = 7,
-            StopBits stopBits = StopBits.Two,
-            byte unitNumber = 0,
-            bool autoReconnect = false,
-            OmronPlcModel model = OmronPlcModel.CPSeries)
-            : base(portName, baudRate, parity, dataBits, stopBits, unitNumber, autoReconnect, model)
-        {
-        }
-    }
-
-    /// <summary>
-    /// Backward-compatible alias for <see cref="NWOmronUsb"/>.
-    /// </summary>
-    public class OmronCPUsb : NWOmronUsb
-    {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OmronCPUsb"/> class.
-        /// </summary>
-        public OmronCPUsb(
-            string usbDevicePath = @"\\.\OmronUsb0",
-            byte destinationNode = 0,
-            byte sourceNode = 1,
-            bool autoReconnect = false)
-            : base(usbDevicePath, destinationNode, sourceNode, autoReconnect)
-        {
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="OmronCPUsb"/> class specifying auto reconnect preference.
-        /// </summary>
-        public OmronCPUsb(bool autoReconnect)
-            : base(autoReconnect)
-        {
-        }
-    }
 }
