@@ -88,7 +88,7 @@ namespace NWPLC.Tests
             Assert.Equal(0x22, request[8]);
             Assert.Equal(0x33, request[9]);
             Assert.Equal(0x44, request[10]);
-            Assert.Equal(15, request.Length);
+            Assert.Equal(13, request.Length);
         }
 
         [Fact]
@@ -155,16 +155,16 @@ namespace NWPLC.Tests
         }
     }
 
-    public class NWModbusSerialTests
+    public class NWModbusRTUTests
     {
         [Fact]
         public void Defaults_MatchModbusSerialConvention()
         {
-            NWModbusSerial client = new NWModbusSerial();
+            NWModbusRTU client = new NWModbusRTU();
 
             Assert.IsAssignableFrom<IPlcClient>(client);
             Assert.False(client.IsConnected);
-            Assert.False(client.AutoReconnect);
+            Assert.True(client.AutoReconnect);
             Assert.Equal("COM1", client.PortName);
             Assert.Equal(9600, client.BaudRate);
             Assert.Equal(1, client.SlaveId);
@@ -175,7 +175,7 @@ namespace NWPLC.Tests
         [Fact]
         public void ReadWords_InvalidAddress_ReturnsInvalidAddress()
         {
-            NWModbusSerial client = new NWModbusSerial();
+            NWModbusRTU client = new NWModbusRTU();
 
             PlcResult<ushort[]> result = client.ReadWords("NOT_AN_ADDRESS", 1);
 
@@ -186,7 +186,7 @@ namespace NWPLC.Tests
         [Fact]
         public void ReadWords_ZeroQuantity_ReturnsInvalidQuantity()
         {
-            NWModbusSerial client = new NWModbusSerial();
+            NWModbusRTU client = new NWModbusRTU();
 
             PlcResult<ushort[]> result = client.ReadWords("4x0001", 0);
 
@@ -197,7 +197,8 @@ namespace NWPLC.Tests
         [Fact]
         public void ReadWords_NotConnected_ReturnsNotConnected()
         {
-            NWModbusSerial client = new NWModbusSerial("COM_TEST_PORT");
+            NWModbusRTU client = new NWModbusRTU("COM_TEST_PORT");
+            client.AutoReconnect = false;
 
             PlcResult<ushort[]> result = client.ReadWords("4x0001", 1);
 
@@ -208,7 +209,7 @@ namespace NWPLC.Tests
         [Fact]
         public void WriteBool_DiscreteInput_ReturnsNotSupported()
         {
-            NWModbusSerial client = new NWModbusSerial();
+            NWModbusRTU client = new NWModbusRTU();
 
             PlcResult result = client.WriteBool("1x0001", true);
 
@@ -219,7 +220,7 @@ namespace NWPLC.Tests
         [Fact]
         public void WriteWords_InputRegister_ReturnsNotSupported()
         {
-            NWModbusSerial client = new NWModbusSerial();
+            NWModbusRTU client = new NWModbusRTU();
 
             PlcResult result = client.WriteWords("3x0001", new ushort[] { 1 });
 
@@ -230,13 +231,41 @@ namespace NWPLC.Tests
         [Fact]
         public void OpenNonexistentPort_ReturnsConnectionFailed()
         {
-            NWModbusSerial client = new NWModbusSerial("COM_DOES_NOT_EXIST");
+            NWModbusRTU client = new NWModbusRTU("COM_DOES_NOT_EXIST");
 
             PlcResult result = client.Connect();
 
             Assert.False(result.IsSuccess);
             Assert.Equal(PlcErrorCode.ConnectionFailed, result.ErrorCode);
             Assert.False(client.IsConnected);
+        }
+
+        [Fact]
+        public void ObsoleteAlias_NWModbusSerial_InheritsNWModbusRTUAndPreservesBoolArgs()
+        {
+#pragma warning disable CS0618
+            ObsoleteAttribute? obsolete = (ObsoleteAttribute?)Attribute.GetCustomAttribute(
+                typeof(NWModbusSerial),
+                typeof(ObsoleteAttribute));
+
+            Assert.NotNull(obsolete);
+            Assert.Equal("Use NWModbusRTU instead.", obsolete!.Message);
+            Assert.False(obsolete.IsError);
+
+            NWModbusSerial alias = new NWModbusSerial(
+                portName: "COM_ALIAS",
+                baudRate: 19200,
+                slaveId: 2,
+                zeroBasedAddressing: false,
+                autoReconnect: true);
+#pragma warning restore CS0618
+
+            Assert.IsAssignableFrom<NWModbusRTU>(alias);
+            Assert.Equal("COM_ALIAS", alias.PortName);
+            Assert.Equal(19200, alias.BaudRate);
+            Assert.Equal(2, alias.SlaveId);
+            Assert.False(alias.ZeroBasedAddressing);
+            Assert.True(alias.AutoReconnect);
         }
     }
 }

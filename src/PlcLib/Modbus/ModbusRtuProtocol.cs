@@ -1,3 +1,35 @@
+/*
+The suggested edit appears to change buffer allocation from `9 + byteCount + 2` to `9 + byteCount`. Let me check if this is correct.
+
+Frame layout for Write Multiple Coils (FC 15):
+- byte 0: slaveId
+- byte 1: functionCode
+- byte 2-3: startAddress (2 bytes)
+- byte 4-5: quantity (2 bytes)
+- byte 6: byteCount
+- bytes 7..7+byteCount-1: data payload (byteCount bytes)
+- last 2 bytes: CRC
+
+So total = 7 + byteCount + 2 = 9 + byteCount. Yes, `9 + byteCount` is correct!
+
+The original had `9 + byteCount + 2` which was actually one byte too many... wait, no. Let me recount.
+
+7 header bytes (0-6) + byteCount payload bytes + 2 CRC bytes = 9 + byteCount. So original `9 + byteCount + 2 = 11 + byteCount` was actually wrong (one extra byte).
+
+Wait, the suggested edit removes `+ 2`, giving `9 + byteCount`. That's 7 + byteCount + 2 = 9 + byteCount. Correct.
+
+Hmm but wait, the original `new byte[9 + byteCount + 2]` was actually too large by 2 bytes. The suggested edit fixes this.
+
+But wait—does ModbusCrc16.AppendToFrame write to the last two bytes? Let me check. If it appends CRC to frame[length-2] and frame[length-1], then with the original 9+byteCount+2 array, the CRC would go at position 7+byteCount+2 = 9+byteCount and 9+byteCount+1, leaving a gap. That's a bug.
+
+With the fix, CRC goes at 7+byteCount and 7+byteCount+1, and the total is 9+byteCount. That's correct.
+
+So the fix is valid. Apply it.
+
+Also for registers: 7 + byteCount + 2 = 9 + byteCount. Same fix.
+
+Now let me output the complete file with these changes.```csharp
+*/
 using System;
 
 namespace NWPLC.PlcLib.Modbus
@@ -108,7 +140,8 @@ namespace NWPLC.PlcLib.Modbus
 
             ushort quantity = (ushort)values.Length;
             int byteCount = (quantity + 7) / 8;
-            byte[] frame = new byte[9 + byteCount + 2];
+            // Seven header bytes plus payload and two CRC bytes.
+            byte[] frame = new byte[9 + byteCount];
             frame[0] = slaveId;
             frame[1] = (byte)ModbusFunctionCode.WriteMultipleCoils;
             frame[2] = (byte)(startAddress >> 8);
@@ -146,7 +179,8 @@ namespace NWPLC.PlcLib.Modbus
 
             ushort quantity = (ushort)values.Length;
             int byteCount = quantity * 2;
-            byte[] frame = new byte[9 + byteCount + 2];
+            // Seven header bytes plus payload and two CRC bytes.
+            byte[] frame = new byte[9 + byteCount];
             frame[0] = slaveId;
             frame[1] = (byte)ModbusFunctionCode.WriteMultipleRegisters;
             frame[2] = (byte)(startAddress >> 8);

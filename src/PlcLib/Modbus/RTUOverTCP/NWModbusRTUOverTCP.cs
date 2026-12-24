@@ -1,49 +1,28 @@
 using System;
-using System.IO.Ports;
-using System.Threading;
+using System.IO;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using NWPLC.PlcLib.Modbus;
 
 namespace NWPLC
 {
     /// <summary>
-    /// Serial RS-232 / RS-485 Modbus RTU client (slave id + PDU + CRC-16).
-    /// Supports FC 01/02/03/04/05/06/0F/10 with the same addressing grammar as <see cref="NWModbusTcp"/>.
+    /// Modbus RTU frames (slave id, PDU, CRC-16) sent directly over a TCP connection.
     /// </summary>
-    public class NWModbusSerial : PlcClientBase
+    public class NWModbusRTUOverTCP : PlcClientBase
     {
         private readonly object _syncLock = new object();
-        private SerialPort? _serialPort;
+        private TcpClient? _tcpClient;
+        private NetworkStream? _networkStream;
         private bool _disposed;
 
-        /// <summary>
-        /// Serial COM port name (e.g., "COM1", "COM3").
-        /// </summary>
-        public string PortName { get; set; }
+        /// <summary>IP address of the target device.</summary>
+        public string IpAddress { get; set; }
 
-        /// <summary>
-        /// Serial baud rate (Default: 9600).
-        /// </summary>
-        public int BaudRate { get; set; }
+        /// <summary>TCP port of the target device.</summary>
+        public int Port { get; set; }
 
-        /// <summary>
-        /// Serial parity scheme (Default: Parity.None).
-        /// </summary>
-        public Parity Parity { get; set; }
-
-        /// <summary>
-        /// Number of data bits (Default: 8).
-        /// </summary>
-        public int DataBits { get; set; }
-
-        /// <summary>
-        /// Number of stop bits (Default: StopBits.One).
-        /// </summary>
-        public StopBits StopBits { get; set; }
-
-        /// <summary>
-        /// Determines whether addressing is 0-based (Default: false / 1-based, where address 1 = offset 0).
-        /// </summary>
+        /// <summary>Whether addresses use zero-based offsets. Default is false.</summary>
         public bool ZeroBasedAddressing { get; set; }
 
         /// <inheritdoc/>
@@ -51,39 +30,25 @@ namespace NWPLC
         {
             get
             {
-                if (_serialPort == null)
-                {
-                    return false;
-                }
-                return _serialPort.IsOpen;
+                return _tcpClient != null && _networkStream != null && _tcpClient.Connected;
             }
         }
 
-        /// <summary>
-        /// Initializes a new instance of <see cref="NWModbusSerial"/>.
-        /// </summary>
-        public NWModbusSerial(
-            string portName = "COM1",
-            int baudRate = 9600,
+        /// <summary>Creates a Modbus RTU over TCP client.</summary>
+        public NWModbusRTUOverTCP(
+            string ipAddress = "192.168.0.1",
+            int port = 502,
             byte slaveId = 1,
-            Parity parity = Parity.None,
-            int dataBits = 8,
-            StopBits stopBits = StopBits.One,
             bool zeroBasedAddressing = false,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
         {
-            PortName = portName;
-            BaudRate = baudRate;
+            IpAddress = ipAddress;
+            Port = port;
             SlaveId = slaveId;
-            Parity = parity;
-            DataBits = dataBits;
-            StopBits = stopBits;
             ZeroBasedAddressing = zeroBasedAddressing;
             AutoReconnect = autoReconnect;
             ByteOrder = EndianFormat.CDAB;
         }
-
-        #region Connection Management
 
         /// <inheritdoc/>
         public override PlcResult Connect()
@@ -97,35 +62,45 @@ namespace NWPLC
         /// <inheritdoc/>
         public override Task<PlcResult> ConnectAsync()
         {
-            return Task.Run(new Func<PlcResult>(ConnectCore));
+            return Task.Run(() => Connect());
         }
 
         private PlcResult ConnectCore()
         {
             if (_disposed)
             {
-                return PlcResult.Fail("Client has already been disposed.", PlcErrorCode.Unknown);
+                return PlcResult.Fail("Client has already been disposed.", PlcErrorCode.NotConnected);
             }
 
+            DisconnectCore();
+            WaitReconnectCooldown();
+            TcpClient? client = null;
             try
             {
-                DisconnectCore();
+                client = new TcpClient();
+                IAsyncResult connect = client.BeginConnect(IpAddress, Port, null, null);
+                bool connected = connect.AsyncWaitHandle.WaitOne(ConnectTimeout);
+                if (!connected)
+                {
+                    client.Close();
+                    return PlcResult.Fail("TCP connection timed out.", PlcErrorCode.ConnectionTimeout);
+                }
 
-                SerialPort port = new SerialPort(PortName, BaudRate, Parity, DataBits, StopBits);
-                port.ReadTimeout = ReceiveTimeout;
-                port.WriteTimeout = ReceiveTimeout;
-                port.Open();
-                port.DiscardInBuffer();
-                port.DiscardOutBuffer();
-
-                _serialPort = port;
+                client.EndConnect(connect);
+                client.SendTimeout = ReceiveTimeout;
+                client.ReceiveTimeout = ReceiveTimeout;
+                _tcpClient = client;
+                _networkStream = client.GetStream();
                 return PlcResult.Ok();
             }
             catch (Exception ex)
             {
+                if (client != null)
+                {
+                    client.Close();
+                }
                 DisconnectCore();
-                return PlcResult.Fail(
-                    "Failed to open serial port " + PortName + ": " + ex.Message,
+                return PlcResult.Fail("Failed to connect to " + IpAddress + ":" + Port + ": " + ex.Message,
                     PlcErrorCode.ConnectionFailed);
             }
         }
@@ -139,25 +114,9 @@ namespace NWPLC
             }
         }
 
-        private PlcResult DisconnectCore()
+        private void DisconnectCore()
         {
-            if (_serialPort != null)
-            {
-                try
-                {
-                    if (_serialPort.IsOpen)
-                    {
-                        _serialPort.Close();
-                    }
-                    _serialPort.Dispose();
-                }
-                catch
-                {
-                }
-                _serialPort = null;
-            }
-
-            return PlcResult.Ok();
+            CloseTcpTransport(ref _tcpClient, ref _networkStream);
         }
 
         /// <inheritdoc/>
@@ -170,141 +129,193 @@ namespace NWPLC
             }
         }
 
-        #endregion
-
-        #region Transport
-
         private PlcResult<byte[]> ExecuteRtu(byte[] requestFrame, byte expectedFunctionCode, byte targetSlaveId)
         {
             lock (_syncLock)
             {
                 if (!IsConnected && AutoReconnect)
                 {
-                    PlcResult reconnect = ConnectCore();
-                    if (!reconnect.IsSuccess)
+                    PlcResult connection = ConnectCore();
+                    if (!connection.IsSuccess)
                     {
-                        return PlcResult.Fail<byte[]>(
-                            "Auto-reconnect failed: " + reconnect.ErrorMessage,
-                            reconnect.ErrorCode);
+                        return PlcResult.Fail<byte[]>(connection.ErrorMessage, connection.ErrorCode);
                     }
                 }
 
                 PlcResult<byte[]> firstResult = Transmit(requestFrame, expectedFunctionCode, targetSlaveId);
-                if (firstResult.IsSuccess)
-                {
-                    return firstResult;
-                }
-                if (!AutoReconnect || IsConnected)
+                if (firstResult.IsSuccess || !AutoReconnect || IsConnected || !IsTransportFailure(firstResult.ErrorCode))
                 {
                     return firstResult;
                 }
 
-                PlcResult reconnectResult = ConnectCore();
-                if (!reconnectResult.IsSuccess)
+                PlcResult reconnect = ConnectCore();
+                if (!reconnect.IsSuccess)
                 {
-                    return PlcResult.Fail<byte[]>(
-                        "Connection lost and failed to reconnect: " + reconnectResult.ErrorMessage,
-                        reconnectResult.ErrorCode);
+                    return PlcResult.Fail<byte[]>(reconnect.ErrorMessage, reconnect.ErrorCode);
                 }
 
+                // Repeat the same request once after a transport failure.
                 return Transmit(requestFrame, expectedFunctionCode, targetSlaveId);
             }
         }
 
-        private Task<PlcResult<byte[]>> ExecuteRtuAsync(byte[] requestFrame, byte expectedFunctionCode, byte targetSlaveId)
+        private static bool IsTransportFailure(int errorCode)
         {
-            return Task.Run(() => ExecuteRtu(requestFrame, expectedFunctionCode, targetSlaveId));
+            return errorCode == PlcErrorCode.NotConnected ||
+                errorCode == PlcErrorCode.SendFailed ||
+                errorCode == PlcErrorCode.ReceiveTimeout ||
+                errorCode == PlcErrorCode.ConnectionLost ||
+                errorCode == PlcErrorCode.CommunicationError;
         }
 
         private PlcResult<byte[]> Transmit(byte[] requestFrame, byte expectedFunctionCode, byte targetSlaveId)
         {
-            SerialPort? port = _serialPort;
-            if (port == null || !port.IsOpen)
+            NetworkStream? stream = _networkStream;
+            if (!IsConnected || stream == null)
             {
-                return PlcResult.Fail<byte[]>("Serial port " + PortName + " is not open.", PlcErrorCode.NotConnected);
+                return PlcResult.Fail<byte[]>("Modbus RTU over TCP is not connected.", PlcErrorCode.NotConnected);
             }
 
             try
             {
-                port.DiscardInBuffer();
-                port.DiscardOutBuffer();
-                port.Write(requestFrame, 0, requestFrame.Length);
+                stream.ReadTimeout = ReceiveTimeout;
+                stream.WriteTimeout = ReceiveTimeout;
+                DrainAvailableBytes(stream);
+                stream.Write(requestFrame, 0, requestFrame.Length);
+                stream.Flush();
 
                 byte[] header = new byte[2];
-                ReadExact(port, header, 0, 2);
-                byte responseSlaveId = header[0];
+                ReadExact(stream, header, 0, header.Length);
                 byte responseFunction = header[1];
-
-                byte[] fullFrame;
+                byte[] frame;
 
                 if (responseFunction == (byte)(expectedFunctionCode | 0x80))
                 {
-                    byte[] rest = new byte[3];
-                    ReadExact(port, rest, 0, 3);
-                    fullFrame = new byte[5];
-                    fullFrame[0] = responseSlaveId;
-                    fullFrame[1] = responseFunction;
-                    Array.Copy(rest, 0, fullFrame, 2, 3);
+                    frame = new byte[5];
+                    Array.Copy(header, frame, 2);
+                    ReadExact(stream, frame, 2, 3);
+                }
+                else if (responseFunction != expectedFunctionCode)
+                {
+                    DisconnectCore();
+                    return PlcResult.Fail<byte[]>("Unexpected Modbus RTU function code.", PlcErrorCode.InvalidResponse);
                 }
                 else if (expectedFunctionCode <= 0x04)
                 {
-                    int byteCount = port.ReadByte();
-                    if (byteCount <= 0)
+                    if (header[0] != targetSlaveId)
                     {
-                        return PlcResult.Fail<byte[]>(
-                            "Invalid Modbus RTU byte count in read response.",
+                        DisconnectCore();
+                        return PlcResult.Fail<byte[]>("Modbus RTU slave id mismatch.", PlcErrorCode.InvalidResponse);
+                    }
+                    byte[] count = new byte[1];
+                    ReadExact(stream, count, 0, 1);
+                    int requestedQuantity = (requestFrame[4] << 8) | requestFrame[5];
+                    int expectedBytes;
+                    if (expectedFunctionCode <= 0x02)
+                    {
+                        expectedBytes = (requestedQuantity + 7) / 8;
+                    }
+                    else
+                    {
+                        expectedBytes = requestedQuantity * 2;
+                    }
+                    if (count[0] != expectedBytes)
+                    {
+                        DisconnectCore();
+                        return PlcResult.Fail<byte[]>("Modbus RTU response byte count does not match request.",
                             PlcErrorCode.InvalidResponse);
                     }
 
-                    int remaining = byteCount + 2;
-                    byte[] dataAndCrc = new byte[remaining];
-                    ReadExact(port, dataAndCrc, 0, remaining);
-
-                    fullFrame = new byte[3 + remaining];
-                    fullFrame[0] = responseSlaveId;
-                    fullFrame[1] = responseFunction;
-                    fullFrame[2] = (byte)byteCount;
-                    Array.Copy(dataAndCrc, 0, fullFrame, 3, remaining);
+                    frame = new byte[5 + count[0]];
+                    Array.Copy(header, frame, 2);
+                    frame[2] = count[0];
+                    ReadExact(stream, frame, 3, count[0] + 2);
                 }
                 else
                 {
-                    byte[] rest = new byte[6];
-                    ReadExact(port, rest, 0, 6);
-                    fullFrame = new byte[8];
-                    fullFrame[0] = responseSlaveId;
-                    fullFrame[1] = responseFunction;
-                    Array.Copy(rest, 0, fullFrame, 2, 6);
+                    frame = new byte[8];
+                    Array.Copy(header, frame, 2);
+                    ReadExact(stream, frame, 2, 6);
                 }
 
-                return ModbusRtuProtocol.ValidateResponse(fullFrame, targetSlaveId, expectedFunctionCode);
+                PlcResult<byte[]> result = ModbusRtuProtocol.ValidateResponse(frame, targetSlaveId, expectedFunctionCode);
+                if (!result.IsSuccess)
+                {
+                    if (result.ErrorCode == PlcErrorCode.InvalidResponse)
+                    {
+                        DisconnectCore();
+                    }
+                    return result;
+                }
+
+                if (expectedFunctionCode >= 0x05)
+                {
+                    // Write responses echo address and value or point count.
+                    for (int i = 2; i < 6; i++)
+                    {
+                        if (frame[i] != requestFrame[i])
+                        {
+                            DisconnectCore();
+                            return PlcResult.Fail<byte[]>("Modbus RTU write response does not match request.",
+                                PlcErrorCode.InvalidResponse);
+                        }
+                    }
+                }
+                return result;
             }
-            catch (TimeoutException)
+            catch (EndOfStreamException ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail<byte[]>(
-                    "Serial communication timed out after " + ReceiveTimeout + " ms.",
-                    PlcErrorCode.ReceiveTimeout);
+                return PlcResult.Fail<byte[]>(ex.Message, PlcErrorCode.ConnectionLost);
+            }
+            catch (IOException ex)
+            {
+                SocketException? socketError = ex.InnerException as SocketException;
+                if (socketError != null && socketError.SocketErrorCode == SocketError.TimedOut)
+                {
+                    if (_tcpClient == null || !_tcpClient.Connected)
+                    {
+                        DisconnectCore();
+                    }
+                    return PlcResult.Fail<byte[]>("Modbus RTU over TCP timed out: " + ex.Message,
+                        PlcErrorCode.ReceiveTimeout);
+                }
+                DisconnectCore();
+                return PlcResult.Fail<byte[]>("Modbus RTU over TCP communication error: " + ex.Message,
+                    PlcErrorCode.CommunicationError);
             }
             catch (Exception ex)
             {
                 DisconnectCore();
-                return PlcResult.Fail<byte[]>(
-                    "Serial communication error: " + ex.Message,
+                return PlcResult.Fail<byte[]>("Modbus RTU over TCP communication error: " + ex.Message,
                     PlcErrorCode.CommunicationError);
             }
         }
 
-        private static void ReadExact(SerialPort port, byte[] buffer, int offset, int count)
+        private static void DrainAvailableBytes(NetworkStream stream)
         {
-            int total = 0;
-            while (total < count)
+            byte[] discarded = new byte[256];
+            while (stream.DataAvailable)
             {
-                int read = port.Read(buffer, offset + total, count - total);
-                if (read <= 0)
+                int read = stream.Read(discarded, 0, discarded.Length);
+                if (read == 0)
                 {
-                    throw new TimeoutException("No complete Modbus RTU response received.");
+                    break;
                 }
-                total += read;
+            }
+        }
+
+        private static void ReadExact(NetworkStream stream, byte[] buffer, int offset, int count)
+        {
+            int readTotal = 0;
+            while (readTotal < count)
+            {
+                int read = stream.Read(buffer, offset + readTotal, count - readTotal);
+                if (read == 0)
+                {
+                    throw new EndOfStreamException("Modbus RTU over TCP connection closed during response.");
+                }
+                readTotal += read;
             }
         }
 
@@ -321,13 +332,15 @@ namespace NWPLC
             return SlaveId;
         }
 
-        #endregion
-
         #region Protocol Helpers
 
         private PlcResult<bool[]> ReadCoils(ushort startAddress, ushort quantity, byte targetSlaveId)
         {
             byte functionCode = (byte)ModbusFunctionCode.ReadCoils;
+            if (quantity == 0 || quantity > 2000)
+            {
+                return PlcResult.Fail<bool[]>("Coil quantity must be between 1 and 2000.", PlcErrorCode.InvalidQuantity);
+            }
             byte[] request = ModbusRtuProtocol.BuildReadRequest(
                 targetSlaveId, ModbusFunctionCode.ReadCoils, startAddress, quantity);
             PlcResult<byte[]> response = ExecuteRtu(request, functionCode, targetSlaveId);
@@ -335,12 +348,21 @@ namespace NWPLC
             {
                 return PlcResult.Fail<bool[]>(response.ErrorMessage, response.ErrorCode);
             }
-            return ModbusTcpProtocol.ParseCoilsPayload(response.Data, quantity);
+            PlcResult<bool[]> parsed = ModbusTcpProtocol.ParseCoilsPayload(response.Data, quantity);
+            if (!parsed.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(parsed.ErrorMessage, PlcErrorCode.InvalidResponse);
+            }
+            return parsed;
         }
 
         private PlcResult<bool[]> ReadDiscreteInputs(ushort startAddress, ushort quantity, byte targetSlaveId)
         {
             byte functionCode = (byte)ModbusFunctionCode.ReadDiscreteInputs;
+            if (quantity == 0 || quantity > 2000)
+            {
+                return PlcResult.Fail<bool[]>("Discrete input quantity must be between 1 and 2000.", PlcErrorCode.InvalidQuantity);
+            }
             byte[] request = ModbusRtuProtocol.BuildReadRequest(
                 targetSlaveId, ModbusFunctionCode.ReadDiscreteInputs, startAddress, quantity);
             PlcResult<byte[]> response = ExecuteRtu(request, functionCode, targetSlaveId);
@@ -348,12 +370,21 @@ namespace NWPLC
             {
                 return PlcResult.Fail<bool[]>(response.ErrorMessage, response.ErrorCode);
             }
-            return ModbusTcpProtocol.ParseCoilsPayload(response.Data, quantity);
+            PlcResult<bool[]> parsed = ModbusTcpProtocol.ParseCoilsPayload(response.Data, quantity);
+            if (!parsed.IsSuccess)
+            {
+                return PlcResult.Fail<bool[]>(parsed.ErrorMessage, PlcErrorCode.InvalidResponse);
+            }
+            return parsed;
         }
 
         private PlcResult<ushort[]> ReadHoldingRegisters(ushort startAddress, ushort quantity, byte targetSlaveId)
         {
             byte functionCode = (byte)ModbusFunctionCode.ReadHoldingRegisters;
+            if (quantity == 0 || quantity > 125)
+            {
+                return PlcResult.Fail<ushort[]>("Register quantity must be between 1 and 125.", PlcErrorCode.InvalidQuantity);
+            }
             byte[] request = ModbusRtuProtocol.BuildReadRequest(
                 targetSlaveId, ModbusFunctionCode.ReadHoldingRegisters, startAddress, quantity);
             PlcResult<byte[]> response = ExecuteRtu(request, functionCode, targetSlaveId);
@@ -361,12 +392,21 @@ namespace NWPLC
             {
                 return PlcResult.Fail<ushort[]>(response.ErrorMessage, response.ErrorCode);
             }
-            return ModbusTcpProtocol.ParseRegistersPayload(response.Data, quantity);
+            PlcResult<ushort[]> parsed = ModbusTcpProtocol.ParseRegistersPayload(response.Data, quantity);
+            if (!parsed.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(parsed.ErrorMessage, PlcErrorCode.InvalidResponse);
+            }
+            return parsed;
         }
 
         private PlcResult<ushort[]> ReadInputRegisters(ushort startAddress, ushort quantity, byte targetSlaveId)
         {
             byte functionCode = (byte)ModbusFunctionCode.ReadInputRegisters;
+            if (quantity == 0 || quantity > 125)
+            {
+                return PlcResult.Fail<ushort[]>("Register quantity must be between 1 and 125.", PlcErrorCode.InvalidQuantity);
+            }
             byte[] request = ModbusRtuProtocol.BuildReadRequest(
                 targetSlaveId, ModbusFunctionCode.ReadInputRegisters, startAddress, quantity);
             PlcResult<byte[]> response = ExecuteRtu(request, functionCode, targetSlaveId);
@@ -374,7 +414,12 @@ namespace NWPLC
             {
                 return PlcResult.Fail<ushort[]>(response.ErrorMessage, response.ErrorCode);
             }
-            return ModbusTcpProtocol.ParseRegistersPayload(response.Data, quantity);
+            PlcResult<ushort[]> parsed = ModbusTcpProtocol.ParseRegistersPayload(response.Data, quantity);
+            if (!parsed.IsSuccess)
+            {
+                return PlcResult.Fail<ushort[]>(parsed.ErrorMessage, PlcErrorCode.InvalidResponse);
+            }
+            return parsed;
         }
 
         private PlcResult WriteSingleCoil(ushort address, bool value, byte targetSlaveId)
@@ -404,6 +449,10 @@ namespace NWPLC
         private PlcResult WriteMultipleCoils(ushort startAddress, bool[] values, byte targetSlaveId)
         {
             byte functionCode = (byte)ModbusFunctionCode.WriteMultipleCoils;
+            if (values.Length > 1968)
+            {
+                return PlcResult.Fail("Coil quantity must be 1968 or less.", PlcErrorCode.InvalidQuantity);
+            }
             byte[] request = ModbusRtuProtocol.BuildWriteMultipleCoilsRequest(targetSlaveId, startAddress, values);
             PlcResult<byte[]> response = ExecuteRtu(request, functionCode, targetSlaveId);
             if (!response.IsSuccess)
@@ -416,6 +465,10 @@ namespace NWPLC
         private PlcResult WriteMultipleRegisters(ushort startAddress, ushort[] values, byte targetSlaveId)
         {
             byte functionCode = (byte)ModbusFunctionCode.WriteMultipleRegisters;
+            if (values.Length > 123)
+            {
+                return PlcResult.Fail("Register quantity must be 123 or less.", PlcErrorCode.InvalidQuantity);
+            }
             byte[] request = ModbusRtuProtocol.BuildWriteMultipleRegistersRequest(targetSlaveId, startAddress, values);
             PlcResult<byte[]> response = ExecuteRtu(request, functionCode, targetSlaveId);
             if (!response.IsSuccess)
@@ -649,6 +702,11 @@ namespace NWPLC
             try
             {
                 ModbusAddress addr = ModbusAddress.Parse(address);
+                if (addr.DeviceType == ModbusDeviceType.Coil || addr.DeviceType == ModbusDeviceType.DiscreteInput)
+                {
+                    return PlcResult.Fail<ushort[]>("Word reads require a register address (3x, 4x, or 6x).",
+                        PlcErrorCode.NotSupported);
+                }
                 ushort protocolAddr = addr.ToProtocolAddress(ZeroBasedAddressing);
                 byte targetSlaveId = ResolveTargetSlaveId(addr, slaveId);
 
@@ -681,10 +739,12 @@ namespace NWPLC
             try
             {
                 ModbusAddress addr = ModbusAddress.Parse(address);
-                if (addr.DeviceType == ModbusDeviceType.InputRegister || addr.DeviceType == ModbusDeviceType.DiscreteInput)
+                if (addr.DeviceType == ModbusDeviceType.Coil ||
+                    addr.DeviceType == ModbusDeviceType.InputRegister ||
+                    addr.DeviceType == ModbusDeviceType.DiscreteInput)
                 {
                     return PlcResult.Fail(
-                        "Cannot write words to read-only Input Register (3x) or Discrete Input (1x).",
+                        "Word writes require a writable register address (4x or 6x).",
                         PlcErrorCode.NotSupported);
                 }
 
