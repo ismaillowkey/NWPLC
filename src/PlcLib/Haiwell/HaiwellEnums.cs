@@ -34,42 +34,47 @@ namespace NWPLC.PlcLib.Haiwell
         C,
 
         /// <summary>
-        /// Step / Stage Relays (Read/Write Bit). Modbus Function Code 01/05/0F. Range: S0 - S1023 (Offset 0x4800 = 18432).
+        /// Step / Stage Relays (Read/Write Bit). Modbus Function Code 01/05/0F. Range: S0 - S2047 (Offset 0x7000 = 28672).
         /// </summary>
         S,
 
         /// <summary>
-        /// Special Internal Relays (Read/Write Bit). Modbus Function Code 01/05/0F. Range: SM0 - SM1023 (Offset 0x5000 = 20480).
+        /// Special Internal Relays (Read/Write Bit). Modbus Function Code 01/05/0F. Range: SM0 - SM215 (Offset 0x4200 = 16896).
         /// </summary>
         SM,
 
         /// <summary>
-        /// Internal Data Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: V0 - V12287 (Offset 0x0000 = 0).
+        /// Control Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: CR0 - CR255 (Offset 0x0000 = 0).
+        /// </summary>
+        CR,
+
+        /// <summary>
+        /// Internal Data Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: V0 - V14847 (Offset 0x0200 = 512).
         /// </summary>
         V,
 
         /// <summary>
-        /// Special Data Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: SV0 - SV1023 (Offset 0x3000 = 12288).
+        /// Special Data Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: SV0 - SV900 (Offset 0x4400 = 17408).
         /// </summary>
         SV,
 
         /// <summary>
-        /// Analog Input Registers (Read/Write Word). Modbus Function Code 03/04. Range: AI0 - AI255 (Offset 0x3400 = 13312).
+        /// Analog Input Registers (Read Only Word). Modbus Function Code 04. Range: AI0 - AI255 (Offset 0x0000 = 0).
         /// </summary>
         AI,
 
         /// <summary>
-        /// Analog Output Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: AQ0 - AQ255 (Offset 0x3500 = 13568).
+        /// Analog Output Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: AQ0 - AQ255 (Offset 0x0100 = 256).
         /// </summary>
         AQ,
 
         /// <summary>
-        /// Timer Current Value Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: TCV0 - TCV1023 (Offset 0x3800 = 14336).
+        /// Timer Current Value Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: TCV0 - TCV1023 (Offset 0x3C00 = 15360).
         /// </summary>
         TCV,
 
         /// <summary>
-        /// Counter Current Value Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: CCV0 - CCV1023 (Offset 0x3C00 = 15360).
+        /// Counter Current Value Registers (Read/Write Word). Modbus Function Code 03/06/10. Range: CCV0 - CCV255 (Offset 0x4000 = 16384).
         /// </summary>
         CCV,
 

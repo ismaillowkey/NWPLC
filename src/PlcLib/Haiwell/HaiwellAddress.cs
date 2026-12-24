@@ -167,7 +167,7 @@ namespace NWPLC.PlcLib.Haiwell
             if (upper.StartsWith("TCV"))
             {
                 int index = ParseIndex(upper.Substring(3), address);
-                ushort modbusAddr = (ushort)(14336 + index);
+                ushort modbusAddr = (ushort)(15360 + index);
                 bool isBit = false;
                 if (bitIndex >= 0)
                 {
@@ -179,7 +179,7 @@ namespace NWPLC.PlcLib.Haiwell
             if (upper.StartsWith("CCV"))
             {
                 int index = ParseIndex(upper.Substring(3), address);
-                ushort modbusAddr = (ushort)(15360 + index);
+                ushort modbusAddr = (ushort)(16384 + index);
                 bool isBit = false;
                 if (bitIndex >= 0)
                 {
@@ -188,10 +188,22 @@ namespace NWPLC.PlcLib.Haiwell
                 return new HaiwellAddress(address, HaiwellDeviceType.CCV, index, bitIndex, modbusAddr, isBit, 0x03, 0x06, 0x10, customStation);
             }
 
+            if (upper.StartsWith("CR"))
+            {
+                int index = ParseIndex(upper.Substring(2), address);
+                ushort modbusAddr = (ushort)(0 + index);
+                bool isBit = false;
+                if (bitIndex >= 0)
+                {
+                    isBit = true;
+                }
+                return new HaiwellAddress(address, HaiwellDeviceType.CR, index, bitIndex, modbusAddr, isBit, 0x03, 0x06, 0x10, customStation);
+            }
+
             if (upper.StartsWith("SV"))
             {
                 int index = ParseIndex(upper.Substring(2), address);
-                ushort modbusAddr = (ushort)(12288 + index);
+                ushort modbusAddr = (ushort)(17408 + index);
                 bool isBit = false;
                 if (bitIndex >= 0)
                 {
@@ -203,26 +215,26 @@ namespace NWPLC.PlcLib.Haiwell
             if (upper.StartsWith("SM"))
             {
                 int index = ParseIndex(upper.Substring(2), address);
-                ushort modbusAddr = (ushort)(20480 + index);
+                ushort modbusAddr = (ushort)(16896 + index);
                 return new HaiwellAddress(address, HaiwellDeviceType.SM, index, -1, modbusAddr, true, 0x01, 0x05, 0x0F, customStation);
             }
 
             if (upper.StartsWith("AI"))
             {
                 int index = ParseIndex(upper.Substring(2), address);
-                ushort modbusAddr = (ushort)(13312 + index);
+                ushort modbusAddr = (ushort)(0 + index);
                 bool isBit = false;
                 if (bitIndex >= 0)
                 {
                     isBit = true;
                 }
-                return new HaiwellAddress(address, HaiwellDeviceType.AI, index, bitIndex, modbusAddr, isBit, 0x03, 0x06, 0x10, customStation);
+                return new HaiwellAddress(address, HaiwellDeviceType.AI, index, bitIndex, modbusAddr, isBit, 0x04, 0x00, 0x00, customStation);
             }
 
             if (upper.StartsWith("AQ"))
             {
                 int index = ParseIndex(upper.Substring(2), address);
-                ushort modbusAddr = (ushort)(13568 + index);
+                ushort modbusAddr = (ushort)(256 + index);
                 bool isBit = false;
                 if (bitIndex >= 0)
                 {
@@ -269,14 +281,14 @@ namespace NWPLC.PlcLib.Haiwell
             if (upper.StartsWith("S"))
             {
                 int index = ParseIndex(upper.Substring(1), address);
-                ushort modbusAddr = (ushort)(18432 + index);
+                ushort modbusAddr = (ushort)(28672 + index);
                 return new HaiwellAddress(address, HaiwellDeviceType.S, index, -1, modbusAddr, true, 0x01, 0x05, 0x0F, customStation);
             }
 
             if (upper.StartsWith("V"))
             {
                 int index = ParseIndex(upper.Substring(1), address);
-                ushort modbusAddr = (ushort)(0 + index);
+                ushort modbusAddr = (ushort)(512 + index);
                 bool isBit = false;
                 if (bitIndex >= 0)
                 {
