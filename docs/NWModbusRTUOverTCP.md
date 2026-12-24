@@ -1,154 +1,172 @@
-# NWModbusRTUOverTCP — Panduan Frame
+# Modbus RTU over TCP - Data Frame Guide
 
-Dokumen ini menjelaskan alur frame `NWModbusRTUOverTCP`, bukan Modbus TCP dengan header MBAP.
+Modbus RTU over TCP carries RTU frames directly inside a TCP stream. There is no MBAP header, transaction ID, or additional TCP length field in the Modbus frame.
 
-## 1. Bentuk dasar
+This document describes RTU frames carried over TCP, not a particular library or API. This transport is distinct from standard Modbus TCP with an MBAP header. Both endpoints must support the same RTU-over-TCP framing convention.
 
-Frame RTU dikirim langsung melalui koneksi TCP:
+All example bytes below are hexadecimal. Register values are also explained in decimal.
 
-`[Slave ID: 1 byte] [Function Code: 1 byte] [Data: variabel] [CRC: 2 byte]`
+## 1. Basic Frame
 
-- Tidak ada header MBAP, transaction ID, atau length TCP tambahan.
-- Alamat, quantity, dan nilai register: **high byte dahulu** (big-endian).
-- CRC-16: initial `0xFFFF`, polynomial `0xA001`, **low byte dahulu**.
-- CRC dihitung dari Slave ID sampai akhir data, tidak termasuk dua byte CRC itu sendiri.
-- TCP adalah byte stream: satu frame dapat diterima melalui beberapa pembacaan socket.
+```text
+[Slave ID: 1 byte] [Function Code: 1 byte] [Data: variable] [CRC: 2 bytes]
+```
 
-Notasi di bawah: `ID` = Slave ID; `AH AL` = alamat wire; `QH QL` = quantity; `VH VL` = nilai register; `CL CH` = CRC low/high. Semua kolom selain `Data` berukuran satu byte.
-
-## 2. Alamat dan Slave ID
-
-Alamat pengguna diproses sebelum dimasukkan ke frame:
-
-- `ZeroBasedAddressing = false` (default): offset wire = nomor alamat − 1.
-- `ZeroBasedAddressing = true`: offset wire = nomor alamat.
-- Contoh: `4x1` berarti holding register 1; dengan default, byte alamat wire adalah `00 00`.
-- Prioritas Slave ID: argumen `slaveId` → prefix alamat → properti `SlaveId`.
-
-## 3. Read — FC 01, 02, 03, 04
-
-| FC (hex) | Operasi | Jalur API |
-|---|---|---|
-| `01` | Read Coils | `ReadBool` pada `0x` |
-| `02` | Read Discrete Inputs | `ReadBool` pada `1x` |
-| `03` | Read Holding Registers | `ReadWords` pada `4x`/`6x` |
-| `04` | Read Input Registers | `ReadWords` pada `3x` |
-
-**Request — 8 byte:**
-
-`ID FC AH AL QH QL CL CH`
-
-**Response sukses — 5 + byteCount byte:**
-
-`ID FC byteCount Data... CL CH`
-
-- FC `01`/`02`: quantity = jumlah bit, byteCount = `(quantity + 7) / 8` dengan pembagian integer. Bit pertama berada di bit 0 (LSB) byte data pertama.
-- FC `03`/`04`: quantity = jumlah register, byteCount = `quantity × 2`. Setiap register dikirim high byte lalu low byte.
-- Batas satu request: 1–2000 bit atau 1–125 register. Driver tidak memecah request besar secara otomatis.
-- Typed read seperti `ReadInt32` dan `ReadFloat` diteruskan ke pembacaan register, lalu hasilnya dikonversi.
-
-## 4. Write Single Coil — FC 05
-
-Dipakai oleh `WriteBool` pada coil (`0x`), termasuk array berisi satu bit.
-
-**Request — 8 byte:**
-
-`ID 05 AH AL ValueHi ValueLo CL CH`
-
-- ON: `ValueHi ValueLo = FF 00`.
-- OFF: `ValueHi ValueLo = 00 00`.
-
-**Response sukses:** echo request, termasuk alamat dan nilai. Panjang 8 byte.
-
-## 5. Write Single Register — FC 06
-
-Dipakai ketika `WriteWords` menerima **tepat satu register**.
-
-**Request — 8 byte:**
-
-`ID 06 AH AL VH VL CL CH`
-
-**Response sukses:** echo request, termasuk alamat dan nilai. Panjang 8 byte.
-
-`WriteInt16` atau `WriteUInt16` satu nilai menghasilkan satu register, sehingga memakai FC `06`. Versi async mengikuti jalur yang sama.
-
-## 6. Write Multiple Coils — FC 0F
-
-Dipakai oleh `WriteBool` pada coil (`0x`) ketika array berisi **lebih dari satu bit**.
-
-**Request — 9 + byteCount byte:**
-
-`ID 0F AH AL QH QL byteCount Data... CL CH`
-
-- Quantity = jumlah bit; byteCount = `(quantity + 7) / 8` dengan pembagian integer.
-- Bit pertama berada di bit 0 (LSB) byte data pertama. Bit padding pada byte terakhir bernilai 0.
-- Batas: maksimal 1968 bit per request.
-- CRC langsung setelah payload; tidak ada dua byte padding tambahan.
-
-**Response sukses — 8 byte:**
-
-`ID 0F AH AL QH QL CL CH`
-
-Respons mengembalikan alamat awal dan jumlah bit, bukan payload yang ditulis.
-
-## 7. Write Multiple Registers — FC 10
-
-Dipakai ketika `WriteWords` menerima **lebih dari satu register**.
-
-**Request — 9 + byteCount byte:**
-
-`ID 10 AH AL QH QL byteCount Data... CL CH`
-
-- Quantity = jumlah register; byteCount = `quantity × 2`.
-- Payload: `Reg0Hi Reg0Lo Reg1Hi Reg1Lo ...`.
-- Batas: maksimal 123 register per request.
-- CRC langsung setelah payload; tidak ada dua byte padding tambahan.
-
-**Response sukses — 8 byte:**
-
-`ID 10 AH AL QH QL CL CH`
-
-Respons mengembalikan alamat awal dan jumlah register, bukan payload yang ditulis.
-
-## 8. Pemilihan single/multiple write
-
-Driver memilih dari **jumlah register/bit setelah konversi**, bukan membaca PLC terlebih dahulu.
-
-| Input | Frame yang dipilih |
+| Field | Meaning |
 |---|---|
-| `WriteBool` satu coil atau array satu coil | FC `05` |
-| `WriteBool` array lebih dari satu coil | FC `0F` |
-| `WriteWords` satu register | FC `06` |
-| `WriteWords` lebih dari satu register | FC `10` |
-| `WriteInt16` / `WriteUInt16` satu nilai | 1 register → FC `06` |
-| `WriteInt32` / `WriteUInt32` / `WriteFloat` satu nilai | 2 register → FC `10` |
-| `WriteInt64` / `WriteUInt64` / `WriteDouble` satu nilai | 4 register → FC `10` |
+| Slave ID | Address of the target device |
+| Function Code | Read or write operation |
+| Data | Starting address, quantity, or values, depending on the operation |
+| CRC | Error-checking value for all preceding frame bytes |
 
-`ByteOrder` mengatur susunan byte/word nilai typed saat konversi. Register mentah tetap dikirim high byte lalu low byte. Metode async memakai aturan frame yang sama.
+- Addresses, quantities, and 16-bit register values use **high byte first**.
+- CRC uses **low byte first**: CRC low, then CRC high.
+- CRC-16 settings: initial value `FFFF`, polynomial `A001`.
+- Protocol addresses are zero-based offsets. The first register in an area is `00 00`, the second is `00 01`. Device documentation determines how displayed register numbers map to these offsets; displayed register labels are not transmitted.
+- TCP is a byte stream. A frame may arrive in several chunks, or several frames may arrive together. Determine frame size from the function and its fields; a single receive is not necessarily a complete frame. Serial RTU silence intervals are not reliable TCP message boundaries.
+- These frames have no Transaction ID. Keep one request outstanding at a time on a connection so responses can be matched without ambiguity.
 
-**Bit di holding register**, misalnya `4x100.5` (bit 5 holding register 100), bukan coil: `WriteBool` membaca satu register dengan FC `03`, mengubah bit di sisi client, lalu menulis satu register dengan FC `06`. Ini dua transaksi terpisah, bukan operasi atomik.
+Frame notation:
 
-## 9. Exception dan validasi respons
+```text
+ID       = Slave ID
+FC       = Function Code
+AH AL    = Starting address, high byte then low byte
+QH QL    = Quantity, high byte then low byte
+VH VL    = Value, high byte then low byte
+BC       = Payload byte count
+CL CH    = CRC, low byte then high byte
+```
 
-**Response exception — 5 byte:**
+## 2. Reading Data
 
-`ID (FC | 80) ExceptionCode CL CH`
+| FC | Operation | Quantity unit | Protocol maximum quantity |
+|---|---|---|---|
+| `01` | Read Coils | Bits | 2000 |
+| `02` | Read Discrete Inputs | Bits | 2000 |
+| `03` | Read Holding Registers | 16-bit registers | 125 |
+| `04` | Read Input Registers | 16-bit registers | 125 |
 
-Contoh: exception untuk FC `03` memakai function code `83` (hex). Driver mengembalikannya sebagai kegagalan `ProtocolError`.
+Quantity must be at least 1. A device may support fewer points or only part of an address area.
 
-Driver memeriksa:
+**Request - 8 bytes:**
 
-- Slave ID, function code, dan CRC respons.
-- Byte count read harus sesuai quantity request.
-- Respons write harus mengembalikan alamat serta nilai/quantity yang sesuai request.
-- Respons yang terpotong atau koneksi yang ditutup tidak dianggap sukses.
+```text
+ID FC AH AL QH QL CL CH
+```
 
-## 10. Pengiriman dan retry
+**Successful response - 5 + BC bytes:**
 
-- Satu instance menserialisasi transaksi dengan lock.
-- Data yang sudah tersedia di socket dibuang sebelum mengirim request baru.
-- `AutoReconnect` default `false`.
-- Jika aktif dan terjadi kegagalan transport yang membuat koneksi terputus, driver mencoba reconnect sekali dan mengirim ulang **frame request yang sama** sekali.
-- Exception perangkat atau frame tidak valid tidak memicu retry transport.
+```text
+ID FC BC Data... CL CH
+```
 
-Catatan: retry write dapat mengulang penulisan apabila perangkat sudah memproses request pertama tetapi responsnya hilang. Dokumen ini menjelaskan format/alur driver; bukan bukti kesamaan byte-per-byte dengan implementasi lain.
+For FC `01` and `02`, bits are packed into bytes. The first requested bit is bit 0 of the first data byte. BC is the quantity divided by 8, rounded up.
+
+For FC `03` and `04`, each register occupies two bytes. BC is quantity multiplied by 2. Register data is ordered as:
+
+```text
+Reg0Hi Reg0Lo Reg1Hi Reg1Lo ...
+```
+
+### Example: Read Two Holding Registers
+
+Read two registers starting at wire address 0 from slave 1:
+
+```text
+Request:  01 03 00 00 00 02 C4 0B
+          ID FC Addr  Qty   CRC
+```
+
+If the registers contain decimal 10 and 20:
+
+```text
+Response: 01 03 04 00 0A 00 14 DA 3E
+          ID FC BC Reg0  Reg1  CRC
+```
+
+`04` means four payload bytes. `00 0A` is 10, and `00 14` is 20. The read response does not repeat the starting address or quantity.
+
+## 3. Writing One Coil or Register
+
+| FC | Operation | Value bytes |
+|---|---|---|
+| `05` | Write Single Coil | `FF 00` = ON, `00 00` = OFF |
+| `06` | Write Single Register | 16-bit register value, high byte first |
+
+**Request - 8 bytes:**
+
+```text
+ID FC AH AL VH VL CL CH
+```
+
+A successful response echoes the complete request, including address and value.
+
+### Example: Write Register Value 1234
+
+Write decimal 1234 (`04 D2`) to wire address 0 on slave 1:
+
+```text
+Request:  01 06 00 00 04 D2 0B 57
+Response: 01 06 00 00 04 D2 0B 57
+          ID FC Addr  Value CRC
+```
+
+## 4. Writing Multiple Coils or Registers
+
+| FC | Operation | Protocol maximum quantity | Payload |
+|---|---|---|---|
+| `0F` | Write Multiple Coils | 1968 bits | Packed bits, first coil in bit 0 |
+| `10` | Write Multiple Registers | 123 registers | Two bytes per register, high byte first |
+
+Quantity must be at least 1. Device-specific limits may be lower. FC `0F` and `10` can also carry a quantity of 1; using FC `05` or `06` instead is a client choice, not a protocol requirement.
+
+**Request - 9 + BC bytes:**
+
+```text
+ID FC AH AL QH QL BC Data... CL CH
+```
+
+- For coils, BC is the quantity divided by 8, rounded up. Unused bits in the last byte are zero.
+- For registers, BC is quantity multiplied by 2.
+- CRC follows the payload directly, without extra padding bytes.
+
+**Successful response - 8 bytes:**
+
+```text
+ID FC AH AL QH QL CL CH
+```
+
+The response echoes the starting address and quantity, not the written values.
+
+### Example: Write Two Register Values
+
+Write decimal 10 and 20 starting at wire address 0 on slave 1:
+
+```text
+Request:  01 10 00 00 00 02 04 00 0A 00 14 D3 A2
+          ID FC Addr  Qty   BC Reg0  Reg1  CRC
+
+Response: 01 10 00 00 00 02 41 C8
+          ID FC Addr  Qty   CRC
+```
+
+`00 02` means two registers. `04` means four payload bytes.
+
+## 5. Error Response
+
+**Exception response - 5 bytes:**
+
+```text
+ID (FC OR 80) ExceptionCode CL CH
+```
+
+The device sets the high bit of the requested function code. For example, FC `03` becomes `83`:
+
+```text
+01 83 02 C0 F1
+```
+
+This means slave 1 rejected a holding-register read with exception `02` (Illegal Data Address).
+
+For a normal response, check the Slave ID, function code, CRC, and expected length. Read byte counts must match the requested quantity; write responses must echo the requested address and value or quantity. A partial frame is not a complete response.

@@ -1,6 +1,12 @@
 # NWPLC — Unified Industrial PLC & Modbus Communication Library for C# (.NET)
 
-**NWPLC** unifies 6 industrial PLC and Modbus driver families (`NWModbus`, `NWHaiwell`, `NWIdec`, `NWKeyence`, `NWSchneider`, and `NWOmron`) into a **single, cohesive C# library** featuring:
+[NuGet package](https://www.nuget.org/packages/NWPLC) · [GitHub repository](https://github.com/ismaillowkey/nwplc)
+
+> **Breaking changes notice — 0.7.x (current version: 0.7.1)**
+>
+> Upgrading from 0.6.x or earlier to 0.7.x requires reviewing API naming changes and deprecations. Public protocol client and server entry points now use the `NW` prefix; several legacy class names are marked `[Obsolete]` and remain available for compatibility. Replace deprecated names with the replacement indicated in each obsolete warning and use the current class names listed below. Rebuild and test your application after upgrading; builds that treat obsolete warnings as errors may require these changes before they compile.
+
+**NWPLC** brings together nine PLC and Modbus client families: Modbus, Haiwell, IDEC, Keyence, Schneider, Omron, Mitsubishi, Siemens, and Delta DVP. TCP servers and local simulator integrations are also included.
 
 - **One Standardized Interface (`IPlcClient`)**: Every PLC client shares the exact same read/write method signatures (`ReadBool`, `ReadInt16`, `ReadUInt16`, `ReadInt32`, `ReadUInt32`, `ReadInt64`, `ReadUInt64`, `ReadFloat`, `ReadDouble`, `ReadString`, `ReadWords`, `ReadBytes`, and their `Write*` counterparts).
 - **Synchronous & Asynchronous (`*Async`)**: Full thread-safe support for both blocking and non-blocking operations (`SemaphoreSlim` without deadlock risks).
@@ -18,27 +24,57 @@ NWPLC/
 ├── src/
 │   ├── Core/
 │   │   ├── PlcResult.cs              # Standardized result wrapper (IsSuccess, Data, ErrorMessage, ErrorCode)
+│   │   ├── PlcErrorCode.cs           # Shared error categories
 │   │   ├── PlcEnums.cs               # EndianFormat (ABCD, CDAB, BADC, DCBA) & PlcTransportType
 │   │   ├── ByteTransformHelper.cs    # Multi-endian word/byte conversion & batch array helpers
 │   │   └── PlcClientBase.cs          # Base class implementing IPlcClient
 │   ├── Interfaces/
 │   │   └── IPlcClient.cs             # Unified contract across all PLC protocols
 │   ├── PlcLib/
-│   │   ├── Modbus/                   # NWModbusTcp (Modbus TCP & Multi-Slave Gateway), NWModbusSerial (Modbus RTU Serial)
-│   │   ├── Haiwell/                  # NWHaiwellTcp, NWHaiwellUdp, NWHaiwellSerial
-│   │   ├── Idec/                     # NWIdecFC6ATcp, NWIdecMicroSmartTcp, NWIdecMicroTcp
-│   │   ├── Keyence/                  # NWKeyenceTcp, NWKeyenceUdp
-│   │   ├── Schneider/                # NWSchneiderM221Tcp, NWSchneiderM241Tcp, NWSchneiderM251Tcp
-│   │   ├── Mitsubishi/               # NWMitsubishiFX5UEthernet (MC Protocol 3E), MitsubishiAddress
-│   │   ├── Siemens/                 # NWSiemensS7Tcp (S7comm ISO-on-TCP), SiemensS7Address, SiemensS7Protocol
+│   │   ├── Modbus/                   # ModbusAddress, ModbusEnums, ModbusCrc16, ModbusRtuProtocol, ModbusTcpProtocol
+│   │   │   ├── Tcp/                  # NWModbusTcp
+│   │   │   ├── RTU/                  # NWModbusRTU
+│   │   │   └── RTUOverTCP/           # NWModbusRTUOverTCP
+│   │   ├── Haiwell/                  # NWHaiwellBase, HaiwellAddress, HaiwellEnums, HaiwellCrc16, HaiwellModbusProtocol
+│   │   │   ├── Ethernet/             # NWHaiwellEthernet, NWHaiwellTcp, NWHaiwellUdp
+│   │   │   └── Serial/               # NWHaiwellSerial
+│   │   ├── Idec/                     # NWIdecBase, IdecAddress, IdecEnums, IdecModbusProtocol
+│   │   │   ├── FC6A/                 # NWIdecFC6ATcp, IdecMaintenanceProtocol
+│   │   │   ├── MicroSmart/           # NWIdecMicroSmartTcp
+│   │   │   └── Micro/                # NWIdecMicroTcp
+│   │   ├── Keyence/                  # KeyenceAddress, KeyenceEnums, KeyenceHostLinkProtocol
+│   │   │   └── Ethernet/             # NWKeyenceEthernet, NWKeyenceTcp, NWKeyenceUdp
+│   │   ├── Schneider/                # NWSchneiderBase, SchneiderAddress, SchneiderEnums, SchneiderModbusProtocol
+│   │   │   ├── M221/                 # NWSchneiderM221Tcp
+│   │   │   ├── M241/                 # NWSchneiderM241Tcp
+│   │   │   └── M251/                 # NWSchneiderM251Tcp
+│   │   ├── Mitsubishi/               # MitsubishiAddress, MitsubishiEnums
+│   │   │   ├── FX5U/                 # NWMitsubishiFX5UEthernet, MitsubishiMcProtocol
+│   │   │   ├── FX3U/                 # NWMitsubishiFX3UEthernet, MitsubishiFx3uProtocol
+│   │   │   ├── QJ71/                 # NWMitsubishiQJ71E71Ethernet, MitsubishiQj71Address
+│   │   │   ├── MelsecQ/              # NWMitsubishiMelsecQ
+│   │   │   └── EasySocket/           # NWMitsubishiEasySocket, MitsubishiEasySocketProtocol
+│   │   ├── Siemens/                  # SiemensS7Address, SiemensS7Enums, SiemensS7Protocol, SiemensS7String
+│   │   │   └── S7/                   # NWSiemensS7Tcp
+│   │   ├── Delta/                    # DeltaAddress, DeltaEnums, DeltaModbusProtocol
+│   │   │   └── Ethernet/             # NWDeltaDVPEthernet
 │   │   ├── NetToCXSim.Core/          # IOmronSimulatorEngine, OmronSimulatorEngine (namespace NetToCXSim.Core)
+│   │   ├── NetToHaiwellHappy.Core/   # HaiwellSimulatorEngine (namespace NetToHaiwellHappy.Core)
+│   │   ├── NetToGXSim2.Core/         # GxSimulatorEngine (namespace NetToGXSim2.Core)
 │   │   ├── NetToGXSim3.Core/         # GxSimulatorEngine, GxSimMemoryBridge, PlcMemoryMirror (namespace NetToGXSim3.Core)
-│   │   └── Omron/                    # NWOmronFinsTcp, NWOmronFinsUdp, NWOmronSerial, NWOmronUsb
+│   │   └── Omron/                    # NWOmronBase, OmronAddress, OmronEnums, OmronFinsProtocol
+│   │       ├── FinsTcp/              # NWOmronFinsTcp
+│   │       ├── FinsUdp/              # NWOmronFinsUdp
+│   │       ├── HostLink/             # NWOmronSerial
+│   │       └── Usb/                  # NWOmronUsb
+│   ├── PlcLibServer/                # Modbus, Haiwell, Omron, Mitsubishi, IDEC, Keyence servers
 │   ├── NWPlcRootShortcuts.cs         # Root-level shortcuts (NWModbus, NWOmron, NWHaiwell, NWIdec, NWKeyence, NWSchneider, NWMitsubishi, NWSiemens)
 │   └── NWPLC.csproj                  # Multi-target library (net47, net472, netstandard2.0, net6.0, net8.0, net10.0)
 ├── NWPLC.Demo/                       # Interactive WinForms GUI Test Tool (.NET Framework 4.7.2)
+├── NWPLC.DemoAvalonia/               # Avalonia GUI Test Tool (.NET 10)
 ├── exampleConsole/                   # Console examples per PLC protocol (.NET 8.0)
-└── NWPLC.Tests/                      # Automated Unit Test Suite
+├── NWPLC.Tests/                      # Automated Unit Test Suite
+└── publish.bat                       # Library DLL / NuGet publishing menu
 ```
 
 ---
@@ -48,7 +84,8 @@ NWPLC/
 | Brand / Protocol | Primary Client Class | Shortcut / Compatibility Alias | Default Endian |
 | :--- | :--- | :--- | :--- |
 | **Modbus TCP** | `NWModbusTcp` | `NWModbus`, `ModbusTcpClient` | `CDAB` |
-| **Modbus RTU Serial** | `NWModbusSerial` | — | `CDAB` |
+| **Modbus RTU over TCP** | `NWModbusRTUOverTCP` | — | `CDAB` |
+| **Modbus RTU Serial** | `NWModbusRTU` | `NWModbusSerial` | `CDAB` |
 | **Omron FINS/TCP** | `NWOmronFinsTcp` | `NWOmron`, `OmronFinsTcp` | `ABCD` |
 | **Omron FINS/UDP** | `NWOmronFinsUdp` | `OmronFinsUdp` | `ABCD` |
 | **Omron HostLink Serial** | `NWOmronSerial` | `OmronSerialCJCSCP` | `ABCD` |
@@ -65,7 +102,103 @@ NWPLC/
 | **Schneider M241 TCP** | `NWSchneiderM241Tcp` | `SchneiderM241` | `CDAB` |
 | **Schneider M251 TCP** | `NWSchneiderM251Tcp` | `SchneiderM251` | `CDAB` |
 | **Mitsubishi FX5U (MC 3E)** | `NWMitsubishiFX5UEthernet` | `NWMitsubishi`, `NWMitsubishiFx5u` | `ABCD` |
+| **Mitsubishi MELSEC-Q EasySocket TCP/UDP** | `NWMitsubishiEasySocket` | — | `ABCD` |
 | **Siemens S7-1200/1500 (S7comm)** | `NWSiemensS7Tcp` | `NWSiemens` | `ABCD` |
+| **Delta DVP Ethernet** | `NWDeltaDVPEthernet` | `NWDelta` | `CDAB` |
+
+---
+
+## Local Simulator Integrations
+
+These clients attach to simulator processes on the same Windows machine and use `IPlcClient`:
+
+| Simulator integration | Client class | Example address |
+| :--- | :--- | :--- |
+| Omron CX Simulator | `NetToCXSim.Core.OmronSimulatorEngine` | `D100`, `W0.00` |
+| HaiwellHappy | `NetToHaiwellHappy.Core.HaiwellSimulatorEngine` | `V10`, `M0`, `V10.3` |
+| Mitsubishi GX Simulator 2 | `NetToGXSim2.Core.GxSimulatorEngine` | `D100`, `M0` |
+| Mitsubishi GX Simulator 3 | `NetToGXSim3.Core.GxSimulatorEngine` | `D100`, `M0` |
+
+For the Haiwell simulator, start the simulator first, then connect through the local engine:
+
+```csharp
+using NWPLC;
+using NetToHaiwellHappy.Core;
+
+using IPlcClient plc = new HaiwellSimulatorEngine();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (connection.IsSuccess)
+{
+    var value = await plc.ReadUInt16Async("V10");
+    if (value.IsSuccess)
+    {
+        Console.WriteLine(value.Data);
+    }
+    else
+    {
+        Console.WriteLine(value.ErrorMessage);
+    }
+}
+else
+{
+    Console.WriteLine(connection.ErrorMessage);
+}
+```
+
+## TCP Servers
+
+Server sessions have their own `Start()` and `Stop()` lifecycle. The WinForms and Avalonia demos show them under **Server**.
+
+| Server class | Protocol | Default port |
+| :--- | :--- | ---: |
+| `NWModbusTCPServer` | Modbus TCP | 502 |
+| `NWModbusRTUOverTCPServer` | Modbus RTU frames over TCP | 502 |
+| `NWHaiwellTCPServer` | Haiwell Modbus TCP | 502 |
+| `NWOmronFinsTcpServer` | Omron FINS TCP | 9600 |
+| `NWMitsubishiFX5UEthernetServer` | Mitsubishi MC 3E TCP (UDP when `IsUDP = true`) | 5007 |
+| `NWIdecTcpServer` | IDEC TCP | 2101 |
+| `NWKeyenceKVTCPServer` | Keyence KV Upper Link TCP | 8501 |
+
+`NWModbusRTUOverTCPServer` is in the `NWPLC.PlcLibServer.Modbus` namespace.
+
+For a local Keyence test, seed the server memory before connecting a `NWKeyenceTcp` client:
+
+```csharp
+using NWPLC;
+using NWPLC.PlcLib.Keyence;
+
+using var server = new NWKeyenceKVTCPServer("127.0.0.1", port: 8501);
+server.Devices.TryWriteWords(KeyenceDeviceType.DM, 100, new ushort[] { 1234 });
+var started = server.Start();
+if (started.IsSuccess)
+{
+    using var plc = new NWKeyenceTcp("127.0.0.1", port: 8501);
+    plc.AutoReconnect = false;
+    var connected = await plc.ConnectAsync();
+    if (connected.IsSuccess)
+    {
+        var value = await plc.ReadUInt16Async("DM100");
+        if (value.IsSuccess)
+        {
+            Console.WriteLine(value.Data);
+        }
+        else
+        {
+            Console.WriteLine(value.ErrorMessage);
+        }
+    }
+    else
+    {
+        Console.WriteLine(connected.ErrorMessage);
+    }
+    server.Stop();
+}
+else
+{
+    Console.WriteLine(started.ErrorMessage);
+}
+```
 
 ---
 
@@ -81,7 +214,7 @@ plc.AutoReconnect = false;
 // IPlcClient plc = new NWModbusTcp("192.168.1.10", 502, slaveId: 1);
 // IPlcClient plc = new NWHaiwellTcp("192.168.1.111", 502);
 // IPlcClient plc = new NWKeyenceTcp("192.168.0.10", 8501);
-// IPlcClient plc = new NWIdecFC6ATcp("192.168.0.1", 502);
+// IPlcClient plc = new NWIdecFC6ATcp("192.168.0.1", 2101);
 // IPlcClient plc = new NWSchneiderM221Tcp("192.168.0.10", 502);
 
 var conn = await plc.ConnectAsync();
@@ -212,7 +345,7 @@ await plc.DisconnectAsync();
 using System.IO.Ports;
 using NWPLC;
 
-using var plc = new NWModbusSerial(
+using var plc = new NWModbusRTU(
     portName: "COM3",
     baudRate: 9600,
     slaveId: 1,
@@ -406,14 +539,16 @@ using var udp = new NWKeyenceUdp("192.168.0.10", 8501);
 
 ### 3.5 IDEC
 
+`NWIdecFC6ATcp` uses the IDEC Maintenance ASCII protocol (default port `2101`), while `NWIdecMicroSmartTcp` and `NWIdecMicroTcp` use Modbus TCP (default port `502`). All IDEC clients expose the same `IPlcClient` read/write API.
+
 ```csharp
 using NWPLC;
 
-using var plc = new NWIdecFC6ATcp("192.168.0.1", 502, stationId: 1);
+using var plc = new NWIdecFC6ATcp("192.168.0.1", 2101, stationId: 1);
 plc.AutoReconnect = false;
 await plc.ConnectAsync();
 
-// Write and read Internal Relay M0
+// Write and read Internal Relay M0 (M0 = internal relay bit 0)
 var writeRelay = await plc.WriteBoolAsync("M0", true);
 var readRelay = await plc.ReadBoolAsync("M0");
 if (readRelay.IsSuccess)
@@ -424,7 +559,7 @@ else
 {
     Console.WriteLine($"Read M0 failed: {readRelay.ErrorMessage}");
 }
-// Write and read Data Register D100
+// Write and read Data Register D100 (D100 = 16-bit data register 100)
 var writeWord = await plc.WriteInt16Async("D100", 3210);
 var readWord = await plc.ReadInt16Async("D100");
 if (readWord.IsSuccess)
@@ -435,7 +570,7 @@ else
 {
     Console.WriteLine($"Read D100 failed: {readWord.ErrorMessage}");
 }
-// Write and read Float at D110
+// Write and read Float at D110 (D110 = 32-bit float starting at register 110)
 var writeFloat = await plc.WriteFloatAsync("D110", 75.25f);
 var readFloat = await plc.ReadFloatAsync("D110");
 if (readFloat.IsSuccess)
@@ -450,7 +585,7 @@ else
 await plc.DisconnectAsync();
 ```
 
-Other IDEC TCP classes:
+Other IDEC TCP classes (Modbus TCP, default port `502`):
 
 ```csharp
 using var microSmart = new NWIdecMicroSmartTcp("192.168.0.1", 502);
@@ -644,6 +779,34 @@ Root shortcut:
 using var plc = new NWMitsubishi("192.168.0.10", 5007);
 ```
 
+### 3.7b Mitsubishi MELSEC-Q EasySocket
+
+`NWMitsubishiEasySocket` uses TCP port 5007 by default. Set `UseUDP = true` and `Port = 5006` before connecting for UDP. It supports MELSEC-Q device addresses such as `D100`, `M0`, and Motion CPU registers such as `#0`.
+
+```csharp
+using NWPLC;
+
+using var plc = new NWMitsubishiEasySocket("192.168.1.10");
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (connection.IsSuccess)
+{
+    var value = await plc.ReadUInt16Async("D100");
+    if (value.IsSuccess)
+    {
+        Console.WriteLine(value.Data);
+    }
+    else
+    {
+        Console.WriteLine(value.ErrorMessage);
+    }
+}
+else
+{
+    Console.WriteLine(connection.ErrorMessage);
+}
+```
+
 ### 3.8 Siemens S7-1200 / S7-1500 (S7comm, ISO-on-TCP)
 
 ```csharp
@@ -664,13 +827,14 @@ var md200 = await plc.ReadFloatAsync("MD200");
 await plc.WriteInt16Async("MW110", 1234);
 
 // Data Block (must be non-optimized in TIA Portal)
-var dbWords = await plc.ReadWordsAsync("DB1.DBW0", 10);
+var dbWords = await plc.ReadWordsAsync("DB1.DBW0", quantity: 10);
 var dbBit = await plc.ReadBoolAsync("DB1.DBX0.2");
 await plc.WriteFloatAsync("DB1.DBD10", 12.5f);
 
 // S7 STRING stored at DBB20 with a 20-character capacity
 var text = await plc.ReadStringAsync("DB1.DBB20", 20);
-await plc.WriteStringAsync("DB1.DBB20", "LINE-01", 20, StringDataFormat.OneRegisterIs2CharacterNonSwap);
+await plc.WriteStringAsync("DB1.DBB20", "LINE-01", characterLength: 20,
+    dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap);
 ```
 
 Notes:
@@ -679,6 +843,64 @@ Notes:
 - Target Data Blocks must be **non-optimized** (`Optimized block access` off). Symbolic addressing is not supported by this client.
 - S7 `STRING` is handled natively: the 2-byte header `[max][actual]` is read/written by `SiemensS7String`. The `length` argument is the STRING **capacity** (max characters), and `StringDataFormat` is ignored because S7 stores characters as consecutive bytes.
 - Byte order is `ABCD` (S7 is big-endian), so `ReadFloat("MD200")` is correct out of the box.
+
+### 3.9 Delta DVP Ethernet (Modbus TCP)
+
+`NWDeltaDVPEthernet` connects to Delta DVP-Series PLCs equipped with Ethernet (such as DVPEN01-SL, DVP-SE, DVP-ES2-E, and DVP-SV2) on default Port `502` with `CDAB` byte order.
+
+```csharp
+using NWPLC;
+
+using var plc = new NWDeltaDVPEthernet("192.168.1.5", port: 502, stationId: 1);
+plc.AutoReconnect = false;
+await plc.ConnectAsync();
+
+// Write and read Auxiliary Relay M0 (M0 = internal relay 0)
+var writeM = await plc.WriteBoolAsync("M0", true);
+var readM = await plc.ReadBoolAsync("M0");
+if (readM.IsSuccess)
+{
+    Console.WriteLine($"M0: {readM.Data}");
+}
+else
+{
+    Console.WriteLine($"Read M0 failed: {readM.ErrorMessage}");
+}
+
+// Read digital input X0 and write output Y0 (X and Y use octal numbering: X0..X377, Y0..Y377)
+var readX = await plc.ReadBoolAsync("X0");
+var writeY = await plc.WriteBoolAsync("Y10", true);
+
+// Write and read Data Register D100 (D100 = 16-bit data register 100)
+var writeD = await plc.WriteInt16Async("D100", 1234);
+var readD = await plc.ReadInt16Async("D100");
+if (readD.IsSuccess)
+{
+    Console.WriteLine($"D100: {readD.Data}");
+}
+else
+{
+    Console.WriteLine($"Read D100 failed: {readD.ErrorMessage}");
+}
+
+// Read/write 32-bit counter C200 (4 bytes per counter register)
+var writeC200 = await plc.WriteInt32Async("C200", 100000);
+var readC200 = await plc.ReadInt32Async("C200");
+
+await plc.DisconnectAsync();
+```
+
+Supported Delta DVP device areas:
+
+| Device | Type | Radix | Range | Access |
+| :--- | :--- | :--- | :--- | :--- |
+| `X` | Bit | **Octal** | `0..377` (`0..255` dec) | Read-only (FC `0x02`) |
+| `Y` | Bit | **Octal** | `0..377` (`0..255` dec) | Read / Write (FC `0x01`, `0x05`, `0x0F`) |
+| `M` | Bit | Decimal | `0..4095` | Read / Write (`0..1535` at `0x0800+n`, `1536..4095` at `0xAA00+n`) |
+| `S` | Bit | Decimal | `0..1023` | Read / Write (FC `0x01`, `0x05`, `0x0F`) |
+| `T` | Bit / Word | Decimal | `0..255` | Bit via `ReadBool`/`WriteBool`; 16-bit value via `ReadInt16`/`WriteInt16` |
+| `C` | Bit / Word | Decimal | `0..255` | Bit via `ReadBool`/`WriteBool`; `0..199` 16-bit, `200..255` 32-bit (`C_32Bit`) |
+| `D` | Word | Decimal | `0..11999` | Read / Write (`0..4095` at `0x1000+n`, `4096..11999` at `0x8000+n`), bit access `D100.5` |
 
 ## 4. Reading and Writing Strings
 
@@ -812,15 +1034,9 @@ var writeSwap = await plc.WriteStringAsync(
     encoding: Encoding.ASCII);
 ```
 
-Calling `WriteString` without `characterLength` keeps the old behaviour: the text length itself defines the area, stored as 1 register = 2 characters non-swap.
-
-```csharp
-var writeDefault = await plc.WriteStringAsync("4x100", "HELLO");
-```
-
 ### 4.3 Read Back After Write
 
-Use the same `characterLength` and `dataFormat` on read and write so the text round-trips exactly. Trailing `0x00` padding is trimmed automatically.
+Use a matching field length and `dataFormat` on read and write so the text round-trips exactly. Trailing `0x00` padding is trimmed automatically.
 
 ```csharp
 using NWPLC;
