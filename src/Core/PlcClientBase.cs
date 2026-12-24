@@ -1,5 +1,8 @@
 using System;
+using System.IO;
+using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace NWPLC
@@ -12,6 +15,9 @@ namespace NWPLC
     /// </summary>
     public abstract class PlcClientBase : IPlcClient
     {
+        private const int ReconnectCooldownMs = 50;
+        private long _lastTcpCloseUtcTicks;
+
         /// <summary>
         /// Indicates whether the connection to the PLC is currently active.
         /// </summary>
@@ -29,11 +35,11 @@ namespace NWPLC
         }
 
         /// <summary>
-        /// Enables or disables automatic reconnection (Default: false).
-        /// Set to false by default for safety when using multi-slave Modbus TCP-to-RTU gateways
-        /// (if one RS-485 slave is offline/times out, the TCP connection to the gateway is not dropped/reconnected).
+        /// Enables or disables automatic reconnection (Default: true).
+        /// For multi-slave Modbus TCP/RTU-over-TCP gateways, timeouts on an individual offline slave
+        /// do not tear down the shared gateway TCP socket while the TCP link itself remains connected.
         /// </summary>
-        public bool AutoReconnect { get; set; } = false;
+        public bool AutoReconnect { get; set; } = true;
 
         /// <summary>
         /// Connection timeout in milliseconds (Default: 3000 ms).
@@ -1118,6 +1124,108 @@ namespace NWPLC
         }
 
         #endregion
+
+        /// <summary>
+        /// Cleanly shuts down and closes a TCP stream and client, recording the close timestamp
+        /// so immediate reconnects wait briefly for the server to finish closing the old socket.
+        /// </summary>
+        protected bool CloseTcpTransport(ref TcpClient? tcpClient, ref NetworkStream? networkStream)
+        {
+            bool hadConnection = false;
+
+            if (networkStream != null)
+            {
+                hadConnection = true;
+                try
+                {
+                    networkStream.Close();
+                    networkStream.Dispose();
+                }
+                catch
+                {
+                }
+                networkStream = null;
+            }
+
+            if (tcpClient != null)
+            {
+                hadConnection = true;
+                try
+                {
+                    if (tcpClient.Client != null)
+                    {
+                        tcpClient.Client.Shutdown(SocketShutdown.Both);
+                    }
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    tcpClient.Close();
+                }
+                catch
+                {
+                }
+                tcpClient = null;
+            }
+
+            if (hadConnection)
+            {
+                Interlocked.Exchange(ref _lastTcpCloseUtcTicks, DateTime.UtcNow.Ticks);
+            }
+
+            return hadConnection;
+        }
+
+        /// <summary>
+        /// Waits for any remaining reconnect cooldown after a TCP socket was just closed,
+        /// preventing the server from seeing two concurrent client connections.
+        /// </summary>
+        protected void WaitReconnectCooldown()
+        {
+            int delayMs = GetRemainingReconnectCooldownMs();
+            if (delayMs > 0)
+            {
+                Thread.Sleep(delayMs);
+            }
+        }
+
+        /// <summary>
+        /// Asynchronously waits for any remaining reconnect cooldown after a TCP socket was just closed.
+        /// </summary>
+        protected async Task WaitReconnectCooldownAsync()
+        {
+            int delayMs = GetRemainingReconnectCooldownMs();
+            if (delayMs > 0)
+            {
+                await Task.Delay(delayMs).ConfigureAwait(false);
+            }
+        }
+
+        private int GetRemainingReconnectCooldownMs()
+        {
+            long closedTicks = Interlocked.Read(ref _lastTcpCloseUtcTicks);
+            if (closedTicks == 0)
+            {
+                return 0;
+            }
+
+            long elapsedTicks = DateTime.UtcNow.Ticks - closedTicks;
+            if (elapsedTicks < 0)
+            {
+                return 0;
+            }
+
+            long elapsedMs = elapsedTicks / TimeSpan.TicksPerMillisecond;
+            if (elapsedMs >= ReconnectCooldownMs)
+            {
+                return 0;
+            }
+
+            return (int)(ReconnectCooldownMs - elapsedMs);
+        }
 
         public virtual void Dispose()
         {

@@ -7,6 +7,7 @@ using NWPLC;
 using NWPLC.PlcLib.Haiwell;
 using NWPLC.PlcLib.Idec;
 using NWPLC.PlcLib.Keyence;
+using NWPLC.PlcLib.Mitsubishi;
 using NWPLC.PlcLib.Modbus;
 using NWPLC.PlcLib.Omron;
 using NWPLC.PlcLib.Schneider;
@@ -17,15 +18,17 @@ namespace NWPLC.Tests
     public class NWPlcUnitTests
     {
         [Fact]
-        public void AllPlcClients_ImplementIPlcClient_AndDefaultAutoReconnectIsFalse()
+        public void AllPlcClients_ImplementIPlcClient_AndDefaultAutoReconnectIsTrue()
         {
             IPlcClient[] clients = new IPlcClient[]
             {
                 new NWModbusTcp("127.0.0.1", 502),
+                new NWModbusRTU("COM1", 9600),
+                new NWModbusRTUOverTCP("127.0.0.1", 502),
                 new NWHaiwellTcp("127.0.0.1", 502),
                 new NWHaiwellUdp("127.0.0.1", 502),
                 new NWHaiwellSerial("COM1", 9600),
-                new NWIdecFC6ATcp("127.0.0.1", 502),
+                new NWIdecFC6ATcp("127.0.0.1", 2101),
                 new NWIdecMicroSmartTcp("127.0.0.1", 502),
                 new NWIdecMicroTcp("127.0.0.1", 502),
                 new NWKeyenceTcp("127.0.0.1", 8501),
@@ -37,17 +40,24 @@ namespace NWPLC.Tests
                 new NWOmronFinsUdp("127.0.0.1", 9600),
                 new NWOmronSerial("COM1", 9600),
                 new NWOmronUsb(),
+                new NWMitsubishiFX5UEthernet("127.0.0.1", 5007),
+                new NWMitsubishiFX3UEthernet("127.0.0.1", 5000),
+                new NWMitsubishiQJ71E71Ethernet("127.0.0.1", 5000),
+                new NWMitsubishiMelsecQ("127.0.0.1", 5000),
+                new NWMitsubishiEasySocket("127.0.0.1", 5007),
                 new NWModbus("127.0.0.1", 502),
                 new NWOmron("127.0.0.1", 9600),
                 new NWHaiwell("127.0.0.1", 502),
-                new NWIdec("127.0.0.1", 502),
+                new NWIdec("127.0.0.1", 2101),
                 new NWKeyence("127.0.0.1", 8501),
-                new NWSchneider("127.0.0.1", 502)
+                new NWSchneider("127.0.0.1", 502),
+                new NWMitsubishi("127.0.0.1", 5007),
+                new NWSiemens("127.0.0.1", 102)
             };
 
             foreach (IPlcClient client in clients)
             {
-                Assert.False(client.AutoReconnect);
+                Assert.True(client.AutoReconnect);
                 Assert.False(client.IsConnected);
                 client.Dispose();
             }
@@ -231,7 +241,7 @@ namespace NWPLC.Tests
 
             using IPlcClient plc = new NWModbusTcp("127.0.0.1", port, slaveId: 1);
             plc.ReceiveTimeout = 300;
-            Assert.False(plc.AutoReconnect);
+            Assert.True(plc.AutoReconnect);
 
             PlcResult connRes = await plc.ConnectAsync();
             Assert.True(connRes.IsSuccess);
@@ -264,6 +274,238 @@ namespace NWPLC.Tests
 
             cts.Cancel();
             listener.Stop();
+        }
+
+        [Fact]
+        public async Task NWModbusTcp_MultiThreadSyncAndAsync_TimeoutKeepsSingleConnection_AndDisconnectReconnectsWithoutOverlap()
+        {
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            int acceptCount = 0;
+            int activeClients = 0;
+            int maxConcurrentClients = 0;
+            int dropNextRequest = 0;
+
+            Task serverTask = Task.Run(async () =>
+            {
+                try
+                {
+                    while (!cts.IsCancellationRequested)
+                    {
+                        TcpClient serverClient = await listener.AcceptTcpClientAsync();
+                        Interlocked.Increment(ref acceptCount);
+                        int current = Interlocked.Increment(ref activeClients);
+                        if (current > maxConcurrentClients)
+                        {
+                            Interlocked.Exchange(ref maxConcurrentClients, current);
+                        }
+
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                using (serverClient)
+                                using (NetworkStream stream = serverClient.GetStream())
+                                {
+                                    byte[] buf = new byte[512];
+                                    while (!cts.IsCancellationRequested)
+                                    {
+                                        int n = await stream.ReadAsync(buf, 0, buf.Length, cts.Token);
+                                        if (n < 12)
+                                        {
+                                            break;
+                                        }
+
+                                        if (Interlocked.Exchange(ref dropNextRequest, 0) == 1)
+                                        {
+                                            // Simulate real TCP disconnect from gateway
+                                            break;
+                                        }
+
+                                        byte txHi = buf[0];
+                                        byte txLo = buf[1];
+                                        byte unitId = buf[6];
+                                        byte fc = buf[7];
+
+                                        if (unitId == 99)
+                                        {
+                                            // Offline slave behind gateway: do not reply (timeout only)
+                                            continue;
+                                        }
+
+                                        byte[] resp = new byte[11];
+                                        resp[0] = txHi;
+                                        resp[1] = txLo;
+                                        resp[4] = 0;
+                                        resp[5] = 5;
+                                        resp[6] = unitId;
+                                        resp[7] = fc;
+                                        resp[8] = 2;
+                                        resp[9] = 0;
+                                        resp[10] = (byte)(40 + unitId);
+                                        await stream.WriteAsync(resp, 0, resp.Length, cts.Token);
+                                    }
+                                }
+                            }
+                            catch
+                            {
+                            }
+                            finally
+                            {
+                                Interlocked.Decrement(ref activeClients);
+                            }
+                        });
+                    }
+                }
+                catch
+                {
+                }
+            });
+
+            using NWModbusTcp plc = new NWModbusTcp("127.0.0.1", port, slaveId: 1);
+            plc.ReceiveTimeout = 200;
+            Assert.True(plc.AutoReconnect);
+
+            PlcResult conn = await plc.ConnectAsync();
+            Assert.True(conn.IsSuccess);
+
+            // Phase 1: 5 concurrent callers (mixed sync & async) including offline Slave 99 timeout.
+            // Gateway TCP socket must stay open (acceptCount == 1).
+            Task[] phase1 = new Task[5];
+            phase1[0] = Task.Run(() => plc.ReadInt16("4x1", slaveId: 99));
+            phase1[1] = plc.ReadInt16Async("4x1", slaveId: 1);
+            phase1[2] = Task.Run(() => plc.ReadInt16("4x1", slaveId: 2));
+            phase1[3] = plc.ReadInt16Async("4x1", slaveId: 3);
+            phase1[4] = Task.Run(() => plc.ReadInt16("4x1", slaveId: 4));
+            await Task.WhenAll(phase1);
+
+            Assert.Equal(1, acceptCount);
+            Assert.Equal(1, maxConcurrentClients);
+            Assert.True(plc.IsConnected);
+
+            // Phase 2: Real TCP disconnect while 5 callers hit sync & async concurrently.
+            // AutoReconnect must recover without overlapping connections.
+            Interlocked.Exchange(ref dropNextRequest, 1);
+            Task<PlcResult<short>>[] phase2 = new Task<PlcResult<short>>[5];
+            phase2[0] = Task.Run(() => plc.ReadInt16("4x1", slaveId: 1));
+            phase2[1] = plc.ReadInt16Async("4x1", slaveId: 1);
+            phase2[2] = Task.Run(() => plc.ReadInt16("4x1", slaveId: 1));
+            phase2[3] = plc.ReadInt16Async("4x1", slaveId: 1);
+            phase2[4] = Task.Run(() => plc.ReadInt16("4x1", slaveId: 1));
+            PlcResult<short>[] results = await Task.WhenAll(phase2);
+
+            foreach (PlcResult<short> r in results)
+            {
+                Assert.True(r.IsSuccess);
+                Assert.Equal((short)41, r.Data);
+            }
+            Assert.Equal(1, maxConcurrentClients);
+
+            cts.Cancel();
+            listener.Stop();
+            await serverTask;
+        }
+
+        [Fact]
+        public async Task NWMitsubishiFX5UEthernet_MultiThreadSyncAndAsync_TimeoutReconnectsWithSingleActiveClient()
+        {
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            int activeClients = 0;
+            int maxConcurrentClients = 0;
+            int timeoutFirstRequest = 1;
+
+            Task serverTask = Task.Run(async () =>
+            {
+                try
+                {
+                    while (!cts.IsCancellationRequested)
+                    {
+                        TcpClient serverClient = await listener.AcceptTcpClientAsync();
+                        int current = Interlocked.Increment(ref activeClients);
+                        if (current > maxConcurrentClients)
+                        {
+                            Interlocked.Exchange(ref maxConcurrentClients, current);
+                        }
+
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                using (serverClient)
+                                using (NetworkStream stream = serverClient.GetStream())
+                                {
+                                    byte[] buf = new byte[512];
+                                    while (!cts.IsCancellationRequested)
+                                    {
+                                        int n = await stream.ReadAsync(buf, 0, buf.Length, cts.Token);
+                                        if (n <= 0)
+                                        {
+                                            break;
+                                        }
+
+                                        if (Interlocked.Exchange(ref timeoutFirstRequest, 0) == 1)
+                                        {
+                                            // Hold socket open without replying -> triggers MC 3E ReceiveTimeout
+                                            continue;
+                                        }
+
+                                        // MC 3E binary response: D0 00 | Net(0) | PC(FF) | IO(FF 03) | St(0) | DataLen(4) | EndCode(00 00) | Word(0x007B = 123)
+                                        byte[] resp = new byte[]
+                                        {
+                                            0xD0, 0x00, 0x00, 0xFF, 0xFF, 0x03, 0x00,
+                                            0x04, 0x00, 0x00, 0x00, 0x7B, 0x00
+                                        };
+                                        await stream.WriteAsync(resp, 0, resp.Length, cts.Token);
+                                    }
+                                }
+                            }
+                            catch
+                            {
+                            }
+                            finally
+                            {
+                                Interlocked.Decrement(ref activeClients);
+                            }
+                        });
+                    }
+                }
+                catch
+                {
+                }
+            });
+
+            using NWMitsubishiFX5UEthernet plc = new NWMitsubishiFX5UEthernet("127.0.0.1", port);
+            plc.ReceiveTimeout = 200;
+            Assert.True(plc.AutoReconnect);
+
+            PlcResult conn = await plc.ConnectAsync();
+            Assert.True(conn.IsSuccess);
+
+            Task<PlcResult<short>>[] calls = new Task<PlcResult<short>>[5];
+            calls[0] = Task.Run(() => plc.ReadInt16("D100"));
+            calls[1] = plc.ReadInt16Async("D100");
+            calls[2] = Task.Run(() => plc.ReadInt16("D100"));
+            calls[3] = plc.ReadInt16Async("D100");
+            calls[4] = Task.Run(() => plc.ReadInt16("D100"));
+            PlcResult<short>[] results = await Task.WhenAll(calls);
+
+            foreach (PlcResult<short> r in results)
+            {
+                Assert.True(r.IsSuccess);
+                Assert.Equal((short)123, r.Data);
+            }
+            Assert.Equal(1, maxConcurrentClients);
+
+            cts.Cancel();
+            listener.Stop();
+            await serverTask;
         }
 
         [Fact]

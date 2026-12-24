@@ -350,7 +350,7 @@ namespace NWPLC.Tests
 
             Assert.IsAssignableFrom<IPlcClient>(plc);
             Assert.False(plc.IsConnected);
-            Assert.False(plc.AutoReconnect);
+            Assert.True(plc.AutoReconnect);
             Assert.Equal(EndianFormat.ABCD, plc.ByteOrder);
             Assert.Equal("192.168.0.1", plc.IpAddress);
             Assert.Equal(102, plc.Port);

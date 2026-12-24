@@ -18,7 +18,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of the <see cref="NWModbus"/> (Modbus TCP) client.
         /// </summary>
-        public NWModbus(string ip = "127.0.0.1", int port = 502, byte slaveId = 1, bool autoReconnect = false)
+        public NWModbus(string ip = "127.0.0.1", int port = 502, byte slaveId = 1, bool autoReconnect = true)
             : base(ip, port, slaveId, zeroBasedAddressing: false, autoReconnect: autoReconnect)
         {
         }
@@ -38,7 +38,7 @@ namespace NWPLC
             int port = 9600,
             byte destinationNode = 0,
             byte sourceNode = 1,
-            bool autoReconnect = false,
+            bool autoReconnect = true,
             OmronPlcModel model = OmronPlcModel.CPSeries)
             : base(ipAddress, port, destinationNode, sourceNode, autoReconnect, model)
         {
@@ -54,7 +54,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of the <see cref="NWHaiwell"/> (TCP) client.
         /// </summary>
-        public NWHaiwell(string ip = "192.168.1.111", int port = 502, byte slaveId = 1, bool autoReconnect = false)
+        public NWHaiwell(string ip = "192.168.1.111", int port = 502, byte slaveId = 1, bool autoReconnect = true)
             : base(ip, port, slaveId, autoReconnect)
         {
         }
@@ -69,7 +69,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of the <see cref="NWIdec"/> (FC6A TCP) client.
         /// </summary>
-        public NWIdec(string ipAddress = "192.168.0.1", int port = 502, byte stationId = 1, bool autoReconnect = false)
+        public NWIdec(string ipAddress = "192.168.0.1", int port = 2101, byte stationId = 1, bool autoReconnect = true)
             : base(ipAddress, port, stationId, autoReconnect)
         {
         }
@@ -85,7 +85,7 @@ namespace NWPLC
         /// Initializes a new instance of the <see cref="NWKeyence"/> (KV TCP) client.
         /// Supports KV-5000 / KV-3000 / KV-7000 / KV-8000 / KV-Nano.
         /// </summary>
-        public NWKeyence(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = false)
+        public NWKeyence(string ipAddress = "192.168.0.10", int port = 8501, bool autoReconnect = true)
             : base(ipAddress, port, autoReconnect)
         {
         }
@@ -100,7 +100,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of the <see cref="NWSchneider"/> (M221 TCP) client.
         /// </summary>
-        public NWSchneider(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = false)
+        public NWSchneider(string ipAddress = "192.168.0.1", int port = 502, byte unitId = 1, bool autoReconnect = true)
             : base(ipAddress, port, unitId, autoReconnect)
         {
         }
@@ -115,7 +115,7 @@ namespace NWPLC
         /// <summary>
         /// Initializes a new instance of the <see cref="NWMitsubishi"/> (FX5U MC Protocol 3E) client.
         /// </summary>
-        public NWMitsubishi(string ipAddress = "192.168.0.10", int port = 5007, bool autoReconnect = false)
+        public NWMitsubishi(string ipAddress = "192.168.0.10", int port = 5007, bool autoReconnect = true)
             : base(ipAddress, port, autoReconnect)
         {
         }
@@ -136,7 +136,7 @@ namespace NWPLC
             int port = 102,
             int rack = 0,
             int slot = 1,
-            bool autoReconnect = false)
+            bool autoReconnect = true)
             : base(ipAddress, port, rack, slot, autoReconnect)
         {
         }
