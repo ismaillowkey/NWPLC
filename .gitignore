@@ -74,5 +74,6 @@ ehthumbs.db
 Desktop.ini
 .DS_Store
 
-# AI agent instructions (local only)
+# Local provenance notes
+listdll.txt
 AGENTS.md
