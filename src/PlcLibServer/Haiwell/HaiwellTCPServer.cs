@@ -19,6 +19,7 @@ namespace NWPLC
     /// (for example <c>X0</c>, <c>Y0</c>, <c>M0</c>, <c>V0</c>, <c>TV0</c>, <c>CV0</c>, <c>AI0</c>, <c>AQ0</c>, <c>S0</c>, <c>SM0</c>, <c>SV0</c>)
     /// directly against the local server memory.
     /// </remarks>
+    [Obsolete("Use NWHaiwellTCPServer instead.", false)]
     public sealed class HaiwellTCPServer : PlcClientBase
     {
         private readonly ModbusTCPServer _modbusServer;

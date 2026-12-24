@@ -12,6 +12,7 @@ namespace NWPLC
     /// TCP server for Keyence KV Upper Link ASCII commands on port 8501.
     /// Its in-memory device image is shared by all connected clients.
     /// </summary>
+    [Obsolete("Use NWKeyenceKVTCPServer instead.", false)]
     public sealed class KeyenceKVTCPServer : IDisposable
     {
         private const int MaxCommandLength = 1048576;

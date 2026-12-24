@@ -16,6 +16,7 @@ namespace NWPLC
     /// typed values (<c>WriteFloat</c>, <c>WriteInt32</c>, <c>WriteString</c>, <c>ReadFloat</c>, etc.)
     /// directly into the local server memory using the exact same API as Modbus clients.
     /// </summary>
+    [Obsolete("Use NWModbusTCPServer instead.", false)]
     public sealed class ModbusTCPServer : PlcClientBase
     {
         private readonly object _syncLock = new object();
