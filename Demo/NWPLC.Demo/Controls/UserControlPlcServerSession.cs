@@ -39,12 +39,12 @@ namespace NWPLC.Demo.Controls
 
         private readonly string _serverKey;
 
-        private ModbusTCPServer? _modbusServer;
-        private HaiwellTCPServer? _haiwellServer;
+        private NWModbusTCPServer? _modbusServer;
+        private NWHaiwellTCPServer? _haiwellServer;
         private NWOmronFinsTcpServer? _omronServer;
         private NWMitsubishiFX5UEthernetServer? _mitsubishiServer;
         private NWIdecTcpServer? _idecServer;
-        private KeyenceKVTCPServer? _keyenceServer;
+        private NWKeyenceKVTCPServer? _keyenceServer;
 
         // Multi-slave Modbus UI controls
         private TextBox? _txtSlaveCount;
@@ -120,7 +120,7 @@ namespace NWPLC.Demo.Controls
             if (_serverKey == ModbusServerKey)
             {
                 int slaveCount = ParseSlaveCountOrDefault();
-                ModbusTCPServer server = new ModbusTCPServer(ip, port, slaveCount);
+                NWModbusTCPServer server = new NWModbusTCPServer(ip, port, slaveCount);
                 server.RequestReceived += ModbusServer_RequestReceived;
                 server.ClientConnected += (s, c) => AppendLog("[CLIENT CONNECTED] " + c.ClientId);
                 server.ClientDisconnected += (s, c) => AppendLog("[CLIENT DISCONNECTED] " + c.ClientId);
@@ -130,7 +130,7 @@ namespace NWPLC.Demo.Controls
             else if (_serverKey == HaiwellServerKey)
             {
                 int slaveCount = ParseSlaveCountOrDefault();
-                HaiwellTCPServer server = new HaiwellTCPServer(ip, port, slaveCount);
+                NWHaiwellTCPServer server = new NWHaiwellTCPServer(ip, port, slaveCount);
                 server.RequestReceived += ModbusServer_RequestReceived;
                 server.ClientConnected += (s, c) => AppendLog("[CLIENT CONNECTED] " + c.ClientId);
                 server.ClientDisconnected += (s, c) => AppendLog("[CLIENT DISCONNECTED] " + c.ClientId);
@@ -155,7 +155,7 @@ namespace NWPLC.Demo.Controls
             }
             else if (_serverKey == KeyenceServerKey)
             {
-                KeyenceKVTCPServer server = new KeyenceKVTCPServer(ip, port);
+                NWKeyenceKVTCPServer server = new NWKeyenceKVTCPServer(ip, port);
                 server.RequestReceived += KeyenceServer_RequestReceived;
                 server.ClientConnected += ep => AppendLog("[CLIENT CONNECTED] " + ep);
                 server.ClientDisconnected += ep => AppendLog("[CLIENT DISCONNECTED] " + ep);
@@ -201,11 +201,11 @@ namespace NWPLC.Demo.Controls
         {
             if (_modbusServer != null)
             {
-                return _modbusServer;
+                return _modbusServer.InnerServer;
             }
             if (_haiwellServer != null)
             {
-                return _haiwellServer.InnerServer;
+                return _haiwellServer.InnerServer.InnerServer;
             }
             return null;
         }
@@ -373,6 +373,7 @@ namespace NWPLC.Demo.Controls
             this.Dock = DockStyle.Fill;
 
             BuildWorkspace();
+            this.Controls.Add(ServerHowToPanel.Create(_serverKey));
             BuildConnectionPanel();
             BuildBanner();
 
@@ -385,7 +386,7 @@ namespace NWPLC.Demo.Controls
             {
                 Dock = DockStyle.Fill,
                 Orientation = Orientation.Horizontal,
-                SplitterDistance = 420,
+                SplitterDistance = 230,
                 BackColor = Color.FromArgb(210, 215, 226)
             };
 
@@ -477,7 +478,7 @@ namespace NWPLC.Demo.Controls
             _txtDump = new TextBox
             {
                 Location = new Point(12, 58),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
                 Size = new Size(grp.Width - 32, 300),
                 Multiline = true,
                 ReadOnly = true,
@@ -506,6 +507,14 @@ namespace NWPLC.Demo.Controls
             grp.Controls.Add(_btnGet);
             grp.Controls.Add(_txtDump);
             grp.Controls.Add(lblHint);
+
+            grp.Resize += (s, e) =>
+            {
+                // Keep the hint below the memory dump when the reference panel reduces this area.
+                _txtDump.Size = new Size(Math.Max(100, grp.ClientSize.Width - 24),
+                    Math.Max(50, grp.ClientSize.Height - 90));
+                lblHint.Location = new Point(12, grp.ClientSize.Height - 26);
+            };
 
             return grp;
         }
@@ -1779,7 +1788,7 @@ namespace NWPLC.Demo.Controls
                 {
                     return false;
                 }
-                return _haiwellServer.WriteBool(addr, bit, slaveId).IsSuccess;
+                return _haiwellServer.InnerServer.WriteBool(addr, bit, slaveId).IsSuccess;
             }
 
             ushort word;
@@ -1787,7 +1796,7 @@ namespace NWPLC.Demo.Controls
             {
                 return false;
             }
-            return _haiwellServer.WriteWords(addr, new ushort[] { word }, slaveId).IsSuccess;
+            return _haiwellServer.InnerServer.WriteWords(addr, new ushort[] { word }, slaveId).IsSuccess;
         }
 
         private bool GetHaiwellValue(int index, out bool isBit, out ushort wordValue, out bool bitValue)
@@ -1806,7 +1815,7 @@ namespace NWPLC.Demo.Controls
             if (IsHaiwellBitDevice(dev))
             {
                 isBit = true;
-                PlcResult<bool[]> res = _haiwellServer.ReadBool(addr, 1, slaveId);
+                PlcResult<bool[]> res = _haiwellServer.InnerServer.ReadBool(addr, 1, slaveId);
                 if (!res.IsSuccess || res.Data == null || res.Data.Length == 0)
                 {
                     return false;
@@ -1815,7 +1824,7 @@ namespace NWPLC.Demo.Controls
                 return true;
             }
 
-            PlcResult<ushort[]> wRes = _haiwellServer.ReadWords(addr, 1, slaveId);
+            PlcResult<ushort[]> wRes = _haiwellServer.InnerServer.ReadWords(addr, 1, slaveId);
             if (!wRes.IsSuccess || wRes.Data == null || wRes.Data.Length == 0)
             {
                 return false;
@@ -1848,7 +1857,7 @@ namespace NWPLC.Demo.Controls
 
             if (IsHaiwellBitDevice(dev))
             {
-                PlcResult<bool[]> res = _haiwellServer.ReadBool(dev + "0", 64, slaveId);
+                PlcResult<bool[]> res = _haiwellServer.InnerServer.ReadBool(dev + "0", 64, slaveId);
                 if (res.IsSuccess && res.Data != null)
                 {
                     for (int i = 0; i < res.Data.Length; i++)
@@ -1868,7 +1877,7 @@ namespace NWPLC.Demo.Controls
             }
             else
             {
-                PlcResult<ushort[]> res = _haiwellServer.ReadWords(dev + "0", 64, slaveId);
+                PlcResult<ushort[]> res = _haiwellServer.InnerServer.ReadWords(dev + "0", 64, slaveId);
                 if (res.IsSuccess && res.Data != null)
                 {
                     for (int i = 0; i < res.Data.Length; i++)

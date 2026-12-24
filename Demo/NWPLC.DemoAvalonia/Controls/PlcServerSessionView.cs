@@ -28,12 +28,12 @@ namespace NWPLC.DemoAvalonia.Controls
         public const string KeyenceServerKey = "Keyence KV TCP Server";
 
         private readonly string _serverKey;
-        private ModbusTCPServer? _modbusServer;
-        private HaiwellTCPServer? _haiwellServer;
+        private NWModbusTCPServer? _modbusServer;
+        private NWHaiwellTCPServer? _haiwellServer;
         private NWOmronFinsTcpServer? _omronServer;
         private NWMitsubishiFX5UEthernetServer? _mitsubishiServer;
         private NWIdecTcpServer? _idecServer;
-        private KeyenceKVTCPServer? _keyenceServer;
+        private NWKeyenceKVTCPServer? _keyenceServer;
 
         private TextBox? _txtSlaveCount;
         private CheckBox? _chkUdp;
@@ -400,6 +400,9 @@ namespace NWPLC.DemoAvalonia.Controls
             mainGrid.Children.Add(leftCard);
             mainGrid.Children.Add(rightCard);
 
+            Border howTo = ServerHowToPanel.Create(_serverKey);
+            DockPanel.SetDock(howTo, Dock.Bottom);
+            root.Children.Add(howTo);
             root.Children.Add(mainGrid);
             Content = root;
         }
@@ -489,11 +492,11 @@ namespace NWPLC.DemoAvalonia.Controls
         {
             if (_modbusServer != null)
             {
-                return _modbusServer;
+                return _modbusServer.InnerServer;
             }
             if (_haiwellServer != null)
             {
-                return _haiwellServer.InnerServer;
+                return _haiwellServer.InnerServer.InnerServer;
             }
             return null;
         }
@@ -546,7 +549,7 @@ namespace NWPLC.DemoAvalonia.Controls
             if (_serverKey == ModbusServerKey)
             {
                 int slaveCount = ParseSlaveCountOrDefault();
-                ModbusTCPServer server = new ModbusTCPServer(ip, port, slaveCount);
+                NWModbusTCPServer server = new NWModbusTCPServer(ip, port, slaveCount);
                 server.RequestReceived += (s, req) =>
                 {
                     Dispatcher.UIThread.Post(() =>
@@ -565,7 +568,7 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_serverKey == HaiwellServerKey)
             {
                 int slaveCount = ParseSlaveCountOrDefault();
-                HaiwellTCPServer server = new HaiwellTCPServer(ip, port, slaveCount);
+                NWHaiwellTCPServer server = new NWHaiwellTCPServer(ip, port, slaveCount);
                 server.RequestReceived += (s, req) =>
                 {
                     Dispatcher.UIThread.Post(() =>
@@ -616,7 +619,7 @@ namespace NWPLC.DemoAvalonia.Controls
             }
             else if (_serverKey == KeyenceServerKey)
             {
-                KeyenceKVTCPServer server = new KeyenceKVTCPServer(ip, port);
+                NWKeyenceKVTCPServer server = new NWKeyenceKVTCPServer(ip, port);
                 server.RequestReceived += (s, req) => Dispatcher.UIThread.Post(() =>
                 {
                     AppendLog(req.ToString());
@@ -763,13 +766,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 if (IsHaiwellBitDevice(devName))
                 {
                     bool b = valText == "1" || valText.Equals("true", StringComparison.OrdinalIgnoreCase);
-                    _haiwellServer.WriteBool(addr, b, sid);
+                    _haiwellServer.InnerServer.WriteBool(addr, b, sid);
                 }
                 else
                 {
                     ushort w = 0;
                     ushort.TryParse(valText, out w);
-                    _haiwellServer.WriteWords(addr, new ushort[] { w }, sid);
+                    _haiwellServer.InnerServer.WriteWords(addr, new ushort[] { w }, sid);
                 }
             }
             else if (_omronServer != null && idx >= 0)
@@ -995,7 +998,7 @@ namespace NWPLC.DemoAvalonia.Controls
                     sb.AppendLine("=== Haiwell TCP Slave ID: " + sid + " (" + st + ") - " + devName + start + ".." + devName + (start + 63) + " (Official Haiwell Modbus Map) ===");
                     if (IsHaiwellBitDevice(devName))
                     {
-                        PlcResult<bool[]> res = _haiwellServer.ReadBool(devName + start, 64, sid);
+                        PlcResult<bool[]> res = _haiwellServer.InnerServer.ReadBool(devName + start, 64, sid);
                         if (res.IsSuccess && res.Data != null)
                         {
                             for (int i = 0; i < res.Data.Length; i++)
@@ -1015,7 +1018,7 @@ namespace NWPLC.DemoAvalonia.Controls
                     }
                     else
                     {
-                        PlcResult<ushort[]> res = _haiwellServer.ReadWords(devName + start, 64, sid);
+                        PlcResult<ushort[]> res = _haiwellServer.InnerServer.ReadWords(devName + start, 64, sid);
                         if (res.IsSuccess && res.Data != null)
                         {
                             for (int i = 0; i < res.Data.Length; i++)

@@ -200,7 +200,7 @@ namespace NWPLC.DemoAvalonia.Controls
 
         private void BuildProtocolSpecificConnectionControls()
         {
-            if (_protocolKey == "Modbus Tcp")
+            if (_protocolKey == "Modbus Tcp" || _protocolKey == "Modbus RTU over TCP")
             {
                 BuildModbusTcpConnectionPanel();
             }
@@ -211,10 +211,6 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_protocolKey == "Haiwell Tcp")
             {
                 BuildHaiwellTcpConnectionPanel();
-            }
-            else if (_protocolKey == "Haiwell Udp")
-            {
-                BuildHaiwellUdpConnectionPanel();
             }
             else if (_protocolKey == "Haiwell Serial Rtu")
             {
@@ -279,6 +275,10 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {
                 BuildSchneiderTcpConnectionPanel();
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                BuildDeltaTcpConnectionPanel();
             }
             else if (_protocolKey == "Siemens S7 Tcp")
             {
@@ -455,36 +455,6 @@ namespace NWPLC.DemoAvalonia.Controls
             _pnlConnectionBody.Children.Add(row2);
         }
 
-        private void BuildHaiwellUdpConnectionPanel()
-        {
-            StackPanel row1 = MakeRow();
-            row1.Children.Add(MakeLabel("IP Address:"));
-            _txtIp = MakeTextBox("192.168.1.111", 125);
-            row1.Children.Add(_txtIp);
-
-            row1.Children.Add(MakeLabel("UDP Port:"));
-            _txtPort = MakeTextBox("502", 56);
-            row1.Children.Add(_txtPort);
-
-            row1.Children.Add(MakeLabel("Station ID:"));
-            _txtStation = MakeTextBox("1", 46);
-            row1.Children.Add(_txtStation);
-
-            row1.Children.Add(MakeLabel("Recv-Time (ms):"));
-            _txtRecvTime = MakeTextBox("3000", 58);
-            row1.Children.Add(_txtRecvTime);
-
-            AddConnectDisconnectButtons(row1);
-
-            StackPanel row2 = MakeRow();
-            _chkAutoReconnect = new CheckBox { Content = "AutoReconnect (Default: False)", FontSize = 11.5 };
-            _chkAutoReconnect.IsCheckedChanged += (s, e) => PopulateHowToTabs();
-            row2.Children.Add(_chkAutoReconnect);
-            row2.Children.Add(MakeDimInfo("Protocol: Haiwell Connectionless Modbus UDP (Word Order: CDAB)"));
-
-            _pnlConnectionBody.Children.Add(row1);
-            _pnlConnectionBody.Children.Add(row2);
-        }
 
         private void BuildOmronFinsTcpConnectionPanel()
         {
@@ -972,6 +942,41 @@ namespace NWPLC.DemoAvalonia.Controls
             _pnlConnectionBody.Children.Add(row2);
         }
 
+        private void BuildDeltaTcpConnectionPanel()
+        {
+            StackPanel row1 = MakeRow();
+            row1.Children.Add(MakeLabel("IP Address:"));
+            _txtIp = MakeTextBox("192.168.1.5", 125);
+            row1.Children.Add(_txtIp);
+
+            row1.Children.Add(MakeLabel("Port:"));
+            _txtPort = MakeTextBox("502", 56);
+            row1.Children.Add(_txtPort);
+
+            row1.Children.Add(MakeLabel("Unit ID (Slave):"));
+            _txtStation = MakeTextBox("1", 46);
+            row1.Children.Add(_txtStation);
+
+            row1.Children.Add(MakeLabel("Conn-Time:"));
+            _txtConnTime = MakeTextBox("3000", 56);
+            row1.Children.Add(_txtConnTime);
+
+            row1.Children.Add(MakeLabel("Recv-Time:"));
+            _txtRecvTime = MakeTextBox("3000", 56);
+            row1.Children.Add(_txtRecvTime);
+
+            AddConnectDisconnectButtons(row1);
+
+            StackPanel row2 = MakeRow();
+            _chkAutoReconnect = new CheckBox { Content = "AutoReconnect (Default: False)", FontSize = 11.5 };
+            _chkAutoReconnect.IsCheckedChanged += (s, e) => PopulateHowToTabs();
+            row2.Children.Add(_chkAutoReconnect);
+            row2.Children.Add(MakeDimInfo("Protocol: Delta DVP Modbus TCP (X/Y octal; M/S/T/C/D; Word Order: CDAB)"));
+
+            _pnlConnectionBody.Children.Add(row1);
+            _pnlConnectionBody.Children.Add(row2);
+        }
+
         private void BuildSchneiderTcpConnectionPanel()
         {
             StackPanel row1 = MakeRow();
@@ -1176,7 +1181,7 @@ namespace NWPLC.DemoAvalonia.Controls
             string defaultWriteAddr = "4x1";
             bool supportsSlaveOverride = true;
 
-            if (_protocolKey == "Modbus Tcp")
+            if (_protocolKey == "Modbus Tcp" || _protocolKey == "Modbus RTU over TCP")
             {
                 exampleAddr = "4x1  (or 0x1, 1x1, 3x1, 4x1.5, 2#4x1, s=2;4x1)";
                 defaultReadAddr = "4x1";
@@ -1265,6 +1270,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 exampleAddr = "D100  (or D100.5, M0, I0, Q0, T0, C0)";
                 defaultReadAddr = "D100";
                 defaultWriteAddr = "D100";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                exampleAddr = "D0 (or D100.5, X10, Y10, M0, S0, T0, C0, C_32Bit200)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
                 supportsSlaveOverride = true;
             }
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
@@ -1430,6 +1442,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 client = new NWModbusTcp(ip, port, station, zeroBased, autoReconnect);
                 client.ByteOrder = GetSelectedEndianFormat();
             }
+            else if (_protocolKey == "Modbus RTU over TCP")
+            {
+                bool zeroBased = _chkAddressFromZero?.IsChecked == true;
+                client = new NWModbusRTUOverTCP(ip, port, station, zeroBasedAddressing: zeroBased);
+                client.AutoReconnect = autoReconnect;
+                client.ByteOrder = GetSelectedEndianFormat();
+            }
             else if (_protocolKey == "Modbus Serial Rtu")
             {
                 string com = _cmbComPort?.SelectedItem?.ToString() ?? "COM1";
@@ -1454,7 +1473,7 @@ namespace NWPLC.DemoAvalonia.Controls
                     stopBits = (StopBits)Enum.Parse(typeof(StopBits), _cmbStopBits.SelectedItem.ToString() ?? "One");
                 }
                 bool zeroBased = _chkAddressFromZero?.IsChecked == true;
-                NWModbusSerial serialClient = new NWModbusSerial(
+                NWModbusRTU serialClient = new NWModbusRTU(
                     com, baud, station, parity, dataBits, stopBits, zeroBased, autoReconnect);
                 serialClient.ByteOrder = GetSelectedEndianFormat();
                 client = serialClient;
@@ -1462,10 +1481,6 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_protocolKey == "Haiwell Tcp")
             {
                 client = new NWHaiwellTcp(ip, port, station, autoReconnect);
-            }
-            else if (_protocolKey == "Haiwell Udp")
-            {
-                client = new NWHaiwellUdp(ip, port, station, autoReconnect);
             }
             else if (_protocolKey == "Haiwell Serial Rtu")
             {
@@ -1572,6 +1587,11 @@ namespace NWPLC.DemoAvalonia.Controls
             else if (_protocolKey == "IDEC Micro Tcp")
             {
                 client = new NWIdecMicroTcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                client = new NWDeltaDVPEthernet(ip, port: port, stationId: station);
+                client.AutoReconnect = autoReconnect;
             }
             else if (_protocolKey == "Schneider M221 Tcp")
             {
@@ -1737,6 +1757,17 @@ namespace NWPLC.DemoAvalonia.Controls
                 ctorArgs = "\"" + ip + "\", port: " + port + ", slaveId: " + station + ", zeroBasedAddressing: " + zeroBasedStr;
                 extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ConnectTimeout = " + connTime + ";\nplc.ReceiveTimeout = " + recvTime + ";\nplc.ByteOrder = EndianFormat." + endianStr + ";";
             }
+            else if (_protocolKey == "Modbus RTU over TCP")
+            {
+                string zeroBasedStr = "false";
+                if (_chkAddressFromZero?.IsChecked == true) zeroBasedStr = "true";
+                string endianStr = _cmbDataFormat?.SelectedItem?.ToString() ?? "CDAB";
+                className = "NWModbusRTUOverTCP";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", slaveId: " + station +
+                    ", zeroBasedAddressing: " + zeroBasedStr;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ConnectTimeout = " + connTime +
+                    ";\nplc.ReceiveTimeout = " + recvTime + ";\nplc.ByteOrder = EndianFormat." + endianStr + ";";
+            }
             else if (_protocolKey == "Modbus Serial Rtu")
             {
                 string com = _cmbComPort?.SelectedItem?.ToString() ?? "COM1";
@@ -1746,7 +1777,7 @@ namespace NWPLC.DemoAvalonia.Controls
                 string sBits = _cmbStopBits?.SelectedItem?.ToString() ?? "One";
                 string zeroBasedStr = _chkAddressFromZero?.IsChecked == true ? "true" : "false";
                 string endianStr = _cmbDataFormat?.SelectedItem?.ToString() ?? "CDAB";
-                className = "NWModbusSerial";
+                className = "NWModbusRTU";
                 ctorArgs = "\"" + com + "\", baudRate: " + baud + ", slaveId: " + station +
                     ", Parity." + par + ", dataBits: " + dBits + ", StopBits." + sBits +
                     ", zeroBasedAddressing: " + zeroBasedStr;
@@ -1757,13 +1788,6 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 className = "NWHaiwellTcp";
                 ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station;
-                bitAddr = "M0"; wordAddr = "V0"; floatAddr = "V10"; strAddr = "V20";
-            }
-            else if (_protocolKey == "Haiwell Udp")
-            {
-                className = "NWHaiwellUdp";
-                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station;
-                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ReceiveTimeout = " + recvTime + ";";
                 bitAddr = "M0"; wordAddr = "V0"; floatAddr = "V10"; strAddr = "V20";
             }
             else if (_protocolKey == "Haiwell Serial Rtu")
@@ -1928,6 +1952,17 @@ namespace NWPLC.DemoAvalonia.Controls
                 ctorArgs = "\"" + ip + "\", port: " + port + ", unitId: " + station;
                 bitAddr = "%M0"; wordAddr = "%MW0"; floatAddr = "%MW10"; strAddr = "%MW20";
             }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                className = "NWDeltaDVPEthernet";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\nplc.ConnectTimeout = " + connTime + ";\nplc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = true;
+            }
             else if (_protocolKey == "Siemens S7 Tcp")
             {
                 string rackStr = (_txtRack?.Text ?? "0").Trim();
@@ -2074,6 +2109,15 @@ namespace NWPLC.DemoAvalonia.Controls
                 rows.Add(new[] { "Holding Bit (4x.b)", "4x.bit", "4x1.5", "Bit (Bool)", "R/W", "Bit 0..15 in Holding Register" });
                 rows.Add(new[] { "Multi-Slave Prefix", "<id>#<addr>", "2#4x1, s=3;4x10", "Any", "R/W", "Route to specific RS-485 Slave ID" });
             }
+            else if (_protocolKey == "Modbus RTU over TCP")
+            {
+                rows.Add(new[] { "Coil (0x)", "0x / 00001", "0x1, 00001", "Bit (Bool)", "R/W", "FC01 Read, FC05/FC15 Write Coils" });
+                rows.Add(new[] { "Discrete Input (1x)", "1x / 10001", "1x1, 10001", "Bit (Bool)", "R", "FC02 Read Discrete Inputs" });
+                rows.Add(new[] { "Input Register (3x)", "3x / 30001", "3x1, 30001", "Word / Float", "R", "FC04 Read Input Registers" });
+                rows.Add(new[] { "Holding Register (4x)", "4x / 40001", "4x1, 40001", "Word / Float / String", "R/W", "FC03 Read, FC06/FC16 Write" });
+                rows.Add(new[] { "Holding Bit (4x.b)", "4x.bit", "4x1.5", "Bit (Bool)", "R/W", "Bit 0..15 in Holding Register" });
+                rows.Add(new[] { "Multi-Slave Prefix", "<id>#<addr>", "2#4x1, s=3;4x10", "Any", "R/W", "Selects the RTU Slave ID inside the TCP frame" });
+            }
             else if (_protocolKey == "Modbus Serial Rtu")
             {
                 rows.Add(new[] { "Coil (0x)", "0x / 00001", "0x1, 00001", "Bit (Bool)", "R/W", "FC01 Read, FC05/FC15 Write (RTU)" });
@@ -2167,6 +2211,13 @@ namespace NWPLC.DemoAvalonia.Controls
                 rows.Add(new[] { "Data Block (DB)", "DBn.DBB/DBW/DBD/DBL", "DB1.DBB0, DB1.DBW6, DB1.DBD8, DB1.DBL12", "Byte / Word / Int32 / Float / 64-bit", "R/W", "DB must be NON-optimized; enable PUT/GET" });
                 rows.Add(new[] { "Data Block Bit (DBX)", "DBn.DBXb.b", "DB1.DBX0.0, DB1.DBX10.2", "Bit (Bool)", "R/W", "Bit 0..7 inside DB byte" });
                 rows.Add(new[] { "S7 STRING", "DBn.DBBx", "DB1.DBB20", "String", "R/W", "Header [max][actual]; ReadString length = capacity" });
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                rows.Add(new[] { "Input / Output", "X / Y (octal)", "X10, Y10", "Bit", "R / R/W", "0..377 octal; X is read-only" });
+                rows.Add(new[] { "Relay", "M / S", "M0, S0", "Bit", "R/W", "M0..4095; S0..1023" });
+                rows.Add(new[] { "Timer / Counter", "T / C", "T0, C0, C_32Bit200", "Bit / Word", "R/W", "0..255; C200..255 uses 32-bit values" });
+                rows.Add(new[] { "Data register", "D / D.b", "D0, D100.5", "Word / Bit", "R/W", "D0..11999; bit 0..15" });
             }
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {

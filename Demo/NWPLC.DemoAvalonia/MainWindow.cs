@@ -96,7 +96,7 @@ namespace NWPLC.DemoAvalonia
 
             TextBlock lblVersion = new TextBlock
             {
-                Text = "Version: 0.6.4",
+                Text = "Version: 0.7.1",
                 Foreground = Brushes.White,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center
@@ -182,13 +182,13 @@ namespace NWPLC.DemoAvalonia
             // 1. Modbus
             TreeViewItem nodeModbus = CreateCategoryNode("Modbus", expanded: true);
             nodeModbus.Items.Add(CreateProtocolNode("Modbus Tcp"));
+            nodeModbus.Items.Add(CreateProtocolNode("Modbus RTU over TCP"));
             nodeModbus.Items.Add(CreateProtocolNode("Modbus Serial Rtu"));
             _treeDevices.Items.Add(nodeModbus);
 
             // 2. Haiwell
             TreeViewItem nodeHaiwell = CreateCategoryNode("Haiwell", expanded: true);
             nodeHaiwell.Items.Add(CreateProtocolNode("Haiwell Tcp"));
-            nodeHaiwell.Items.Add(CreateProtocolNode("Haiwell Udp"));
             nodeHaiwell.Items.Add(CreateProtocolNode("Haiwell Serial Rtu"));
             nodeHaiwell.Items.Add(CreateProtocolNode("NetToHaiwellHappy.Core"));
             _treeDevices.Items.Add(nodeHaiwell);
@@ -237,9 +237,14 @@ namespace NWPLC.DemoAvalonia
             nodeSiemens.Items.Add(CreateProtocolNode("Siemens S7 Tcp"));
             _treeDevices.Items.Add(nodeSiemens);
 
+            TreeViewItem nodeDelta = CreateCategoryNode("Delta", expanded: false);
+            nodeDelta.Items.Add(CreateProtocolNode("NWDeltaDVPEthernet"));
+            _treeDevices.Items.Add(nodeDelta);
+
             // 8. Server
             TreeViewItem nodeServer = CreateCategoryNode("Server", expanded: true);
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.ModbusServerKey));
+            nodeServer.Items.Add(CreateProtocolNode(ModbusRtuTcpServerView.ProtocolKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.HaiwellServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.OmronServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.MitsubishiServerKey));
@@ -336,12 +341,12 @@ namespace NWPLC.DemoAvalonia
             WrapPanel wrap = new WrapPanel { Orientation = Orientation.Horizontal };
             string[] quickProtocols = new[]
             {
-                "Modbus Tcp", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
+                "Modbus Tcp", "Modbus RTU over TCP", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
-                PlcServerSessionView.ModbusServerKey, PlcServerSessionView.HaiwellServerKey, PlcServerSessionView.OmronServerKey, PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey, PlcServerSessionView.KeyenceServerKey,
+                PlcServerSessionView.ModbusServerKey, ModbusRtuTcpServerView.ProtocolKey, PlcServerSessionView.HaiwellServerKey, PlcServerSessionView.OmronServerKey, PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey, PlcServerSessionView.KeyenceServerKey,
                 "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core",
-                "Siemens S7 Tcp"
+                "Siemens S7 Tcp", "NWDeltaDVPEthernet"
             };
 
             for (int i = 0; i < quickProtocols.Length; i++)
@@ -381,7 +386,11 @@ namespace NWPLC.DemoAvalonia
         private void OpenProtocolTab(string protocolKey)
         {
             Control contentControl;
-            if (PlcServerSessionView.IsServerKey(protocolKey))
+            if (protocolKey == ModbusRtuTcpServerView.ProtocolKey)
+            {
+                contentControl = new ModbusRtuTcpServerView();
+            }
+            else if (PlcServerSessionView.IsServerKey(protocolKey))
             {
                 contentControl = new PlcServerSessionView(protocolKey);
             }
@@ -545,6 +554,10 @@ namespace NWPLC.DemoAvalonia
                     {
                         serverSession.CloseSession();
                     }
+                    else if (tab.Content is ModbusRtuTcpServerView rtuSession)
+                    {
+                        rtuSession.CloseSession();
+                    }
                 }
             }
             UpdateStatusCounters();
@@ -588,7 +601,7 @@ namespace NWPLC.DemoAvalonia
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\n" +
-                "Version : 0.6.4\n" +
+                "Version : 0.7.1\n" +
                 "Runtime : " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "\n" +
                 "OS      : " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + "\n\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\n" +
@@ -606,6 +619,10 @@ namespace NWPLC.DemoAvalonia
             else if (tab.Content is PlcServerSessionView serverSession)
             {
                 serverSession.CloseSession();
+            }
+            else if (tab.Content is ModbusRtuTcpServerView rtuSession)
+            {
+                rtuSession.CloseSession();
             }
 
             _tabWorkspace.Items.Remove(tab);
@@ -641,6 +658,10 @@ namespace NWPLC.DemoAvalonia
                         connectedCount++;
                     }
                     else if (tab.Content is PlcServerSessionView serverSession && serverSession.IsServerRunning)
+                    {
+                        runningServerCount++;
+                    }
+                    else if (tab.Content is ModbusRtuTcpServerView rtuSession && rtuSession.IsServerRunning)
                     {
                         runningServerCount++;
                     }

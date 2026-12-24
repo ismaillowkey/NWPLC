@@ -191,7 +191,7 @@ namespace NWPLC.Demo.Controls
 
         private void BuildProtocolSpecificConnectionControls()
         {
-            if (_protocolKey == "Modbus Tcp")
+            if (_protocolKey == "Modbus Tcp" || _protocolKey == "Modbus RTU over TCP")
             {
                 BuildModbusTcpConnectionPanel();
             }
@@ -202,10 +202,6 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "Haiwell Tcp")
             {
                 BuildHaiwellTcpConnectionPanel();
-            }
-            else if (_protocolKey == "Haiwell Udp")
-            {
-                BuildHaiwellUdpConnectionPanel();
             }
             else if (_protocolKey == "Haiwell Serial Rtu")
             {
@@ -270,6 +266,10 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {
                 BuildSchneiderTcpConnectionPanel();
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                BuildDeltaTcpConnectionPanel();
             }
             else if (_protocolKey == "Siemens S7 Tcp")
             {
@@ -500,49 +500,6 @@ namespace NWPLC.Demo.Controls
             AttachLiveSnippetUpdateEvents();
         }
 
-        /// <summary>
-        /// 2B. Haiwell UDP: IP, Port (502), Station ID (1), Recv-Time, AutoReconnect. (Connectionless UDP - no Conn-Time).
-        /// </summary>
-        private void BuildHaiwellUdpConnectionPanel()
-        {
-            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
-            _txtIp = new TextBox { Location = new Point(82, 10), Width = 125, Text = "192.168.1.111" };
-
-            Label lblPort = new Label { Text = "UDP Port:", Location = new Point(220, 13), AutoSize = true };
-            _txtPort = new TextBox { Location = new Point(282, 10), Width = 54, Text = "502" };
-
-            Label lblStation = new Label { Text = "Station ID:", Location = new Point(350, 13), AutoSize = true };
-            _txtStation = new TextBox { Location = new Point(416, 10), Width = 44, Text = "1" };
-
-            Label lblRecv = new Label { Text = "Recv-Time (ms):", Location = new Point(476, 13), AutoSize = true };
-            _txtRecvTime = new TextBox { Location = new Point(574, 10), Width = 56, Text = "3000" };
-
-            CreateConnectDisconnectButtons(650, 8);
-
-            _chkAutoReconnect = new CheckBox
-            {
-                Text = "AutoReconnect (Default: False)",
-                Location = new Point(12, 45),
-                AutoSize = true,
-                Checked = false
-            };
-
-            Label lblInfo = new Label
-            {
-                Text = "Protocol: Haiwell Connectionless Modbus UDP (Word Order: CDAB)",
-                Location = new Point(220, 46),
-                AutoSize = true,
-                ForeColor = Color.DimGray
-            };
-
-            _pnlConnection.Controls.AddRange(new Control[]
-            {
-                lblIp, _txtIp, lblPort, _txtPort, lblStation, _txtStation,
-                lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
-            });
-
-            AttachLiveSnippetUpdateEvents();
-        }
 
         /// <summary>
         /// 2C. Haiwell Serial RTU: COM Port, BaudRate (default 19200), DataBits (8), Parity (None), StopBits (Two), Station ID (1), Recv-Time.
@@ -1344,6 +1301,50 @@ namespace NWPLC.Demo.Controls
         /// <summary>
         /// 6. Schneider Modicon (M221 / M241 / M251) TCP: IP (192.168.0.10), Port (502), Unit ID (1), Conn-Time, Recv-Time, AutoReconnect.
         /// </summary>
+        private void BuildDeltaTcpConnectionPanel()
+        {
+            Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
+            _txtIp = new TextBox { Location = new Point(82, 10), Width = 125, Text = "192.168.1.5" };
+
+            Label lblPort = new Label { Text = "Port:", Location = new Point(220, 13), AutoSize = true };
+            _txtPort = new TextBox { Location = new Point(254, 10), Width = 54, Text = "502" };
+
+            Label lblUnit = new Label { Text = "Unit ID (Slave):", Location = new Point(322, 13), AutoSize = true };
+            _txtStation = new TextBox { Location = new Point(414, 10), Width = 44, Text = "1" };
+
+            Label lblConn = new Label { Text = "Conn-Time:", Location = new Point(472, 13), AutoSize = true };
+            _txtConnTime = new TextBox { Location = new Point(544, 10), Width = 52, Text = "3000" };
+
+            Label lblRecv = new Label { Text = "Recv-Time:", Location = new Point(608, 13), AutoSize = true };
+            _txtRecvTime = new TextBox { Location = new Point(676, 10), Width = 52, Text = "3000" };
+
+            CreateConnectDisconnectButtons(742, 8);
+
+            _chkAutoReconnect = new CheckBox
+            {
+                Text = "AutoReconnect (Default: False)",
+                Location = new Point(12, 45),
+                AutoSize = true,
+                Checked = false
+            };
+
+            Label lblInfo = new Label
+            {
+                Text = "Protocol: Delta DVP Modbus TCP (X/Y octal; M/S/T/C/D; Word Order: CDAB)",
+                Location = new Point(220, 46),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+
+            _pnlConnection.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtIp, lblPort, _txtPort, lblUnit, _txtStation,
+                lblConn, _txtConnTime, lblRecv, _txtRecvTime, _chkAutoReconnect, lblInfo
+            });
+
+            AttachLiveSnippetUpdateEvents();
+        }
+
         private void BuildSchneiderTcpConnectionPanel()
         {
             Label lblIp = new Label { Text = "IP Address:", Location = new Point(12, 13), AutoSize = true };
@@ -1558,7 +1559,7 @@ namespace NWPLC.Demo.Controls
             string defaultWriteAddr = "4x1";
             bool supportsSlaveOverride = true;
 
-            if (_protocolKey == "Modbus Tcp")
+            if (_protocolKey == "Modbus Tcp" || _protocolKey == "Modbus RTU over TCP")
             {
                 exampleAddr = "4x1  (or 0x1, 1x1, 3x1, 4x1.5, 2#4x1, s=2;4x1)";
                 defaultReadAddr = "4x1";
@@ -1654,6 +1655,13 @@ namespace NWPLC.Demo.Controls
                 exampleAddr = "D100  (or D100.5, M0, I0, Q0, T0, C0)";
                 defaultReadAddr = "D100";
                 defaultWriteAddr = "D100";
+                supportsSlaveOverride = true;
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                exampleAddr = "D0 (or D100.5, X10, Y10, M0, S0, T0, C0, C_32Bit200)";
+                defaultReadAddr = "D0";
+                defaultWriteAddr = "D0";
                 supportsSlaveOverride = true;
             }
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
@@ -1850,6 +1858,13 @@ namespace NWPLC.Demo.Controls
                 client = new NWModbusTcp(ip, port, station, zeroBased, autoReconnect);
                 client.ByteOrder = GetSelectedEndianFormat();
             }
+            else if (_protocolKey == "Modbus RTU over TCP")
+            {
+                bool zeroBased = _chkAddressFromZero != null && _chkAddressFromZero.Checked;
+                client = new NWModbusRTUOverTCP(ip, port, station, zeroBasedAddressing: zeroBased);
+                client.AutoReconnect = autoReconnect;
+                client.ByteOrder = GetSelectedEndianFormat();
+            }
             else if (_protocolKey == "Modbus Serial Rtu")
             {
                 string com = "COM1";
@@ -1883,7 +1898,7 @@ namespace NWPLC.Demo.Controls
                 }
 
                 bool zeroBased = _chkAddressFromZero != null && _chkAddressFromZero.Checked;
-                NWModbusSerial serialClient = new NWModbusSerial(
+                NWModbusRTU serialClient = new NWModbusRTU(
                     com, baud, station, parity, dataBits, stopBits, zeroBased, autoReconnect);
                 serialClient.ByteOrder = GetSelectedEndianFormat();
                 client = serialClient;
@@ -1891,10 +1906,6 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "Haiwell Tcp")
             {
                 client = new NWHaiwellTcp(ip, port, station, autoReconnect);
-            }
-            else if (_protocolKey == "Haiwell Udp")
-            {
-                client = new NWHaiwellUdp(ip, port, station, autoReconnect);
             }
             else if (_protocolKey == "Haiwell Serial Rtu")
             {
@@ -2069,6 +2080,11 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "IDEC Micro Tcp")
             {
                 client = new NWIdecMicroTcp(ip, port, station, autoReconnect);
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                client = new NWDeltaDVPEthernet(ip, port: port, stationId: station);
+                client.AutoReconnect = autoReconnect;
             }
             else if (_protocolKey == "Schneider M221 Tcp")
             {
@@ -2331,6 +2347,22 @@ namespace NWPLC.Demo.Controls
                 strAddr = "4x20";
                 hasMultiSlaveExample = true;
             }
+            else if (_protocolKey == "Modbus RTU over TCP")
+            {
+                string zeroBasedStr = "false";
+                if (_chkAddressFromZero != null && _chkAddressFromZero.Checked) zeroBasedStr = "true";
+                string endianStr = "CDAB";
+                if (_cmbDataFormat != null && _cmbDataFormat.SelectedItem != null)
+                {
+                    endianStr = _cmbDataFormat.SelectedItem.ToString() ?? "CDAB";
+                }
+                className = "NWModbusRTUOverTCP";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", slaveId: " + station +
+                    ", zeroBasedAddressing: " + zeroBasedStr;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\r\nplc.ConnectTimeout = " + connTime +
+                    ";\r\nplc.ReceiveTimeout = " + recvTime + ";\r\nplc.ByteOrder = EndianFormat." + endianStr + ";";
+                hasMultiSlaveExample = true;
+            }
             else if (_protocolKey == "Modbus Serial Rtu")
             {
                 string com = "COM1";
@@ -2354,7 +2386,7 @@ namespace NWPLC.Demo.Controls
                     endianStr = _cmbDataFormat.SelectedItem.ToString() ?? "CDAB";
                 }
 
-                className = "NWModbusSerial";
+                className = "NWModbusRTU";
                 ctorArgs = "\"" + com + "\", baudRate: " + baud + ", slaveId: " + station +
                     ", Parity." + par + ", dataBits: " + dBits + ", StopBits." + sBits +
                     ", zeroBasedAddressing: " + zeroBasedStr + ", autoReconnect: " + autoRecStr;
@@ -2370,17 +2402,6 @@ namespace NWPLC.Demo.Controls
                 className = "NWHaiwellTcp";
                 ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station + ", autoReconnect: " + autoRecStr;
                 extraProps = "plc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + "; // Default ByteOrder: EndianFormat.CDAB (Weintek Standard)";
-                bitAddr = "M0";
-                wordAddr = "V0";
-                floatAddr = "V10";
-                strAddr = "V20";
-                hasMultiSlaveExample = true;
-            }
-            else if (_protocolKey == "Haiwell Udp")
-            {
-                className = "NWHaiwellUdp";
-                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station + ", autoReconnect: " + autoRecStr;
-                extraProps = "plc.ReceiveTimeout = " + recvTime + "; // Default ByteOrder: EndianFormat.CDAB";
                 bitAddr = "M0";
                 wordAddr = "V0";
                 floatAddr = "V10";
@@ -2657,6 +2678,17 @@ namespace NWPLC.Demo.Controls
                 strAddr = "%MW20";
                 hasMultiSlaveExample = true;
             }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                className = "NWDeltaDVPEthernet";
+                ctorArgs = "\"" + ip + "\", port: " + port + ", stationId: " + station;
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";\r\nplc.ConnectTimeout = " + connTime + ";\r\nplc.ReceiveTimeout = " + recvTime + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = true;
+            }
             else if (_protocolKey == "Siemens S7 Tcp")
             {
                 int rackVal = 0;
@@ -2696,7 +2728,7 @@ namespace NWPLC.Demo.Controls
                 plcDeclType + " plc = new " + className + "(" + ctorArgs + ");\r\n" +
                 extraProps + "\r\n\r\n" +
                 "// Connect Asynchronously (or use plc.Connect() for Synchronous)\r\n" +
-                "PlcResult connRes = await plc.ConnectAsync();\r\n" +
+                "var connRes = await plc.ConnectAsync();\r\n" +
                 "if (!connRes.IsSuccess)\r\n" +
                 "{\r\n" +
                 "    MessageBox.Show(\"Connect Failed: \" + connRes.ErrorMessage);\r\n" +
@@ -2711,7 +2743,7 @@ namespace NWPLC.Demo.Controls
             {
                 stringReadBlock =
                     "// --- STRING READ (S7 STRING: length = maximum characters, 2-byte [max][actual] header parsed by driver) ---\r\n" +
-                    "PlcResult<string> rStr = await plc.ReadStringAsync(\"" + strAddr + "\", length: 20, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "var rStr = await plc.ReadStringAsync(\"" + strAddr + "\", length: 20, encoding: Encoding.ASCII);\r\n\r\n" +
                     "if (rStr.IsSuccess)\r\n" +
                     "{\r\n" +
                     "    Console.WriteLine(\"String: \" + rStr.Data);\r\n" +
@@ -2727,11 +2759,11 @@ namespace NWPLC.Demo.Controls
                     "// --- STRING READ (length = number of 16-bit registers to read) ---\r\n" +
                     "// Example: start at " + strAddr + " with length: 5 reads 5 consecutive 16-bit registers.\r\n" +
                     "// 1) 1 register = 1 character -> length: 5 reads up to 5 characters (high byte of each register).\r\n" +
-                    "PlcResult<string> rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
+                    "var rStr1Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
                     "// 2) 1 register = 2 characters (non-swap, high byte then low byte) -> length: 5 reads up to 10 characters.\r\n" +
-                    "PlcResult<string> rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
+                    "var rStr2Ch     = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
                     "// 3) 1 register = 2 characters (swap, low byte then high byte) -> length: 5 reads up to 10 characters.\r\n" +
-                    "PlcResult<string> rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "var rStr2ChSwap = await plc.ReadStringAsync(\"" + strAddr + "\", length: 5, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
                     "if (rStr2ChSwap.IsSuccess)\r\n" +
                     "{\r\n" +
                     "    Console.WriteLine(\"String: \" + rStr2ChSwap.Data);\r\n" +
@@ -2748,11 +2780,11 @@ namespace NWPLC.Demo.Controls
                 "// Every read returns PlcResult<T> with IsSuccess, Data, and ErrorMessage.\r\n" +
                 "// ==========================================================================\r\n\r\n" +
                 "// --- A. SINGLE READ (Sync & Async) ---\r\n" +
-                "PlcResult<bool>   rBit = await plc.ReadBoolAsync(\"" + bitAddr + "\");\r\n" +
-                "PlcResult<short>  rI16 = await plc.ReadInt16Async(\"" + wordAddr + "\");\r\n" +
-                "PlcResult<ushort> rU16 = await plc.ReadUInt16Async(\"" + wordAddr + "\");\r\n" +
-                "PlcResult<int>    rI32 = await plc.ReadInt32Async(\"" + wordAddr + "\");\r\n" +
-                "PlcResult<float>  rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\r\n\r\n" +
+                "var rBit = await plc.ReadBoolAsync(\"" + bitAddr + "\");\r\n" +
+                "var rI16 = await plc.ReadInt16Async(\"" + wordAddr + "\");\r\n" +
+                "var rU16 = await plc.ReadUInt16Async(\"" + wordAddr + "\");\r\n" +
+                "var rI32 = await plc.ReadInt32Async(\"" + wordAddr + "\");\r\n" +
+                "var rFlt = await plc.ReadFloatAsync(\"" + floatAddr + "\");\r\n\r\n" +
                 stringReadBlock +
                 "if (rI16.IsSuccess)\r\n" +
                 "{\r\n" +
@@ -2763,14 +2795,14 @@ namespace NWPLC.Demo.Controls
                 "    Console.WriteLine(\"Error: \" + rI16.ErrorMessage);\r\n" +
                 "}\r\n\r\n" +
                 "// --- B. MULTIPLE / BATCH READ (quantity > 1) ---\r\n" +
-                "PlcResult<short[]> batchWords  = await plc.ReadInt16Async(\"" + wordAddr + "\", quantity: 10);\r\n" +
-                "PlcResult<float[]> batchFloats = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 5);";
+                "var batchWords  = await plc.ReadInt16Async(\"" + wordAddr + "\", quantity: 10);\r\n" +
+                "var batchFloats = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 5);";
 
             if (hasMultiSlaveExample)
             {
                 readSnippet +=
                     "\r\n\r\n// --- C. MULTI-SLAVE / STATION OVERRIDE READ (Optional slaveId) ---\r\n" +
-                    "PlcResult<float[]> slave2Data  = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 3, slaveId: 2);";
+                    "var slave2Data  = await plc.ReadFloatAsync(\"" + floatAddr + "\", quantity: 3, slaveId: 2);";
             }
             else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
@@ -2788,7 +2820,7 @@ namespace NWPLC.Demo.Controls
             {
                 stringWriteBlock =
                     "// --- STRING WRITE (S7 STRING: characterLength = capacity in characters; header [max][actual] auto-written, rest padded 0x00) ---\r\n" +
-                    "PlcResult wStr = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 20, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "var wStr = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 20, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n\r\n" +
                     "if (!wStr.IsSuccess)\r\n" +
                     "{\r\n" +
                     "    Console.WriteLine(\"String Write Error: \" + wStr.ErrorMessage);\r\n" +
@@ -2799,11 +2831,11 @@ namespace NWPLC.Demo.Controls
                 stringWriteBlock =
                     "// --- STRING WRITE (characterLength = total PLC field width in characters; remaining bytes padded with 0x00) ---\r\n" +
                     "// 1) 1 register = 1 character -> characterLength: 5 writes 5 registers (read back with length: 5).\r\n" +
-                    "PlcResult wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
+                    "var wStr1Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 5, dataFormat: StringDataFormat.OneRegisterIs1Character, encoding: Encoding.ASCII);\r\n" +
                     "// 2) 1 register = 2 characters (non-swap, high byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
-                    "PlcResult wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
+                    "var wStr2Ch     = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterNonSwap, encoding: Encoding.ASCII);\r\n" +
                     "// 3) 1 register = 2 characters (swap, low byte first) -> characterLength: 10 writes 5 registers (read back with length: 5).\r\n" +
-                    "PlcResult wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
+                    "var wStr2ChSwap = await plc.WriteStringAsync(\"" + strAddr + "\", \"HELLO\", characterLength: 10, dataFormat: StringDataFormat.OneRegisterIs2CharacterSwap, encoding: Encoding.ASCII);\r\n\r\n" +
                     "if (!wStr2ChSwap.IsSuccess)\r\n" +
                     "{\r\n" +
                     "    Console.WriteLine(\"String Write Error: \" + wStr2ChSwap.ErrorMessage);\r\n" +
@@ -2816,25 +2848,25 @@ namespace NWPLC.Demo.Controls
                 "// Every write returns PlcResult with IsSuccess and ErrorMessage.\r\n" +
                 "// ==========================================================================\r\n\r\n" +
                 "// --- A. SINGLE WRITE (Sync & Async) ---\r\n" +
-                "PlcResult wBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", true);\r\n" +
-                "PlcResult wI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", 1234);\r\n" +
-                "PlcResult wI32 = await plc.WriteInt32Async(\"" + wordAddr + "\", 100000);\r\n" +
-                "PlcResult wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\r\n\r\n" +
+                "var wBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", true);\r\n" +
+                "var wI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", 1234);\r\n" +
+                "var wI32 = await plc.WriteInt32Async(\"" + wordAddr + "\", 100000);\r\n" +
+                "var wFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", 230.5f);\r\n\r\n" +
                 stringWriteBlock +
                 "if (!wI16.IsSuccess)\r\n" +
                 "{\r\n" +
                 "    Console.WriteLine(\"Write Error: \" + wI16.ErrorMessage);\r\n" +
                 "}\r\n\r\n" +
                 "// --- B. MULTIPLE / BATCH ARRAY WRITE ---\r\n" +
-                "PlcResult wArrBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", new bool[] { true, false, true });\r\n" +
-                "PlcResult wArrI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", new short[] { 10, 20, 30, 40 });\r\n" +
-                "PlcResult wArrFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", new float[] { 12.5f, 50.0f });";
+                "var wArrBit = await plc.WriteBoolAsync(\"" + bitAddr + "\", new bool[] { true, false, true });\r\n" +
+                "var wArrI16 = await plc.WriteInt16Async(\"" + wordAddr + "\", new short[] { 10, 20, 30, 40 });\r\n" +
+                "var wArrFlt = await plc.WriteFloatAsync(\"" + floatAddr + "\", new float[] { 12.5f, 50.0f });";
 
             if (hasMultiSlaveExample)
             {
                 writeSnippet +=
                     "\r\n\r\n// --- C. MULTI-SLAVE / STATION OVERRIDE WRITE (Optional slaveId) ---\r\n" +
-                    "PlcResult wSlave2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500, slaveId: 2);";
+                    "var wSlave2 = await plc.WriteInt16Async(\"" + wordAddr + "\", 500, slaveId: 2);";
             }
             else if (_protocolKey == "QJ71E71 Ethernet" || _protocolKey == "MELSEC-Q Ethernet" || _protocolKey == "MELSEC-Q EasySocket")
             {
@@ -2863,6 +2895,16 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Holding Register (4x)", "4x / 40001 / D", "4x1, 40001, 100", "Word / Float / Int32 / String", "Read / Write", "FC03 Read, FC06/FC16 Write Holding Registers");
                 _dgvAddressList.Rows.Add("Holding Register Bit (4x.b)", "4x_Bit / 4x.bit", "4x1.5, 40001.0", "Bit (Bool)", "Read / Write", "Safe Read-Modify-Write bit 0..15 in Holding Register");
                 _dgvAddressList.Rows.Add("Multi-Slave Prefix", "<slave>#<addr> / s=<slave>;<addr>", "2#4x1, s=3;4x10", "Any Bit / Word", "Read / Write", "Routes request to specific RS485 Slave ID via Gateway");
+            }
+            else if (_protocolKey == "Modbus RTU over TCP")
+            {
+                _dgvAddressList.Rows.Add("Coil (0x)", "0x / 00001", "0x1, 00001", "Bit (Bool)", "Read / Write", "FC01 Read, FC05/FC15 Write Coils");
+                _dgvAddressList.Rows.Add("Discrete Input (1x)", "1x / 10001", "1x1, 10001", "Bit (Bool)", "Read Only", "FC02 Read Discrete Inputs");
+                _dgvAddressList.Rows.Add("Input Register (3x)", "3x / 30001", "3x1, 30001", "Word / Float / Int32", "Read Only", "FC04 Read Input Registers");
+                _dgvAddressList.Rows.Add("Input Register Bit (3x.b)", "3x_Bit / 3x.bit", "3x1.0, 3x10.15", "Bit (Bool)", "Read Only", "Bit 0..15 extraction inside Input Register");
+                _dgvAddressList.Rows.Add("Holding Register (4x)", "4x / 40001 / D", "4x1, 40001, 100", "Word / Float / Int32 / String", "Read / Write", "FC03 Read, FC06/FC16 Write Holding Registers");
+                _dgvAddressList.Rows.Add("Holding Register Bit (4x.b)", "4x_Bit / 4x.bit", "4x1.5, 40001.0", "Bit (Bool)", "Read / Write", "Safe Read-Modify-Write bit 0..15 in Holding Register");
+                _dgvAddressList.Rows.Add("Multi-Slave Prefix", "<slave>#<addr> / s=<slave>;<addr>", "2#4x1, s=3;4x10", "Any Bit / Word", "Read / Write", "Selects the RTU Slave ID inside the TCP frame");
             }
             else if (_protocolKey == "Modbus Serial Rtu")
             {
@@ -2940,6 +2982,13 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Data Block (DB)", "DBn.DBB/DBW/DBD/DBL", "DB1.DBB0, DB1.DBW6, DB1.DBD8, DB1.DBL12", "Byte / Word / Int32 / Float / 64-bit", "Read / Write", "DB must be NON-optimized; enable PUT/GET on CPU");
                 _dgvAddressList.Rows.Add("Data Block Bit (DBX)", "DBn.DBXb.b", "DB1.DBX0.0, DB1.DBX10.2", "Bit (Bool)", "Read / Write", "Bit index 0..7 inside DB byte");
                 _dgvAddressList.Rows.Add("S7 STRING", "DBn.DBBx", "DB1.DBB20", "String", "Read / Write", "Header [max][actual]; ReadString length = capacity");
+            }
+            else if (_protocolKey == "NWDeltaDVPEthernet")
+            {
+                _dgvAddressList.Rows.Add("Input / Output", "X / Y (octal)", "X10, Y10", "Bit", "R / R/W", "0..377 octal; X is read-only" );
+                _dgvAddressList.Rows.Add("Relay", "M / S", "M0, S0", "Bit", "R/W", "M0..4095; S0..1023" );
+                _dgvAddressList.Rows.Add("Timer / Counter", "T / C", "T0, C0, C_32Bit200", "Bit / Word", "R/W", "0..255; C200..255 uses 32-bit values" );
+                _dgvAddressList.Rows.Add("Data register", "D / D.b", "D0, D100.5", "Word / Bit", "R/W", "D0..11999; bit 0..15" );
             }
             else if (_protocolKey.StartsWith("Schneider", StringComparison.OrdinalIgnoreCase))
             {

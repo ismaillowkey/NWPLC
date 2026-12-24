@@ -66,7 +66,7 @@ namespace NWPLC.Demo
 
             Label lblVersion = new Label
             {
-                Text = "Version: 0.6.4",
+                Text = "Version: 0.7.1",
                 Location = new Point(168, 7),
                 AutoSize = true,
                 ForeColor = Color.White
@@ -169,13 +169,13 @@ namespace NWPLC.Demo
             // 1. Modbus
             TreeNode nodeModbus = CreateCategoryNode("Modbus");
             nodeModbus.Nodes.Add(CreateProtocolNode("Modbus Tcp"));
+            nodeModbus.Nodes.Add(CreateProtocolNode("Modbus RTU over TCP"));
             nodeModbus.Nodes.Add(CreateProtocolNode("Modbus Serial Rtu"));
             _treeDevices.Nodes.Add(nodeModbus);
 
             // 2. Haiwell
             TreeNode nodeHaiwell = CreateCategoryNode("Haiwell");
             nodeHaiwell.Nodes.Add(CreateProtocolNode("Haiwell Tcp"));
-            nodeHaiwell.Nodes.Add(CreateProtocolNode("Haiwell Udp"));
             nodeHaiwell.Nodes.Add(CreateProtocolNode("Haiwell Serial Rtu"));
             nodeHaiwell.Nodes.Add(CreateProtocolNode("NetToHaiwellHappy.Core"));
             _treeDevices.Nodes.Add(nodeHaiwell);
@@ -225,9 +225,14 @@ namespace NWPLC.Demo
             nodeSiemens.Nodes.Add(CreateProtocolNode("Siemens S7 Tcp"));
             _treeDevices.Nodes.Add(nodeSiemens);
 
+            TreeNode nodeDelta = CreateCategoryNode("Delta");
+            nodeDelta.Nodes.Add(CreateProtocolNode("NWDeltaDVPEthernet"));
+            _treeDevices.Nodes.Add(nodeDelta);
+
             // 8. Server (slave) modes - these live outside IPlcClient.
             TreeNode nodeServer = CreateCategoryNode("Server");
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.ModbusServerKey));
+            nodeServer.Nodes.Add(CreateProtocolNode(ModbusRtuTcpServerSession.ProtocolKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.HaiwellServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.OmronServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.MitsubishiServerKey));
@@ -299,12 +304,12 @@ namespace NWPLC.Demo
 
             string[] quickProtocols = new string[]
             {
-                "Modbus Tcp", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Udp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
+                "Modbus Tcp", "Modbus RTU over TCP", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
                 "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
-                UserControlPlcServerSession.ModbusServerKey, UserControlPlcServerSession.HaiwellServerKey, UserControlPlcServerSession.OmronServerKey, UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey, UserControlPlcServerSession.KeyenceServerKey,
+                UserControlPlcServerSession.ModbusServerKey, ModbusRtuTcpServerSession.ProtocolKey, UserControlPlcServerSession.HaiwellServerKey, UserControlPlcServerSession.OmronServerKey, UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey, UserControlPlcServerSession.KeyenceServerKey,
                 "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "MELSEC-Q EasySocket", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core",
-                "Siemens S7 Tcp"
+                "Siemens S7 Tcp", "NWDeltaDVPEthernet"
             };
 
             for (int i = 0; i < quickProtocols.Length; i++)
@@ -355,7 +360,13 @@ namespace NWPLC.Demo
             page.Tag = protocolKey;
 
             // Server (slave) keys belong to the PlcLibServer layer, which sits outside IPlcClient.
-            if (UserControlPlcServerSession.IsServerKey(protocolKey))
+            if (protocolKey == ModbusRtuTcpServerSession.ProtocolKey)
+            {
+                ModbusRtuTcpServerSession serverControl = new ModbusRtuTcpServerSession();
+                serverControl.Dock = DockStyle.Fill;
+                page.Controls.Add(serverControl);
+            }
+            else if (UserControlPlcServerSession.IsServerKey(protocolKey))
             {
                 UserControlPlcServerSession serverControl = new UserControlPlcServerSession(protocolKey);
                 serverControl.Dock = DockStyle.Fill;
@@ -498,6 +509,10 @@ namespace NWPLC.Demo
                     {
                         serverSession.CloseSession();
                     }
+                    else if (ctrl is ModbusRtuTcpServerSession rtuSession)
+                    {
+                        rtuSession.StopServer();
+                    }
                 }
             }
             UpdateStatusCounters();
@@ -538,7 +553,7 @@ namespace NWPLC.Demo
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\r\n" +
-                "Version : 0.6.4\r\n" +
+                "Version : 0.7.1\r\n" +
                 "Runtime : .NET Framework 4.7.2\r\n\r\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\r\n" +
                 "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi, Siemens S7comm Simulators, and Server modes.";
@@ -564,6 +579,10 @@ namespace NWPLC.Demo
                 if (ctrl is UserControlPlcServerSession serverSession)
                 {
                     serverSession.CloseSession();
+                }
+                if (ctrl is ModbusRtuTcpServerSession rtuSession)
+                {
+                    rtuSession.StopServer();
                 }
             }
 
@@ -604,6 +623,10 @@ namespace NWPLC.Demo
 
                     // Server tabs are counted separately because they are not PLC clients.
                     if (ctrl is UserControlPlcServerSession serverSession && serverSession.IsServerRunning)
+                    {
+                        runningServerCount++;
+                    }
+                    if (ctrl is ModbusRtuTcpServerSession rtuSession && rtuSession.IsServerRunning)
                     {
                         runningServerCount++;
                     }

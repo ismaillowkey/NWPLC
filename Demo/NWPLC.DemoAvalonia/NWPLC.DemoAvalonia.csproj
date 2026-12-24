@@ -8,7 +8,7 @@
     <RootNamespace>NWPLC.DemoAvalonia</RootNamespace>
     <AssemblyName>NWPLC.DemoAvalonia</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-    <Version>0.6.4</Version>
+    <Version>0.7.1</Version>
     <ApplicationIcon>Assets\nwplc.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -24,7 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\src\NWPLC.csproj" />
+    <ProjectReference Include="..\..\src\NWPLC.csproj" />
+    <Compile Include="..\DemoShared\ServerReferenceContent.cs" Link="Controls\ServerReferenceContent.cs" />
   </ItemGroup>
 
 </Project>

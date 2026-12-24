@@ -2,7 +2,7 @@
 setlocal
 title NWPLC.Demo - WinForms Test Tool Runner
 
-:: Pindah ke direktori tempat script ini berada
+:: Change to the directory containing this script
 cd /d "%~dp0"
 
 echo ==========================================================
@@ -15,69 +15,76 @@ set "CSPROJ_PATH=NWPLC.Demo.csproj"
 set "EXE_RELEASE=bin\Release\net472\NWPLC.Demo.exe"
 set "EXE_PATH=%EXE_RELEASE%"
 
-:: Pastikan file project tersedia
+:: Verify that the project file exists
 if not exist "%CSPROJ_PATH%" goto CSPROJ_NOT_FOUND
 
-echo [INFO] Melakukan build proyek %CSPROJ_PATH% (Release) sebelum menjalankan aplikasi...
+echo [INFO] Building project %CSPROJ_PATH% (Release) before launching the application...
 echo.
 
 dotnet build "%CSPROJ_PATH%" -c Release
-if %ERRORLEVEL% neq 0 goto BUILD_ERROR
+set "BUILD_EXIT=%ERRORLEVEL%"
+if not "%BUILD_EXIT%"=="0" goto BUILD_ERROR
 
 set "EXE_PATH=%EXE_RELEASE%"
 if not exist "%EXE_PATH%" goto FILE_NOT_FOUND
 
 :RUN_APP
 echo.
-echo [INFO] Menjalankan aplikasi NWPLC.Demo...
+echo [INFO] Launching application NWPLC.Demo...
 echo [INFO] Path: %EXE_PATH%
 echo.
 
-start "" "%EXE_PATH%"
-if %ERRORLEVEL% neq 0 goto LAUNCH_ERROR
+"%EXE_PATH%"
+set "APP_EXIT=%ERRORLEVEL%"
+if not "%APP_EXIT%"=="0" goto LAUNCH_ERROR
 
-echo [OK] Aplikasi NWPLC.Demo berhasil dijalankan.
+echo [OK] The NWPLC.Demo application has closed successfully.
 echo.
-pause
+echo Press any key to continue . . .
+pause >nul
 exit /b 0
 
 :CSPROJ_NOT_FOUND
 echo.
 echo ==========================================================
-echo [ERROR] File proyek tidak ditemukan:
+echo [ERROR] Project file not found:
 echo %CSPROJ_PATH%
 echo ==========================================================
-echo Pastikan script ini dijalankan dari dalam folder NWPLC.Demo.
+echo Make sure this script is located in the NWPLC.Demo folder.
 echo.
-pause
+echo Press any key to continue . . .
+pause >nul
 exit /b 1
 
 :BUILD_ERROR
 echo.
 echo ==========================================================
-echo [ERROR] Proses build gagal dengan kode error: %ERRORLEVEL%
+echo [ERROR] Build failed with exit code: %BUILD_EXIT%
 echo ==========================================================
-echo Silakan periksa pesan error kompilasi di atas.
+echo Please review the build errors above.
 echo.
-pause
+echo Press any key to continue . . .
+pause >nul
 exit /b 1
 
 :FILE_NOT_FOUND
 echo.
 echo ==========================================================
-echo [ERROR] File executable tidak ditemukan setelah proses build:
+echo [ERROR] Executable file not found after building:
 echo %EXE_PATH%
 echo ==========================================================
 echo.
-pause
+echo Press any key to continue . . .
+pause >nul
 exit /b 1
 
 :LAUNCH_ERROR
 echo.
 echo ==========================================================
-echo [ERROR] Gagal menjalankan aplikasi executable!
-echo Kode error: %ERRORLEVEL%
+echo [ERROR] The application could not start or exited with an error.
+echo Exit code: %APP_EXIT%
 echo ==========================================================
 echo.
-pause
+echo Press any key to continue . . .
+pause >nul
 exit /b 1
