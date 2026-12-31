@@ -4,45 +4,104 @@ title NWPLC.Demo - WinForms Test Tool Runner
 
 :: Change to the directory containing this script
 cd /d "%~dp0"
+if errorlevel 1 goto DIRECTORY_ERROR
 
+set "CSPROJ_PATH=NWPLC.Demo.csproj"
+set "EXE_RELEASE=bin\Release\net472\NWPLC.Demo.exe"
+set "PORTABLE_DIR=output\NWPLC.Demo"
+set "PORTABLE_EXE=%PORTABLE_DIR%\NWPLC.Demo.exe"
+
+:: Verify that the project file and dotnet CLI exist
+if not exist "%CSPROJ_PATH%" goto CSPROJ_NOT_FOUND
+where dotnet >nul 2>&1
+if errorlevel 1 goto DOTNET_NOT_FOUND
+
+:MENU
+cls
 echo ==========================================================
 echo   NWPLC.Demo - Unified PLC Communication Test Tool
 echo   Target Framework: .NET Framework 4.7.2
 echo ==========================================================
 echo.
+echo   1. Run
+echo   2. Build portable
+echo.
+choice /c 12 /n /m "Select option [1-2]: "
+if errorlevel 255 goto INVALID_CHOICE
+if errorlevel 2 goto BUILD_PORTABLE
+if errorlevel 1 goto RUN_MODE
+goto INVALID_CHOICE
 
-set "CSPROJ_PATH=NWPLC.Demo.csproj"
-set "EXE_RELEASE=bin\Release\net472\NWPLC.Demo.exe"
-set "EXE_PATH=%EXE_RELEASE%"
+:INVALID_CHOICE
+echo.
+echo [ERROR] Invalid selection. Please press 1 or 2.
+echo.
+echo Press any key to return to the menu . . .
+pause >nul
+goto MENU
 
-:: Verify that the project file exists
-if not exist "%CSPROJ_PATH%" goto CSPROJ_NOT_FOUND
-
+:RUN_MODE
+echo.
 echo [INFO] Building project %CSPROJ_PATH% (Release) before launching the application...
 echo.
-
 dotnet build "%CSPROJ_PATH%" -c Release
 set "BUILD_EXIT=%ERRORLEVEL%"
 if not "%BUILD_EXIT%"=="0" goto BUILD_ERROR
 
-set "EXE_PATH=%EXE_RELEASE%"
-if not exist "%EXE_PATH%" goto FILE_NOT_FOUND
+if not exist "%EXE_RELEASE%" goto FILE_NOT_FOUND
 
-:RUN_APP
 echo.
 echo [INFO] Launching application NWPLC.Demo...
-echo [INFO] Path: %EXE_PATH%
+echo [INFO] Path: %EXE_RELEASE%
+echo [INFO] This terminal will wait until the application closes.
 echo.
-
-"%EXE_PATH%"
+"%EXE_RELEASE%"
 set "APP_EXIT=%ERRORLEVEL%"
 if not "%APP_EXIT%"=="0" goto LAUNCH_ERROR
 
+echo.
 echo [OK] The NWPLC.Demo application has closed successfully.
 echo.
 echo Press any key to continue . . .
 pause >nul
 exit /b 0
+
+:BUILD_PORTABLE
+echo.
+echo [INFO] Building portable package for %CSPROJ_PATH% (Release)...
+echo [INFO] Output folder: %PORTABLE_DIR%
+echo.
+
+if exist "%PORTABLE_DIR%" rmdir /s /q "%PORTABLE_DIR%"
+if exist "%PORTABLE_DIR%" goto CLEAN_ERROR
+
+dotnet publish "%CSPROJ_PATH%" -c Release -o "%PORTABLE_DIR%"
+set "PUBLISH_EXIT=%ERRORLEVEL%"
+if not "%PUBLISH_EXIT%"=="0" goto PUBLISH_ERROR
+
+if not exist "%PORTABLE_EXE%" goto PORTABLE_EXE_NOT_FOUND
+
+echo.
+echo ==========================================================
+echo [OK] Portable build completed successfully.
+echo Output folder: %cd%\%PORTABLE_DIR%
+echo Executable:    %cd%\%PORTABLE_EXE%
+echo ==========================================================
+echo.
+echo Press any key to continue . . .
+pause >nul
+exit /b 0
+
+:DIRECTORY_ERROR
+echo.
+echo ==========================================================
+echo [ERROR] Could not open the script directory:
+echo "%~dp0"
+echo ==========================================================
+echo.
+echo Press any key to continue . . .
+pause >nul
+exit /b 1
 
 :CSPROJ_NOT_FOUND
 echo.
@@ -51,6 +110,29 @@ echo [ERROR] Project file not found:
 echo %CSPROJ_PATH%
 echo ==========================================================
 echo Make sure this script is located in the NWPLC.Demo folder.
+echo.
+echo Press any key to continue . . .
+pause >nul
+exit /b 1
+
+:DOTNET_NOT_FOUND
+echo.
+echo ==========================================================
+echo [ERROR] The dotnet command was not found in PATH.
+echo Make sure the .NET SDK is installed.
+echo ==========================================================
+echo.
+echo Press any key to continue . . .
+pause >nul
+exit /b 1
+
+:CLEAN_ERROR
+echo.
+echo ==========================================================
+echo [ERROR] Could not remove previous portable folder:
+echo %PORTABLE_DIR%
+echo Close any running NWPLC.Demo.exe from that folder and try again.
+echo ==========================================================
 echo.
 echo Press any key to continue . . .
 pause >nul
@@ -67,11 +149,33 @@ echo Press any key to continue . . .
 pause >nul
 exit /b 1
 
+:PUBLISH_ERROR
+echo.
+echo ==========================================================
+echo [ERROR] Portable build failed with exit code: %PUBLISH_EXIT%
+echo ==========================================================
+echo Please review the publish errors above.
+echo.
+echo Press any key to continue . . .
+pause >nul
+exit /b 1
+
 :FILE_NOT_FOUND
 echo.
 echo ==========================================================
 echo [ERROR] Executable file not found after building:
-echo %EXE_PATH%
+echo %EXE_RELEASE%
+echo ==========================================================
+echo.
+echo Press any key to continue . . .
+pause >nul
+exit /b 1
+
+:PORTABLE_EXE_NOT_FOUND
+echo.
+echo ==========================================================
+echo [ERROR] Executable file not found after portable publish:
+echo %PORTABLE_EXE%
 echo ==========================================================
 echo.
 echo Press any key to continue . . .

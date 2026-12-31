@@ -67,6 +67,7 @@ artifacts/
 # Publish output
 publish/
 *[Pp]ublish/
+output/
 
 # OS generated files
 Thumbs.db
