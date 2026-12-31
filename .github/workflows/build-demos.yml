@@ -1,0 +1,47 @@
+name: Build Demos
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Publish NWPLC.Demo (net472)
+        shell: pwsh
+        run: |
+          dotnet publish Demo/NWPLC.Demo/NWPLC.Demo.csproj -c Release -o Demo/NWPLC.Demo/output/NWPLC.Demo
+          Compress-Archive -Path Demo/NWPLC.Demo/output/NWPLC.Demo/* -DestinationPath NWPLC.Demo-net472.zip -Force
+
+      - name: Publish NWPLC.DemoAvalonia (net10.0, no runtime)
+        shell: pwsh
+        run: |
+          dotnet publish Demo/NWPLC.DemoAvalonia/NWPLC.DemoAvalonia.csproj -c Release --self-contained false -o Demo/NWPLC.DemoAvalonia/output/NWPLC.DemoAvalonia
+          Compress-Archive -Path Demo/NWPLC.DemoAvalonia/output/NWPLC.DemoAvalonia/* -DestinationPath NWPLC.DemoAvalonia-net10.0.zip -Force
+
+      - name: Upload NWPLC.Demo artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NWPLC.Demo-net472
+          path: NWPLC.Demo-net472.zip
+          if-no-files-found: error
+
+      - name: Upload NWPLC.DemoAvalonia artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NWPLC.DemoAvalonia-net10.0
+          path: NWPLC.DemoAvalonia-net10.0.zip
+          if-no-files-found: error
