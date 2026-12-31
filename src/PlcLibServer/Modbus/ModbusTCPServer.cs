@@ -880,6 +880,10 @@ namespace NWPLC
             }
         }
 
+        // Only a server that registers its own Schneider I/O image handles function 0x5A.
+        internal delegate byte IoReadHandler(byte[] pdu, out ushort start, out ushort count, out byte[] responsePdu);
+        internal IoReadHandler? SchneiderIoRead { get; set; }
+
         private byte[]? ProcessRequest(string remoteEndPoint, ushort txId, byte unitId, byte[] pdu)
         {
             byte fc = pdu[0];
@@ -901,6 +905,22 @@ namespace NWPLC
                 // 0x0B = Gateway Target Device Failed to Respond
                 RaiseRequest(remoteEndPoint, txId, unitId, fc, startAddr, quantity, 0x0B);
                 return BuildExceptionResponse(txId, unitId, fc, 0x0B);
+            }
+
+            var readIo = SchneiderIoRead;
+            if (fc == 0x5A && readIo != null)
+            {
+                byte error = readIo(pdu, out startAddr, out quantity, out var responsePdu);
+                RaiseRequest(remoteEndPoint, txId, unitId, fc, startAddr, quantity, error);
+                if (error != 0)
+                {
+                    return BuildExceptionResponse(txId, unitId, fc, error);
+                }
+
+                var response = new byte[7 + responsePdu.Length];
+                WriteMbap(response, txId, (ushort)(1 + responsePdu.Length), unitId);
+                responsePdu.CopyTo(response, 7);
+                return response;
             }
 
             if (fc == 0x01)

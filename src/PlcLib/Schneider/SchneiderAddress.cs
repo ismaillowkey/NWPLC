@@ -195,6 +195,12 @@ namespace NWPLC.PlcLib.Schneider
                 return result;
             }
 
+            // M221 Modbus exposes internal bits, not the physical I/O image.
+            if (model == SchneiderPlcModel.M221 && Regex.IsMatch(clean, @"^%?[IQ]X?\d+(?:\.\d+)?$"))
+            {
+                throw new FormatException("M221 Modbus cannot access physical inputs or outputs directly. Use a mapped %M bit.");
+            }
+
             // 11. Discrete Input (%I0.0 or %IX0.0 or %I10)
             Match matchI = Regex.Match(clean, @"^%?I(?:X)?(\d+)(?:\.(\d+))?$");
             if (matchI.Success)
