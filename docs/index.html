@@ -94,6 +94,29 @@
   <h1 tabindex="-1">Introduction</h1>
   <p class="lead">NWPLC connects C# applications to programmable logic controllers (PLCs), local simulators and OPC servers. It provides a common way to read and write values across different PLC brands.</p>
 
+  <h2>What's New</h2>
+  <h3>v0.8.2</h3>
+  <ul>
+    <li>Added the <code>NWMachineExpertBasicSimulator</code> integration for Schneider Machine Expert Basic.</li>
+    <li>Added the <code>NWSchneiderM221ServerTcp</code> server for Schneider M221.</li>
+    <li>Added OPC UA and OPC DA clients with native typed read/write and browsing.</li>
+    <li>Fixed OPC UA monitor restoration after reconnect and added connection status events.</li>
+    <li>Updated IDEC error messages and demo code explanations to English.</li>
+    <li>Fixed IDEC FC6A <code>I</code>/<code>Q</code>/<code>M</code> group-bit addressing, counter/timer word reads, and multi-bit reads.</li>
+    <li>Fixed Mitsubishi FX5U MC 3E bit-write packing and added write-range validation.</li>
+    <li>Fixed Siemens S7 <code>MF</code> float address alias mapping.</li>
+    <li>Fixed Delta DVP batch chunk limits to avoid Modbus exception <code>0x03</code>.</li>
+    <li>Fixed Haiwell and Schneider M221/M241/M251 missing word chunking and <code>byteCount</code> overflow guards.</li>
+    <li>Fixed Keyence <code>TS</code>/<code>TC</code>/<code>CS</code>/<code>CC</code> formatting and added <code>T</code>/<code>C</code> contact bit parsing.</li>
+    <li>Fixed Omron <code>CNT</code> (<code>C</code>/<code>CNT</code>/<code>C_Bit</code>) <code>+0x8000</code> offset and added word chunking.</li>
+    <li>Added <code>exampleSchneiderM221Tcp.cs</code> and updated protocol test examples.</li>
+  </ul>
+  <h3>v0.7.1</h3>
+  <ul>
+    <li>Added Delta DVP Ethernet and Modbus RTU over TCP drivers.</li>
+    <li>Fixed Haiwell device offsets and function codes.</li>
+  </ul>
+
   <h2>What you can build</h2>
   <p>A production dashboard can read a machine's running state, count completed parts and display a temperature. A test application can write a setpoint to a designated register and read it back to verify the change.</p>
   <p>Each value has an address and a data type. A running state might be a single Boolean bit, while a part count might occupy one or more registers. The controller program determines where each value lives and whether your application can change it.</p>
