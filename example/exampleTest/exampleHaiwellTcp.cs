@@ -1,102 +1,32 @@
-#:project ..\src\NWPLC.csproj
+#:project ..\..\src\NWPLC.csproj
 
 using System;
 using NWPLC;
 
-const string plcIp = "192.168.2.31";
+const string plcIp = "192.168.2.30";
 const int plcPort = 502;
 
-const int wordStart = 0;
-const int wordEnd = 1000;
-const int wordCount = (wordEnd - wordStart) + 1;
-const int wordBatchSize = 64;
-
-const int bitStart = 0;
-const int bitEnd = 100;
-const int bitCount = (bitEnd - bitStart) + 1;
-
-const int relayStart = 0;
-const int relayEnd = 1000;
-const int relayCount = (relayEnd - relayStart) + 1;
+const int valueCount = 1001;
+const int valuesPerBatch = 64;
+const int vWordCount = valueCount * 4; // Four V words per 64-bit value (V0..V4003).
+const int bitCount = 101;
+const int relayCount = 1001;
 const int relayBatchSize = 256;
 
-short[] expectedWords = new short[wordCount];
-short[] actualWords = new short[wordCount];
-bool[] expectedBits = new bool[bitCount];
-bool[] actualBits = new bool[bitCount];
-bool[] expectedRelays = new bool[relayCount];
-bool[] actualRelays = new bool[relayCount];
-
-Random rng = new Random();
-int negWordCount = 0;
-int nonNegWordCount = 0;
-int firstNegWordIdx = -1;
-int firstPosWordIdx = -1;
-
-for (int i = 0; i < wordCount; i++)
-{
-    short val = (short)rng.Next(short.MinValue, short.MaxValue + 1);
-    expectedWords[i] = val;
-    if (val < 0)
-    {
-        negWordCount = negWordCount + 1;
-        if (firstNegWordIdx < 0)
-        {
-            firstNegWordIdx = i;
-        }
-    }
-    else
-    {
-        nonNegWordCount = nonNegWordCount + 1;
-        if (firstPosWordIdx < 0)
-        {
-            firstPosWordIdx = i;
-        }
-    }
-}
-
-int trueBitCount = 0;
-int falseBitCount = 0;
-for (int i = 0; i < bitCount; i++)
-{
-    bool bitVal = rng.Next(0, 2) == 1;
-    expectedBits[i] = bitVal;
-    if (bitVal)
-    {
-        trueBitCount = trueBitCount + 1;
-    }
-    else
-    {
-        falseBitCount = falseBitCount + 1;
-    }
-}
-
-int trueRelayCount = 0;
-int falseRelayCount = 0;
-for (int i = 0; i < relayCount; i++)
-{
-    bool relayVal = rng.Next(0, 2) == 1;
-    expectedRelays[i] = relayVal;
-    if (relayVal)
-    {
-        trueRelayCount = trueRelayCount + 1;
-    }
-    else
-    {
-        falseRelayCount = falseRelayCount + 1;
-    }
-}
-
 Console.WriteLine("============================================================");
-Console.WriteLine(" Haiwell TCP Combined Word, Output Bit & Relay M Test (NWHaiwellTcp)");
-Console.WriteLine(" Target     : " + plcIp + ":" + plcPort);
-Console.WriteLine(" Word Test  : V" + wordStart + "..V" + wordEnd + " (" + wordCount + " random Int16, Neg=" + negWordCount + ", NonNeg=" + nonNegWordCount + ")");
-Console.WriteLine(" Output Bit : Y" + bitStart + "..Y" + bitEnd + " (" + bitCount + " random bool, True=" + trueBitCount + ", False=" + falseBitCount + ")");
-Console.WriteLine(" Relay M    : M" + relayStart + "..M" + relayEnd + " (" + relayCount + " random bool, True=" + trueRelayCount + ", False=" + falseRelayCount + ")");
+Console.WriteLine(" Haiwell TCP Full Test (NWHaiwellTcp)");
+Console.WriteLine($" Target     : {plcIp}:{plcPort}");
+Console.WriteLine($" Bit M      : M0..M{relayCount - 1} (single and batches of {relayBatchSize})");
+Console.WriteLine($" Output Y   : Y0..Y{bitCount - 1} ({bitCount} bool, single and batch)");
+Console.WriteLine($" Register V : V0..V{vWordCount - 1} (single and {valueCount} values per type, {valuesPerBatch} per batch)");
+Console.WriteLine(" Types      : Int16, UInt16, Int32, UInt32, Int64, UInt64, Float, Double");
+Console.WriteLine(" Extra Word : TCV0, CCV0 (UInt16)");
+Console.WriteLine(" Extra Bit  : V0.5, S0, T0, C0");
+Console.WriteLine(" Read-Only  : X0, SM0, SV0, AI0");
 Console.WriteLine("============================================================");
 Console.WriteLine();
-Console.WriteLine("[WARNING] This test will overwrite V" + wordStart + "..V" + wordEnd + ", outputs Y" + bitStart + "..Y" + bitEnd + ", and relays M" + relayStart + "..M" + relayEnd + ".");
-Console.WriteLine("Please make sure the PLC program is empty (or not driving V0..V1000, Y0..Y100, and M0..M1000) before testing.");
+Console.WriteLine($"[WARNING] This test overwrites M0..M{relayCount - 1}, Y0..Y{bitCount - 1}, clears V0..V{vWordCount - 1} between types, and writes V0.5, S0, T0, TCV0, C0, and CCV0.");
+Console.WriteLine("Please make sure the PLC program is empty (or not driving the tested devices) before testing.");
 Console.Write("Do you want to continue? (Y/N): ");
 
 bool confirmed = false;
@@ -127,357 +57,417 @@ if (!confirmed)
 Console.WriteLine();
 
 using NWHaiwellTcp plc = new NWHaiwellTcp(plcIp, plcPort);
-plc.AutoReconnect = false;
-plc.ConnectTimeout = 3000;
-plc.ReceiveTimeout = 3000;
+plc.AutoReconnect = true;
+plc.ConnectTimeout = 5000;
+plc.ReceiveTimeout = 5000;
 
-Console.WriteLine("Connecting to " + plc.IpAddress + ":" + plc.Port + "...");
+Console.WriteLine($"Connecting to {plc.IpAddress}:{plc.Port}...");
 var connectResult = plc.Connect();
 if (!connectResult.IsSuccess)
 {
-    WriteColoredLine("[ERROR] Connect failed: " + connectResult.ErrorMessage + " (Code: " + connectResult.ErrorCode + ")", ConsoleColor.Red);
+    WriteColoredLine($"[ERROR] Connect failed: {connectResult.ErrorMessage} (Code: {connectResult.ErrorCode})", ConsoleColor.Red);
     return 1;
 }
 
 WriteColoredLine("[OK] Connected.", ConsoleColor.Green);
 
-// --- Part 1: Word Test (V0..V1000) ---
-bool wordCompleted = true;
-string wordError = string.Empty;
-int wordMatchCount = 0;
-int wordMismatchCount = 0;
+Random random = new Random();
 
+// --- Part 1: Relay M Bit Test (single + batch) ---
 Console.WriteLine();
-Console.WriteLine("[Word Test] Writing random Int16 values to V" + wordStart + "..V" + wordEnd + "...");
-int offset = 0;
-while (offset < wordCount)
+Console.WriteLine($"[Relay M Test] Single M0 and batch M0..M{relayCount - 1}");
+bool singleMPassed = WriteThenRead(
+    "M0",
+    true,
+    () => plc.WriteBool("M0", true),
+    () => plc.ReadBool("M0"));
+
+bool[] expectedRelays = new bool[relayCount];
+for (int i = 0; i < relayCount; i++)
 {
-    int remaining = wordCount - offset;
-    int chunkLength;
-    if (remaining > wordBatchSize)
+    expectedRelays[i] = random.Next(2) == 1;
+}
+
+bool batchMPassed = TestBatch("M", expectedRelays, relayBatchSize, 1,
+    (address, values) => plc.WriteBool(address, values),
+    (address, count) => plc.ReadBool(address, quantity: count));
+
+bool relayPassed = singleMPassed && batchMPassed;
+PrintResult($"Relay M (single M0, M0..M{relayCount - 1})", relayPassed);
+
+// --- Part 2: Output Bit Y Test (single + batch) ---
+Console.WriteLine();
+Console.WriteLine($"[Output Bit Y Test] Single Y0 and batch Y0..Y{bitCount - 1}");
+bool singleYPassed = WriteThenRead(
+    "Y0",
+    true,
+    () => plc.WriteBool("Y0", true),
+    () => plc.ReadBool("Y0"));
+
+bool[] expectedBits = new bool[bitCount];
+for (int i = 0; i < bitCount; i++)
+{
+    expectedBits[i] = random.Next(2) == 1;
+}
+
+bool batchYPassed = false;
+var yWriteRes = plc.WriteBool("Y0", expectedBits);
+if (!yWriteRes.IsSuccess)
+{
+    WriteColoredLine($"[ERROR] WriteBool Y0..Y{bitCount - 1}: {yWriteRes.ErrorMessage}", ConsoleColor.Red);
+    WriteColoredLine($"[SKIP] ReadBool Y0..Y{bitCount - 1} skipped because write failed.", ConsoleColor.Yellow);
+}
+else
+{
+    var yReadRes = plc.ReadBool("Y0", quantity: (ushort)bitCount);
+    if (!yReadRes.IsSuccess)
     {
-        chunkLength = wordBatchSize;
+        WriteColoredLine($"[ERROR] ReadBool Y0..Y{bitCount - 1}: {yReadRes.ErrorMessage}", ConsoleColor.Red);
+    }
+    else if (yReadRes.Data == null || yReadRes.Data.Length != bitCount)
+    {
+        WriteColoredLine($"[ERROR] ReadBool Y0..Y{bitCount - 1}: expected {bitCount} bits, received {yReadRes.Data?.Length ?? 0}.", ConsoleColor.Red);
     }
     else
     {
-        chunkLength = remaining;
+        int yMismatches = 0;
+        for (int i = 0; i < bitCount; i++)
+        {
+            if (yReadRes.Data[i] != expectedBits[i])
+            {
+                yMismatches = yMismatches + 1;
+                if (yMismatches <= 10)
+                {
+                    WriteColoredLine($"[MISMATCH] Y{i}: wrote {expectedBits[i]}, read {yReadRes.Data[i]}", ConsoleColor.Red);
+                }
+            }
+        }
+        int midIdx = bitCount / 2;
+        Console.WriteLine($"Sample: Y0={yReadRes.Data[0]}, Y{midIdx}={yReadRes.Data[midIdx]}, Y{bitCount - 1}={yReadRes.Data[bitCount - 1]}");
+        Console.WriteLine($"Y0..Y{bitCount - 1}: matched {bitCount - yMismatches}/{bitCount}, mismatched {yMismatches}");
+        batchYPassed = yMismatches == 0;
     }
-
-    short[] chunk = new short[chunkLength];
-    Array.Copy(expectedWords, offset, chunk, 0, chunkLength);
-
-    // V{n} = Haiwell Data Register n (signed Int16)
-    string addr = "V" + (wordStart + offset);
-    var writeRes = plc.WriteInt16(addr, chunk);
-    if (!writeRes.IsSuccess)
-    {
-        wordCompleted = false;
-        wordError = "Write failed at " + addr + ": " + writeRes.ErrorMessage + " (Code: " + writeRes.ErrorCode + ")";
-        WriteColoredLine("[ERROR] " + wordError, ConsoleColor.Red);
-        break;
-    }
-
-    offset = offset + chunkLength;
 }
 
-if (wordCompleted)
+bool outputYPassed = singleYPassed && batchYPassed;
+PrintResult($"Output Y (single Y0, Y0..Y{bitCount - 1})", outputYPassed);
+
+// --- Part 3: Register V Tests (Int16..Double, single + multi) ---
+var tests = new (string Name, Func<string, bool> Run)[]
 {
-    Console.WriteLine("[Word Test] Reading back V" + wordStart + "..V" + wordEnd + "...");
-    offset = 0;
-    while (offset < wordCount)
-    {
-        int remaining = wordCount - offset;
-        int chunkLength;
-        if (remaining > wordBatchSize)
-        {
-            chunkLength = wordBatchSize;
-        }
-        else
-        {
-            chunkLength = remaining;
-        }
+    ("Int16", device => TestRegisters<short>(device, 1, -1234, () => (short)random.Next(short.MinValue, short.MaxValue + 1),
+        (address, value) => plc.WriteInt16(address, value),
+        address => plc.ReadInt16(address),
+        (address, values) => plc.WriteInt16(address, values),
+        (address, count) => plc.ReadInt16(address, quantity: count))),
+    ("UInt16", device => TestRegisters<ushort>(device, 1, 60000, () => (ushort)random.Next(ushort.MaxValue + 1),
+        (address, value) => plc.WriteUInt16(address, value),
+        address => plc.ReadUInt16(address),
+        (address, values) => plc.WriteUInt16(address, values),
+        (address, count) => plc.ReadUInt16(address, quantity: count))),
+    ("Int32", device => TestRegisters<int>(device, 2, -123456789, () => (int)random.NextInt64(int.MinValue, (long)int.MaxValue + 1),
+        (address, value) => plc.WriteInt32(address, value),
+        address => plc.ReadInt32(address),
+        (address, values) => plc.WriteInt32(address, values),
+        (address, count) => plc.ReadInt32(address, quantity: count))),
+    ("UInt32", device => TestRegisters<uint>(device, 2, 3456789012U, () => (uint)random.NextInt64(0, (long)uint.MaxValue + 1),
+        (address, value) => plc.WriteUInt32(address, value),
+        address => plc.ReadUInt32(address),
+        (address, values) => plc.WriteUInt32(address, values),
+        (address, count) => plc.ReadUInt32(address, quantity: count))),
+    ("Int64", device => TestRegisters<long>(device, 4, -1234567890123456789L, () => random.NextInt64(long.MinValue, long.MaxValue),
+        (address, value) => plc.WriteInt64(address, value),
+        address => plc.ReadInt64(address),
+        (address, values) => plc.WriteInt64(address, values),
+        (address, count) => plc.ReadInt64(address, quantity: count))),
+    ("UInt64", device => TestRegisters<ulong>(device, 4, 12345678901234567890UL, () => ((ulong)random.NextInt64() << 1) | (uint)random.Next(2),
+        (address, value) => plc.WriteUInt64(address, value),
+        address => plc.ReadUInt64(address),
+        (address, values) => plc.WriteUInt64(address, values),
+        (address, count) => plc.ReadUInt64(address, quantity: count))),
+    ("Float", device => TestRegisters<float>(device, 2, -123.75f, () => (random.NextSingle() - 0.5f) * 100000f,
+        (address, value) => plc.WriteFloat(address, value),
+        address => plc.ReadFloat(address),
+        (address, values) => plc.WriteFloat(address, values),
+        (address, count) => plc.ReadFloat(address, quantity: count))),
+    ("Double", device => TestRegisters<double>(device, 4, -123456.875, () => (random.NextDouble() - 0.5) * 1000000000.0,
+        (address, value) => plc.WriteDouble(address, value),
+        address => plc.ReadDouble(address),
+        (address, values) => plc.WriteDouble(address, values),
+        (address, count) => plc.ReadDouble(address, quantity: count)))
+};
 
-        string addr = "V" + (wordStart + offset);
-        var readRes = plc.ReadInt16(addr, quantity: (ushort)chunkLength);
-        if (!readRes.IsSuccess || readRes.Data == null || readRes.Data.Length != chunkLength)
-        {
-            wordCompleted = false;
-            if (readRes.ErrorMessage != null)
-            {
-                wordError = "Read failed at " + addr + ": " + readRes.ErrorMessage + " (Code: " + readRes.ErrorCode + ")";
-            }
-            else
-            {
-                wordError = "Read failed at " + addr + " (unexpected response length).";
-            }
-            WriteColoredLine("[ERROR] " + wordError, ConsoleColor.Red);
-            break;
-        }
-
-        Array.Copy(readRes.Data, 0, actualWords, offset, chunkLength);
-        offset = offset + chunkLength;
-    }
-}
-
-if (wordCompleted)
+bool registersPassed = true;
+for (int i = 0; i < tests.Length; i++)
 {
-    const int maxWordMismatch = 10;
-    for (int i = 0; i < wordCount; i++)
+    var test = tests[i];
+    if (i > 0)
     {
-        if (expectedWords[i] == actualWords[i])
+        Console.WriteLine();
+        Console.WriteLine($"Clearing V0..V{vWordCount - 1} before {test.Name}...");
+        if (!ClearRegisters("V", vWordCount, valuesPerBatch))
         {
-            wordMatchCount = wordMatchCount + 1;
-        }
-        else
-        {
-            wordMismatchCount = wordMismatchCount + 1;
-            if (wordMismatchCount <= maxWordMismatch)
-            {
-                WriteColoredLine("  [WORD MISMATCH] V" + (wordStart + i) + ": wrote " + expectedWords[i] + ", read " + actualWords[i], ConsoleColor.Red);
-            }
+            WriteColoredLine("[FAIL] Register clear failed. Test stopped.", ConsoleColor.Red);
+            return 1;
         }
     }
 
-    Console.WriteLine("  Sample V0=" + expectedWords[0] + "/" + actualWords[0] +
-        ", V500=" + expectedWords[500] + "/" + actualWords[500] +
-        ", V1000=" + expectedWords[1000] + "/" + actualWords[1000]);
-    if (firstNegWordIdx >= 0)
-    {
-        Console.WriteLine("  Sample Neg V" + (wordStart + firstNegWordIdx) + ": wrote " + expectedWords[firstNegWordIdx] + ", read " + actualWords[firstNegWordIdx]);
-    }
-    if (firstPosWordIdx >= 0)
-    {
-        Console.WriteLine("  Sample Pos V" + (wordStart + firstPosWordIdx) + ": wrote " + expectedWords[firstPosWordIdx] + ", read " + actualWords[firstPosWordIdx]);
-    }
+    Console.WriteLine();
+    Console.WriteLine($"[{test.Name}] V registers");
+    bool result = test.Run("V");
+    PrintResult($"{test.Name} V single and multi", result);
+    registersPassed = registersPassed && result;
 }
 
-// --- Part 2: Output Bit Test (Y0..Y100) ---
-bool bitCompleted = true;
-string bitError = string.Empty;
-int bitMatchCount = 0;
-int bitMismatchCount = 0;
+// --- Part 4: Extra Haiwell Devices ---
+Console.WriteLine();
+Console.WriteLine("[Extra Word] TCV0, CCV0 (UInt16)");
+bool tcv0Passed = WriteThenRead("TCV0", (ushort)123, () => plc.WriteUInt16("TCV0", 123), () => plc.ReadUInt16("TCV0"));
+bool ccv0Passed = WriteThenRead("CCV0", (ushort)456, () => plc.WriteUInt16("CCV0", 456), () => plc.ReadUInt16("CCV0"));
+bool extraWordPassed = tcv0Passed && ccv0Passed;
+PrintResult("Extra word TCV0, CCV0", extraWordPassed);
 
 Console.WriteLine();
-Console.WriteLine("[Output Bit Test] Writing random bits to Y" + bitStart + "..Y" + bitEnd + "...");
-// Y0 = Haiwell Output bit 0
-var bitWriteRes = plc.WriteBool("Y0", expectedBits);
-if (!bitWriteRes.IsSuccess)
-{
-    bitCompleted = false;
-    bitError = "Write failed: " + bitWriteRes.ErrorMessage + " (Code: " + bitWriteRes.ErrorCode + ")";
-    WriteColoredLine("[ERROR] " + bitError, ConsoleColor.Red);
-}
-
-if (bitCompleted)
-{
-    Console.WriteLine("[Output Bit Test] Reading back Y" + bitStart + "..Y" + bitEnd + "...");
-    var bitReadRes = plc.ReadBool("Y0", quantity: (ushort)bitCount);
-    if (!bitReadRes.IsSuccess || bitReadRes.Data == null || bitReadRes.Data.Length != bitCount)
-    {
-        bitCompleted = false;
-        if (bitReadRes.ErrorMessage != null)
-        {
-            bitError = "Read failed: " + bitReadRes.ErrorMessage + " (Code: " + bitReadRes.ErrorCode + ")";
-        }
-        else
-        {
-            bitError = "Read failed (unexpected response length).";
-        }
-        WriteColoredLine("[ERROR] " + bitError, ConsoleColor.Red);
-    }
-    else
-    {
-        actualBits = bitReadRes.Data;
-    }
-}
-
-if (bitCompleted)
-{
-    const int maxBitMismatch = 10;
-    for (int i = 0; i < bitCount; i++)
-    {
-        if (expectedBits[i] == actualBits[i])
-        {
-            bitMatchCount = bitMatchCount + 1;
-        }
-        else
-        {
-            bitMismatchCount = bitMismatchCount + 1;
-            if (bitMismatchCount <= maxBitMismatch)
-            {
-                WriteColoredLine("  [BIT MISMATCH] Y" + (bitStart + i) + ": wrote " + expectedBits[i] + ", read " + actualBits[i], ConsoleColor.Red);
-            }
-        }
-    }
-
-    Console.WriteLine("  Sample Y0=" + expectedBits[0] + "/" + actualBits[0] +
-        ", Y50=" + expectedBits[50] + "/" + actualBits[50] +
-        ", Y100=" + expectedBits[100] + "/" + actualBits[100]);
-}
-
-// --- Part 3: Relay M Test (M0..M1000) ---
-bool relayCompleted = true;
-string relayError = string.Empty;
-int relayMatchCount = 0;
-int relayMismatchCount = 0;
+Console.WriteLine("[Extra Bit] V0.5, S0, T0, C0");
+bool vBitPassed = WriteThenRead("V0.5", true, () => plc.WriteBool("V0.5", true), () => plc.ReadBool("V0.5"));
+bool s0Passed = WriteThenRead("S0", true, () => plc.WriteBool("S0", true), () => plc.ReadBool("S0"));
+bool t0Passed = WriteThenRead("T0", true, () => plc.WriteBool("T0", true), () => plc.ReadBool("T0"));
+bool c0Passed = WriteThenRead("C0", true, () => plc.WriteBool("C0", true), () => plc.ReadBool("C0"));
+bool extraBitPassed = vBitPassed && s0Passed && t0Passed && c0Passed;
+PrintResult("Extra bit V0.5, S0, T0, C0", extraBitPassed);
 
 Console.WriteLine();
-Console.WriteLine("[Relay M Test] Writing random bits to M" + relayStart + "..M" + relayEnd + "...");
-offset = 0;
-while (offset < relayCount)
-{
-    int remaining = relayCount - offset;
-    int chunkLength;
-    if (remaining > relayBatchSize)
-    {
-        chunkLength = relayBatchSize;
-    }
-    else
-    {
-        chunkLength = remaining;
-    }
-
-    bool[] chunk = new bool[chunkLength];
-    Array.Copy(expectedRelays, offset, chunk, 0, chunkLength);
-
-    // M{n} = Haiwell Internal Relay bit n
-    string addr = "M" + (relayStart + offset);
-    var writeRes = plc.WriteBool(addr, chunk);
-    if (!writeRes.IsSuccess)
-    {
-        relayCompleted = false;
-        relayError = "Write failed at " + addr + ": " + writeRes.ErrorMessage + " (Code: " + writeRes.ErrorCode + ")";
-        WriteColoredLine("[ERROR] " + relayError, ConsoleColor.Red);
-        break;
-    }
-
-    offset = offset + chunkLength;
-}
-
-if (relayCompleted)
-{
-    Console.WriteLine("[Relay M Test] Reading back M" + relayStart + "..M" + relayEnd + "...");
-    offset = 0;
-    while (offset < relayCount)
-    {
-        int remaining = relayCount - offset;
-        int chunkLength;
-        if (remaining > relayBatchSize)
-        {
-            chunkLength = relayBatchSize;
-        }
-        else
-        {
-            chunkLength = remaining;
-        }
-
-        string addr = "M" + (relayStart + offset);
-        var readRes = plc.ReadBool(addr, quantity: (ushort)chunkLength);
-        if (!readRes.IsSuccess || readRes.Data == null || readRes.Data.Length != chunkLength)
-        {
-            relayCompleted = false;
-            if (readRes.ErrorMessage != null)
-            {
-                relayError = "Read failed at " + addr + ": " + readRes.ErrorMessage + " (Code: " + readRes.ErrorCode + ")";
-            }
-            else
-            {
-                relayError = "Read failed at " + addr + " (unexpected response length).";
-            }
-            WriteColoredLine("[ERROR] " + relayError, ConsoleColor.Red);
-            break;
-        }
-
-        Array.Copy(readRes.Data, 0, actualRelays, offset, chunkLength);
-        offset = offset + chunkLength;
-    }
-}
-
-if (relayCompleted)
-{
-    const int maxRelayMismatch = 10;
-    for (int i = 0; i < relayCount; i++)
-    {
-        if (expectedRelays[i] == actualRelays[i])
-        {
-            relayMatchCount = relayMatchCount + 1;
-        }
-        else
-        {
-            relayMismatchCount = relayMismatchCount + 1;
-            if (relayMismatchCount <= maxRelayMismatch)
-            {
-                WriteColoredLine("  [RELAY MISMATCH] M" + (relayStart + i) + ": wrote " + expectedRelays[i] + ", read " + actualRelays[i], ConsoleColor.Red);
-            }
-        }
-    }
-
-    Console.WriteLine("  Sample M0=" + expectedRelays[0] + "/" + actualRelays[0] +
-        ", M500=" + expectedRelays[500] + "/" + actualRelays[500] +
-        ", M1000=" + expectedRelays[1000] + "/" + actualRelays[1000]);
-}
+Console.WriteLine("[Read-Only] X0, SM0, SV0, AI0");
+bool readOnlyPassed = true;
+readOnlyPassed = CheckReadOk("ReadBool X0", plc.ReadBool("X0")) && readOnlyPassed;
+readOnlyPassed = CheckReadOk("ReadBool SM0", plc.ReadBool("SM0")) && readOnlyPassed;
+readOnlyPassed = CheckReadOk("ReadUInt16 SV0", plc.ReadUInt16("SV0")) && readOnlyPassed;
+readOnlyPassed = CheckReadOk("ReadUInt16 AI0", plc.ReadUInt16("AI0")) && readOnlyPassed;
+PrintResult("Read-only X0, SM0, SV0, AI0", readOnlyPassed);
 
 plc.Disconnect();
 
 // --- Final Summary ---
+bool overallPassed = relayPassed && outputYPassed && registersPassed && extraWordPassed && extraBitPassed && readOnlyPassed;
 Console.WriteLine();
 Console.WriteLine("============================================================");
 Console.WriteLine(" FINAL TEST SUMMARY (NWHaiwellTcp)");
 Console.WriteLine("============================================================");
-
-bool wordPassed = wordCompleted && wordMismatchCount == 0;
-if (!wordCompleted)
-{
-    WriteColoredLine(" [WORD TEST  V0..V1000] : FAIL (" + wordError + ")", ConsoleColor.Red);
-}
-else if (wordPassed)
-{
-    WriteColoredLine(" [WORD TEST  V0..V1000] : PASS (Matched = " + wordMatchCount + "/" + wordCount + ", Mismatched = 0)", ConsoleColor.Green);
-}
-else
-{
-    WriteColoredLine(" [WORD TEST  V0..V1000] : FAIL (Matched = " + wordMatchCount + "/" + wordCount + ", Mismatched = " + wordMismatchCount + ")", ConsoleColor.Red);
-}
-
-bool bitPassed = bitCompleted && bitMismatchCount == 0;
-if (!bitCompleted)
-{
-    WriteColoredLine(" [BIT TEST   Y0..Y100]  : FAIL (" + bitError + ")", ConsoleColor.Red);
-}
-else if (bitPassed)
-{
-    WriteColoredLine(" [BIT TEST   Y0..Y100]  : PASS (Matched = " + bitMatchCount + "/" + bitCount + ", Mismatched = 0)", ConsoleColor.Green);
-}
-else
-{
-    WriteColoredLine(" [BIT TEST   Y0..Y100]  : FAIL (Matched = " + bitMatchCount + "/" + bitCount + ", Mismatched = " + bitMismatchCount + ")", ConsoleColor.Red);
-}
-
-bool relayPassed = relayCompleted && relayMismatchCount == 0;
-if (!relayCompleted)
-{
-    WriteColoredLine(" [RELAY TEST M0..M1000] : FAIL (" + relayError + ")", ConsoleColor.Red);
-}
-else if (relayPassed)
-{
-    WriteColoredLine(" [RELAY TEST M0..M1000] : PASS (Matched = " + relayMatchCount + "/" + relayCount + ", Mismatched = 0)", ConsoleColor.Green);
-}
-else
-{
-    WriteColoredLine(" [RELAY TEST M0..M1000] : FAIL (Matched = " + relayMatchCount + "/" + relayCount + ", Mismatched = " + relayMismatchCount + ")", ConsoleColor.Red);
-}
-
+PrintResult($"Relay M (M0, M0..M{relayCount - 1})", relayPassed);
+PrintResult($"Output Y (Y0, Y0..Y{bitCount - 1})", outputYPassed);
+PrintResult($"Register V (V0..V{vWordCount - 1}, Int16..Double)", registersPassed);
+PrintResult("Extra word (TCV0, CCV0)", extraWordPassed);
+PrintResult("Extra bit (V0.5, S0, T0, C0)", extraBitPassed);
+PrintResult("Read-only (X0, SM0, SV0, AI0)", readOnlyPassed);
 Console.WriteLine("============================================================");
+PrintResult("Haiwell TCP overall", overallPassed);
 
-if (wordPassed && bitPassed && relayPassed)
+if (overallPassed)
 {
-    WriteColoredLine(" [OVERALL PASS] Word, Output Bit, and Relay M tests are 100% IDENTICAL.", ConsoleColor.Green);
     return 0;
 }
-else
+return 1;
+
+bool TestRegisters<T>(
+    string device,
+    int wordsPerValue,
+    T singleValue,
+    Func<T> nextValue,
+    Func<string, T, PlcResult> writeSingle,
+    Func<string, PlcResult<T>> readSingle,
+    Func<string, T[], PlcResult> writeBatch,
+    Func<string, ushort, PlcResult<T[]>> readBatch) where T : struct
 {
-    WriteColoredLine(" [OVERALL FAIL] One or more tests had errors or mismatches.", ConsoleColor.Red);
-    return 1;
+    string address = device + "0";
+    bool singlePassed = WriteThenRead(
+        address,
+        singleValue,
+        () => writeSingle(address, singleValue),
+        () => readSingle(address));
+
+    if (!singlePassed)
+    {
+        WriteColoredLine($"[SKIP] Batch test for {device} skipped because single write/read failed.", ConsoleColor.Yellow);
+        return false;
+    }
+
+    T[] expected = new T[valueCount];
+    for (int i = 0; i < expected.Length; i++)
+    {
+        expected[i] = nextValue();
+    }
+
+    return TestBatch(device, expected, valuesPerBatch, wordsPerValue, writeBatch, readBatch);
+}
+
+bool ClearRegisters(string device, int count, int chunkSize)
+{
+    // NWHaiwellBase does not auto-chunk large word transfers, so clear and verify per chunk.
+    for (int offset = 0; offset < count; offset += chunkSize)
+    {
+        int chunkWords = Math.Min(chunkSize, count - offset);
+        string addr = device + offset;
+        var write = plc.WriteWords(addr, new ushort[chunkWords]);
+        if (!write.IsSuccess)
+        {
+            WriteColoredLine($"[ERROR] Clear {addr}: {write.ErrorMessage}", ConsoleColor.Red);
+            WriteColoredLine($"[SKIP] Verify {addr} skipped because write failed.", ConsoleColor.Yellow);
+            return false;
+        }
+    }
+
+    for (int offset = 0; offset < count; offset += chunkSize)
+    {
+        int chunkWords = Math.Min(chunkSize, count - offset);
+        string addr = device + offset;
+        var read = plc.ReadWords(addr, quantity: (ushort)chunkWords);
+        if (!read.IsSuccess)
+        {
+            WriteColoredLine($"[ERROR] Verify {addr}: {read.ErrorMessage}", ConsoleColor.Red);
+            return false;
+        }
+        if (read.Data == null || read.Data.Length != chunkWords)
+        {
+            WriteColoredLine($"[ERROR] Verify {addr}: expected {chunkWords} words, received {read.Data?.Length ?? 0}.", ConsoleColor.Red);
+            return false;
+        }
+
+        for (int i = 0; i < chunkWords; i++)
+        {
+            if (read.Data[i] != 0)
+            {
+                WriteColoredLine($"[FAIL] Clear {device}{offset + i}: expected 0, received {read.Data[i]}.", ConsoleColor.Red);
+                return false;
+            }
+        }
+    }
+
+    Console.WriteLine($"[OK] Cleared and verified {device}0..{device}{count - 1}.");
+    return true;
+}
+
+static bool WriteThenRead<T>(
+    string address,
+    T expected,
+    Func<PlcResult> writeAction,
+    Func<PlcResult<T>> readAction) where T : struct
+{
+    var writeRes = writeAction();
+    if (!writeRes.IsSuccess)
+    {
+        WriteColoredLine($"[ERROR] Write {address}: {writeRes.ErrorMessage}", ConsoleColor.Red);
+        WriteColoredLine($"[SKIP] Read {address} skipped because write failed.", ConsoleColor.Yellow);
+        return false;
+    }
+
+    Console.WriteLine($"[OK] Write {address}");
+
+    var readRes = readAction();
+    if (!readRes.IsSuccess)
+    {
+        WriteColoredLine($"[ERROR] Read {address}: {readRes.ErrorMessage}", ConsoleColor.Red);
+        return false;
+    }
+
+    if (!expected.Equals(readRes.Data))
+    {
+        WriteColoredLine($"[FAIL] Read {address}: expected {expected}, received {readRes.Data}", ConsoleColor.Red);
+        return false;
+    }
+
+    Console.WriteLine($"[OK] Read {address}: {readRes.Data}");
+    return true;
+}
+
+static bool CheckReadOk<T>(string operation, PlcResult<T> result) where T : struct
+{
+    if (!result.IsSuccess)
+    {
+        WriteColoredLine($"[ERROR] {operation}: {result.ErrorMessage}", ConsoleColor.Red);
+        return false;
+    }
+
+    Console.WriteLine($"[OK] {operation}: {result.Data}");
+    return true;
+}
+
+static bool TestBatch<T>(
+    string device,
+    T[] expected,
+    int batchSize,
+    int pointsPerValue,
+    Func<string, T[], PlcResult> write,
+    Func<string, ushort, PlcResult<T[]>> read) where T : struct
+{
+    int lastPoint = (expected.Length * pointsPerValue) - 1;
+    string range = $"{device}0..{device}{lastPoint}";
+    Console.WriteLine();
+    Console.WriteLine($"Writing {expected.Length} values to {range}...");
+    for (int offset = 0; offset < expected.Length; offset += batchSize)
+    {
+        int count = Math.Min(batchSize, expected.Length - offset);
+        T[] batch = new T[count];
+        Array.Copy(expected, offset, batch, 0, count);
+        string address = device + (offset * pointsPerValue);
+        var result = write(address, batch);
+        if (!result.IsSuccess)
+        {
+            WriteColoredLine($"[ERROR] Write {address} ({count} points): {result.ErrorMessage}", ConsoleColor.Red);
+            WriteColoredLine($"[SKIP] Read back {range} skipped because write failed.", ConsoleColor.Yellow);
+            return false;
+        }
+    }
+
+    Console.WriteLine($"Reading back {range}...");
+    T[] actual = new T[expected.Length];
+    for (int offset = 0; offset < expected.Length; offset += batchSize)
+    {
+        int count = Math.Min(batchSize, expected.Length - offset);
+        string address = device + (offset * pointsPerValue);
+        var result = read(address, (ushort)count);
+        if (!result.IsSuccess)
+        {
+            WriteColoredLine($"[ERROR] Read {address}: {result.ErrorMessage}", ConsoleColor.Red);
+            return false;
+        }
+        if (result.Data == null || result.Data.Length != count)
+        {
+            WriteColoredLine($"[ERROR] Read {address}: expected {count} values, received {result.Data?.Length ?? 0}.", ConsoleColor.Red);
+            return false;
+        }
+        Array.Copy(result.Data, 0, actual, offset, count);
+    }
+
+    int mismatches = 0;
+    for (int i = 0; i < expected.Length; i++)
+    {
+        if (!expected[i].Equals(actual[i]))
+        {
+            mismatches = mismatches + 1;
+            if (mismatches <= 10)
+            {
+                WriteColoredLine($"[MISMATCH] {device}{i * pointsPerValue}: wrote {expected[i]}, read {actual[i]}", ConsoleColor.Red);
+            }
+        }
+    }
+
+    int middle = expected.Length / 2;
+    int last = expected.Length - 1;
+    Console.WriteLine($"Sample: {device}0={actual[0]}, {device}{middle * pointsPerValue}={actual[middle]}, {device}{last * pointsPerValue}={actual[last]}");
+    Console.WriteLine($"{range}: matched {expected.Length - mismatches}/{expected.Length}, mismatched {mismatches}");
+    return mismatches == 0;
+}
+
+static void PrintResult(string label, bool passed)
+{
+    if (passed)
+    {
+        WriteColoredLine($"[PASS] {label}", ConsoleColor.Green);
+    }
+    else
+    {
+        WriteColoredLine($"[FAIL] {label}", ConsoleColor.Red);
+    }
 }
 
 static void WriteColoredLine(string message, ConsoleColor color)
