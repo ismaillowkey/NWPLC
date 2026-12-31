@@ -831,6 +831,12 @@ namespace NWPLC
                     parsed + ".0 for bit access.");
             }
 
+            var range = ValidateWriteRange(parsed, values.Length);
+            if (!range.IsSuccess)
+            {
+                return range;
+            }
+
             int done = 0;
             while (done < values.Length)
             {
@@ -895,6 +901,12 @@ namespace NWPLC
                 return PlcResult.Fail(
                     "Device " + parsed + " is a word device. Use a bit-in-word address such as " +
                     parsed + ".0 for bit access.");
+            }
+
+            var range = ValidateWriteRange(parsed, values.Length);
+            if (!range.IsSuccess)
+            {
+                return range;
             }
 
             int done = 0;
@@ -1157,6 +1169,12 @@ namespace NWPLC
                     "WriteWords requires a word address. Use WriteBool with " + parsed + " for bit access.");
             }
 
+            var range = ValidateWriteRange(parsed, values.Length);
+            if (!range.IsSuccess)
+            {
+                return range;
+            }
+
             int done = 0;
             while (done < values.Length)
             {
@@ -1223,6 +1241,12 @@ namespace NWPLC
                     "WriteWordsAsync requires a word address. Use WriteBoolAsync with " + parsed + " for bit access.");
             }
 
+            var range = ValidateWriteRange(parsed, values.Length);
+            if (!range.IsSuccess)
+            {
+                return range;
+            }
+
             int done = 0;
             while (done < values.Length)
             {
@@ -1262,6 +1286,23 @@ namespace NWPLC
         #endregion
 
         #region Address Helpers
+
+        private static PlcResult ValidateWriteRange(MitsubishiAddress address, int count)
+        {
+            // Validate the last point before sending even the first chunk.
+            int available = address.MaxDeviceIndex - address.DeviceIndex + 1;
+            if (count > available)
+            {
+                string lastAddress = address.DeviceName +
+                    MitsubishiAddress.FormatDeviceNumber(address.MaxDeviceIndex, address.Radix);
+                return PlcResult.Fail(
+                    "Cannot write " + count + " points starting at " + address.OriginalAddress +
+                    ". Only " + available + " points are available through " + lastAddress + ".",
+                    PlcErrorCode.InvalidQuantity);
+            }
+
+            return PlcResult.Ok();
+        }
 
         private static MitsubishiAddress BuildShiftedAddress(MitsubishiAddress baseAddress, int offset)
         {

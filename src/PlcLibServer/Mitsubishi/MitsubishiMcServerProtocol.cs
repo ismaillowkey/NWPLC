@@ -228,8 +228,7 @@ namespace NWPLC.PlcLibServer.Mitsubishi
                 }
                 else
                 {
-                    // Bit writes carry one byte per point, unlike bit reads which pack nibbles.
-                    expectedPayloadLength = request.Points;
+                    expectedPayloadLength = (request.Points + 1) / 2;
                 }
 
                 if (request.Payload.Length != expectedPayloadLength)
@@ -350,41 +349,7 @@ namespace NWPLC.PlcLibServer.Mitsubishi
         /// </summary>
         public static byte[] EncodeBitReadPayload(bool[] bits)
         {
-            if (bits == null || bits.Length == 0)
-            {
-                return new byte[0];
-            }
-
-            int byteCount = (bits.Length + 1) / 2;
-            byte[] payload = new byte[byteCount];
-
-            for (int i = 0; i < bits.Length; i++)
-            {
-                int byteIndex = i / 2;
-                int nibbleValue;
-
-                if (bits[i])
-                {
-                    nibbleValue = 0x01;
-                }
-                else
-                {
-                    nibbleValue = 0x00;
-                }
-
-                if ((i % 2) == 0)
-                {
-                    // Even points occupy the high nibble.
-                    payload[byteIndex] = (byte)((payload[byteIndex] & 0x0F) | (nibbleValue << 4));
-                }
-                else
-                {
-                    // Odd points occupy the low nibble.
-                    payload[byteIndex] = (byte)((payload[byteIndex] & 0xF0) | nibbleValue);
-                }
-            }
-
-            return payload;
+            return MitsubishiMcProtocol.BitsToPayload(bits);
         }
 
         /// <summary>
@@ -417,35 +382,11 @@ namespace NWPLC.PlcLibServer.Mitsubishi
 
         /// <summary>
         /// Decodes a bit-unit write payload into boolean values.
-        /// Bit writes carry one byte per point where any non-zero value means ON.
+        /// The first point occupies the high nibble of each packed byte.
         /// </summary>
         public static bool[] DecodeBitWritePayload(byte[] payload, int pointCount)
         {
-            if (payload == null)
-            {
-                return new bool[0];
-            }
-
-            bool[] bits = new bool[pointCount];
-
-            for (int i = 0; i < pointCount; i++)
-            {
-                if (i >= payload.Length)
-                {
-                    break;
-                }
-
-                if (payload[i] != 0x00)
-                {
-                    bits[i] = true;
-                }
-                else
-                {
-                    bits[i] = false;
-                }
-            }
-
-            return bits;
+            return MitsubishiMcProtocol.PayloadToBits(payload, pointCount);
         }
 
         /// <summary>

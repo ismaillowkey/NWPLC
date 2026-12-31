@@ -26,6 +26,11 @@ namespace NWPLC.PlcLib.Mitsubishi
         /// <summary>Device number as written by the user (radix already applied).</summary>
         public int DeviceIndex { get; }
 
+        internal int MaxDeviceIndex
+        {
+            get { return _info.MaxIndex; }
+        }
+
                 /// <summary>Device name prefix as written in MC Protocol notation (D, M, X, SM, ...).</summary>
                 public string DeviceName
                 {

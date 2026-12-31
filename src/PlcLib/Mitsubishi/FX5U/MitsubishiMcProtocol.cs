@@ -91,7 +91,7 @@ namespace NWPLC.PlcLib.Mitsubishi
         /// <summary>
         /// Builds a 3E binary batch write request (command 0x1401).
         /// For word units the payload is one little-endian 16-bit word per point.
-        /// For bit units the payload is one byte per point (0x00 or 0x01).
+        /// Bit units use two points per byte, high nibble first.
         /// </summary>
         public static byte[] BuildBatchWrite(
             MitsubishiAddress address,
@@ -115,18 +115,7 @@ namespace NWPLC.PlcLib.Mitsubishi
                     throw new ArgumentException("Bit values cannot be empty.", nameof(bitValues));
                 }
 
-                byte[] bitPayload = new byte[bitValues.Length];
-                for (int i = 0; i < bitValues.Length; i++)
-                {
-                    if (bitValues[i])
-                    {
-                        bitPayload[i] = 0x01;
-                    }
-                    else
-                    {
-                        bitPayload[i] = 0x00;
-                    }
-                }
+                byte[] bitPayload = BitsToPayload(bitValues);
 
                 return BuildRequestCore(
                     address,
@@ -337,6 +326,35 @@ namespace NWPLC.PlcLib.Mitsubishi
             }
 
             return words;
+        }
+
+        // MC 3E uses the same packed representation for bit reads and writes.
+        internal static byte[] BitsToPayload(bool[] bits)
+        {
+            if (bits == null || bits.Length == 0)
+            {
+                return new byte[0];
+            }
+
+            byte[] payload = new byte[(bits.Length + 1) / 2];
+            for (int i = 0; i < bits.Length; i++)
+            {
+                if (!bits[i])
+                {
+                    continue;
+                }
+
+                if (i % 2 == 0)
+                {
+                    payload[i / 2] |= 0x10;
+                }
+                else
+                {
+                    payload[i / 2] |= 0x01;
+                }
+            }
+
+            return payload;
         }
 
         /// <summary>
