@@ -16,6 +16,8 @@ namespace NWPLC
     /// </summary>
     public abstract class NWOmronBase : PlcClientBase
     {
+        private const int MaxWordChunkSize = 64;
+
         private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private OmronUsbDirectDriver? _usbDriver;
         private TcpClient? _tcpClient;
@@ -926,6 +928,16 @@ namespace NWPLC
 
         #region Word / Register Operations
 
+        private static int GetFinsWordAddress(OmronAddress addr)
+        {
+            if (addr.DeviceType == OmronDeviceType.CNT)
+            {
+                // FINS area 0x09/0x89 places Counter (CNT) at offset 0x8000 after Timer (TIM).
+                return addr.AddressNumber + 0x8000;
+            }
+            return addr.AddressNumber;
+        }
+
         /// <inheritdoc/>
         public override PlcResult<ushort[]> ReadWords(string address, ushort quantity, byte? slaveId = null)
         {
@@ -944,34 +956,53 @@ namespace NWPLC
                 return PlcResult<ushort[]>.Fail("Word quantity to read must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
+            int baseWordAddr = GetFinsWordAddress(addr);
+            if (baseWordAddr < 0 || baseWordAddr + quantity - 1 > ushort.MaxValue)
+            {
+                return PlcResult<ushort[]>.Fail("Requested word range exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
+            }
+
             byte targetNode = ResolveTargetNode(addr, slaveId);
-            byte sid = OmronFinsProtocol.NextSid();
+            byte? unitOverride = ResolveUnitOverride(addr, slaveId);
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
-            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, 0x00, quantity, targetNode, SourceNode);
 
-            PlcResult<byte[]> rawRes = SendAndReceive(req, ResolveUnitOverride(addr, slaveId));
-            if (!rawRes.IsSuccess || rawRes.Data == null)
+            ushort[] allWords = new ushort[quantity];
+            int offset = 0;
+            while (offset < quantity)
             {
-                return PlcResult<ushort[]>.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                int chunkCount = Math.Min(MaxWordChunkSize, quantity - offset);
+                ushort chunkStart = (ushort)(baseWordAddr + offset);
+                byte sid = OmronFinsProtocol.NextSid();
+                byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, chunkStart, 0x00, (ushort)chunkCount, targetNode, SourceNode);
+
+                PlcResult<byte[]> rawRes = SendAndReceive(req, unitOverride);
+                if (!rawRes.IsSuccess || rawRes.Data == null)
+                {
+                    return PlcResult<ushort[]>.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                }
+
+                PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
+                if (!parsed.IsSuccess || parsed.Data == null)
+                {
+                    return PlcResult<ushort[]>.Fail(parsed.ErrorMessage, parsed.ErrorCode);
+                }
+
+                byte[] data = parsed.Data;
+                if (data.Length < chunkCount * 2)
+                {
+                    return PlcResult<ushort[]>.Fail("FINS word response returned fewer bytes than requested.", PlcErrorCode.InvalidResponse);
+                }
+
+                for (int i = 0; i < chunkCount; i++)
+                {
+                    int byteOffset = i * 2;
+                    allWords[offset + i] = (ushort)((data[byteOffset] << 8) | data[byteOffset + 1]);
+                }
+
+                offset = offset + chunkCount;
             }
 
-            PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
-            if (!parsed.IsSuccess || parsed.Data == null)
-            {
-                return PlcResult<ushort[]>.Fail(parsed.ErrorMessage, parsed.ErrorCode);
-            }
-
-            byte[] data = parsed.Data;
-            int actualWords = data.Length / 2;
-            ushort[] words = new ushort[actualWords];
-
-            for (int i = 0; i < actualWords; i++)
-            {
-                int offset = i * 2;
-                words[i] = (ushort)((data[offset] << 8) | data[offset + 1]);
-            }
-
-            return PlcResult<ushort[]>.Ok(words);
+            return PlcResult<ushort[]>.Ok(allWords);
         }
 
         /// <inheritdoc/>
@@ -992,34 +1023,53 @@ namespace NWPLC
                 return PlcResult<ushort[]>.Fail("Word quantity to read must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
+            int baseWordAddr = GetFinsWordAddress(addr);
+            if (baseWordAddr < 0 || baseWordAddr + quantity - 1 > ushort.MaxValue)
+            {
+                return PlcResult<ushort[]>.Fail("Requested word range exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
+            }
+
             byte targetNode = ResolveTargetNode(addr, slaveId);
-            byte sid = OmronFinsProtocol.NextSid();
+            byte? unitOverride = ResolveUnitOverride(addr, slaveId);
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
-            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, 0x00, quantity, targetNode, SourceNode);
 
-            PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, ResolveUnitOverride(addr, slaveId)).ConfigureAwait(false);
-            if (!rawRes.IsSuccess || rawRes.Data == null)
+            ushort[] allWords = new ushort[quantity];
+            int offset = 0;
+            while (offset < quantity)
             {
-                return PlcResult<ushort[]>.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                int chunkCount = Math.Min(MaxWordChunkSize, quantity - offset);
+                ushort chunkStart = (ushort)(baseWordAddr + offset);
+                byte sid = OmronFinsProtocol.NextSid();
+                byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, chunkStart, 0x00, (ushort)chunkCount, targetNode, SourceNode);
+
+                PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, unitOverride).ConfigureAwait(false);
+                if (!rawRes.IsSuccess || rawRes.Data == null)
+                {
+                    return PlcResult<ushort[]>.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                }
+
+                PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
+                if (!parsed.IsSuccess || parsed.Data == null)
+                {
+                    return PlcResult<ushort[]>.Fail(parsed.ErrorMessage, parsed.ErrorCode);
+                }
+
+                byte[] data = parsed.Data;
+                if (data.Length < chunkCount * 2)
+                {
+                    return PlcResult<ushort[]>.Fail("FINS async word response returned fewer bytes than requested.", PlcErrorCode.InvalidResponse);
+                }
+
+                for (int i = 0; i < chunkCount; i++)
+                {
+                    int byteOffset = i * 2;
+                    allWords[offset + i] = (ushort)((data[byteOffset] << 8) | data[byteOffset + 1]);
+                }
+
+                offset = offset + chunkCount;
             }
 
-            PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
-            if (!parsed.IsSuccess || parsed.Data == null)
-            {
-                return PlcResult<ushort[]>.Fail(parsed.ErrorMessage, parsed.ErrorCode);
-            }
-
-            byte[] data = parsed.Data;
-            int actualWords = data.Length / 2;
-            ushort[] words = new ushort[actualWords];
-
-            for (int i = 0; i < actualWords; i++)
-            {
-                int offset = i * 2;
-                words[i] = (ushort)((data[offset] << 8) | data[offset + 1]);
-            }
-
-            return PlcResult<ushort[]>.Ok(words);
+            return PlcResult<ushort[]>.Ok(allWords);
         }
 
         /// <inheritdoc/>
@@ -1040,21 +1090,48 @@ namespace NWPLC
                 return PlcResult.Fail("Invalid Omron address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            byte targetNode = ResolveTargetNode(addr, slaveId);
-            byte sid = OmronFinsProtocol.NextSid();
-            byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
-            byte[] req = OmronFinsProtocol.BuildWriteWordsCommand(sid, areaCode, (ushort)addr.AddressNumber, values, targetNode, SourceNode);
-
-            PlcResult<byte[]> rawRes = SendAndReceive(req, ResolveUnitOverride(addr, slaveId));
-            if (!rawRes.IsSuccess || rawRes.Data == null)
+            int baseWordAddr = GetFinsWordAddress(addr);
+            if (baseWordAddr < 0 || baseWordAddr + values.Length - 1 > ushort.MaxValue)
             {
-                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                return PlcResult.Fail("Requested word range exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
             }
 
-            PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
-            if (!parsed.IsSuccess)
+            byte targetNode = ResolveTargetNode(addr, slaveId);
+            byte? unitOverride = ResolveUnitOverride(addr, slaveId);
+            byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
+
+            int offset = 0;
+            while (offset < values.Length)
             {
-                return PlcResult.Fail(parsed.ErrorMessage, parsed.ErrorCode);
+                int chunkCount = Math.Min(MaxWordChunkSize, values.Length - offset);
+                ushort[] chunkValues;
+                if (offset == 0 && chunkCount == values.Length)
+                {
+                    chunkValues = values;
+                }
+                else
+                {
+                    chunkValues = new ushort[chunkCount];
+                    Array.Copy(values, offset, chunkValues, 0, chunkCount);
+                }
+
+                ushort chunkStart = (ushort)(baseWordAddr + offset);
+                byte sid = OmronFinsProtocol.NextSid();
+                byte[] req = OmronFinsProtocol.BuildWriteWordsCommand(sid, areaCode, chunkStart, chunkValues, targetNode, SourceNode);
+
+                PlcResult<byte[]> rawRes = SendAndReceive(req, unitOverride);
+                if (!rawRes.IsSuccess || rawRes.Data == null)
+                {
+                    return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                }
+
+                PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
+                if (!parsed.IsSuccess)
+                {
+                    return PlcResult.Fail(parsed.ErrorMessage, parsed.ErrorCode);
+                }
+
+                offset = offset + chunkCount;
             }
 
             return PlcResult.Ok("Successfully wrote " + values.Length + " words to " + address);
@@ -1078,21 +1155,48 @@ namespace NWPLC
                 return PlcResult.Fail("Invalid Omron address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            byte targetNode = ResolveTargetNode(addr, slaveId);
-            byte sid = OmronFinsProtocol.NextSid();
-            byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
-            byte[] req = OmronFinsProtocol.BuildWriteWordsCommand(sid, areaCode, (ushort)addr.AddressNumber, values, targetNode, SourceNode);
-
-            PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, ResolveUnitOverride(addr, slaveId)).ConfigureAwait(false);
-            if (!rawRes.IsSuccess || rawRes.Data == null)
+            int baseWordAddr = GetFinsWordAddress(addr);
+            if (baseWordAddr < 0 || baseWordAddr + values.Length - 1 > ushort.MaxValue)
             {
-                return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                return PlcResult.Fail("Requested word range exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
             }
 
-            PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
-            if (!parsed.IsSuccess)
+            byte targetNode = ResolveTargetNode(addr, slaveId);
+            byte? unitOverride = ResolveUnitOverride(addr, slaveId);
+            byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: false);
+
+            int offset = 0;
+            while (offset < values.Length)
             {
-                return PlcResult.Fail(parsed.ErrorMessage, parsed.ErrorCode);
+                int chunkCount = Math.Min(MaxWordChunkSize, values.Length - offset);
+                ushort[] chunkValues;
+                if (offset == 0 && chunkCount == values.Length)
+                {
+                    chunkValues = values;
+                }
+                else
+                {
+                    chunkValues = new ushort[chunkCount];
+                    Array.Copy(values, offset, chunkValues, 0, chunkCount);
+                }
+
+                ushort chunkStart = (ushort)(baseWordAddr + offset);
+                byte sid = OmronFinsProtocol.NextSid();
+                byte[] req = OmronFinsProtocol.BuildWriteWordsCommand(sid, areaCode, chunkStart, chunkValues, targetNode, SourceNode);
+
+                PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, unitOverride).ConfigureAwait(false);
+                if (!rawRes.IsSuccess || rawRes.Data == null)
+                {
+                    return PlcResult.Fail(rawRes.ErrorMessage, rawRes.ErrorCode);
+                }
+
+                PlcResult<byte[]> parsed = OmronFinsProtocol.ParseFinsResponse(rawRes.Data);
+                if (!parsed.IsSuccess)
+                {
+                    return PlcResult.Fail(parsed.ErrorMessage, parsed.ErrorCode);
+                }
+
+                offset = offset + chunkCount;
             }
 
             return PlcResult.Ok("Successfully wrote async " + values.Length + " words to " + address);
@@ -1120,10 +1224,16 @@ namespace NWPLC
                 return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
+            int wordAddr = GetFinsWordAddress(addr);
+            if (wordAddr < 0 || wordAddr > ushort.MaxValue)
+            {
+                return PlcResult<bool[]>.Fail("Requested bit address exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
+            }
+
             byte targetNode = ResolveTargetNode(addr, slaveId);
             byte sid = OmronFinsProtocol.NextSid();
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: true);
-            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, (byte)addr.BitIndex, quantity, targetNode, SourceNode);
+            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)wordAddr, (byte)addr.BitIndex, quantity, targetNode, SourceNode);
 
             PlcResult<byte[]> rawRes = SendAndReceive(req, ResolveUnitOverride(addr, slaveId));
             if (!rawRes.IsSuccess || rawRes.Data == null)
@@ -1163,10 +1273,16 @@ namespace NWPLC
                 return PlcResult<bool[]>.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
+            int wordAddr = GetFinsWordAddress(addr);
+            if (wordAddr < 0 || wordAddr > ushort.MaxValue)
+            {
+                return PlcResult<bool[]>.Fail("Requested bit address exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
+            }
+
             byte targetNode = ResolveTargetNode(addr, slaveId);
             byte sid = OmronFinsProtocol.NextSid();
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: true);
-            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)addr.AddressNumber, (byte)addr.BitIndex, quantity, targetNode, SourceNode);
+            byte[] req = OmronFinsProtocol.BuildReadCommand(sid, areaCode, (ushort)wordAddr, (byte)addr.BitIndex, quantity, targetNode, SourceNode);
 
             PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, ResolveUnitOverride(addr, slaveId)).ConfigureAwait(false);
             if (!rawRes.IsSuccess || rawRes.Data == null)
@@ -1218,10 +1334,16 @@ namespace NWPLC
                 return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
+            int wordAddr = GetFinsWordAddress(addr);
+            if (wordAddr < 0 || wordAddr > ushort.MaxValue)
+            {
+                return PlcResult.Fail("Requested bit address exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
+            }
+
             byte targetNode = ResolveTargetNode(addr, slaveId);
             byte sid = OmronFinsProtocol.NextSid();
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: true);
-            byte[] req = OmronFinsProtocol.BuildWriteBitsCommand(sid, areaCode, (ushort)addr.AddressNumber, (byte)addr.BitIndex, values, targetNode, SourceNode);
+            byte[] req = OmronFinsProtocol.BuildWriteBitsCommand(sid, areaCode, (ushort)wordAddr, (byte)addr.BitIndex, values, targetNode, SourceNode);
 
             PlcResult<byte[]> rawRes = SendAndReceive(req, ResolveUnitOverride(addr, slaveId));
             if (!rawRes.IsSuccess || rawRes.Data == null)
@@ -1256,10 +1378,16 @@ namespace NWPLC
                 return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
+            int wordAddr = GetFinsWordAddress(addr);
+            if (wordAddr < 0 || wordAddr > ushort.MaxValue)
+            {
+                return PlcResult.Fail("Requested bit address exceeds FINS address space (0..65535).", PlcErrorCode.InvalidAddress);
+            }
+
             byte targetNode = ResolveTargetNode(addr, slaveId);
             byte sid = OmronFinsProtocol.NextSid();
             byte areaCode = OmronFinsProtocol.GetFinsAreaCode(addr.DeviceType, isBit: true);
-            byte[] req = OmronFinsProtocol.BuildWriteBitsCommand(sid, areaCode, (ushort)addr.AddressNumber, (byte)addr.BitIndex, values, targetNode, SourceNode);
+            byte[] req = OmronFinsProtocol.BuildWriteBitsCommand(sid, areaCode, (ushort)wordAddr, (byte)addr.BitIndex, values, targetNode, SourceNode);
 
             PlcResult<byte[]> rawRes = await SendAndReceiveAsync(req, ResolveUnitOverride(addr, slaveId)).ConfigureAwait(false);
             if (!rawRes.IsSuccess || rawRes.Data == null)
