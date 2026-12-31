@@ -1,0 +1,3054 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NWPLC &middot; Documentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="./css/style.css">
+  <script src="./js/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="#introduction">NWPLC</a>
+    <span class="version">v0.8.1</span>
+    <button id="menu" type="button" aria-expanded="false" aria-controls="navigation">Menu</button>
+    <div class="header-links">
+      <a href="https://github.com/ismaillowkey/nwplc">GitHub</a>
+      <a href="https://www.nuget.org/packages/NWPLC">NuGet</a>
+    </div>
+  </header>
+  <div class="layout">
+    <nav id="navigation" aria-label="Documentation">
+      <div class="search-wrap">
+        <input id="filter" type="search" placeholder="Filter docs... (/)" aria-label="Filter documentation links" autocomplete="off">
+      </div>
+      <div class="nav-group">
+        <a href="#introduction">Introduction</a>
+        <a href="#quick-start">Quick Start</a>
+      </div>
+      <details id="address-menu">
+        <summary>Address</summary>
+        <div class="links">
+          <a href="#modbus-tcp">Modbus TCP</a>
+        <a href="#modbus-rtu-tcp">Modbus RTU over TCP</a>
+        <a href="#modbus-rtu">Modbus RTU Serial</a>
+        <a href="#haiwell-tcp">Haiwell TCP</a>
+        <a href="#haiwell-udp">Haiwell UDP</a>
+        <a href="#haiwell-serial">Haiwell Serial RTU</a>
+        <a href="#omron-tcp">Omron FINS TCP</a>
+        <a href="#omron-udp">Omron FINS UDP</a>
+        <a href="#omron-serial">Omron HostLink Serial</a>
+        <a href="#omron-usb">Omron CP USB Direct</a>
+        <a href="#keyence-tcp">Keyence KV TCP</a>
+        <a href="#keyence-udp">Keyence KV UDP</a>
+        <a href="#idec-fc6a">IDEC FC6A TCP</a>
+        <a href="#idec-microsmart">IDEC MicroSmart TCP</a>
+        <a href="#idec-micro">IDEC Micro TCP</a>
+        <a href="#schneider-m221">Schneider M221 TCP</a>
+        <a href="#schneider-m241">Schneider M241 TCP</a>
+        <a href="#schneider-m251">Schneider M251 TCP</a>
+        <a href="#fx3u">Mitsubishi FX3U Ethernet</a>
+        <a href="#fx5u">Mitsubishi FX5U Ethernet</a>
+        <a href="#qj71">Mitsubishi QJ71E71 Ethernet</a>
+        <a href="#melsec-q">Mitsubishi MELSEC-Q Ethernet</a>
+        <a href="#easy-socket">Mitsubishi MELSEC-Q EasySocket</a>
+        <a href="#siemens">Siemens S7-1200 / S7-1500</a>
+        <a href="#delta">Delta DVP Ethernet</a>
+          <h2>Local simulators</h2>
+          <a href="#cx-simulator">Omron CX-Simulator</a>
+        <a href="#haiwell-simulator">HaiwellHappy</a>
+        <a href="#windldr">IDEC WindLDR</a>
+        <a href="#machine-expert">Schneider Machine Expert Basic</a>
+        <a href="#gx2">Mitsubishi GX Simulator 2</a>
+        <a href="#gx3">Mitsubishi GX Simulator 3</a>
+        </div>
+      </details>
+      <details id="servers-menu">
+        <summary>Servers</summary>
+        <div class="links">
+          <a href="#server-modbus-tcp">Modbus TCP</a>
+          <a href="#server-modbus-rtu-tcp">Modbus RTU over TCP</a>
+          <a href="#server-haiwell-tcp">Haiwell TCP</a>
+          <a href="#server-omron-fins-tcp">Omron FINS TCP</a>
+          <a href="#server-fx5u">Mitsubishi FX5U</a>
+          <a href="#server-idec-tcp">IDEC TCP</a>
+          <a href="#server-keyence-kv-tcp">Keyence KV TCP</a>
+          <a href="#server-schneider-m221">Schneider M221</a>
+        </div>
+      </details>
+      <div class="nav-group">
+        <a href="#opc-ua">OPC UA Client</a>
+        <a href="#opc-da">OPC DA Client</a>
+      </div>
+      <div id="filter-empty" class="filter-empty" hidden>
+        <p>No matching pages.</p>
+        <button id="clear-filter" type="button">Clear filter</button>
+      </div>
+    </nav>
+    <main>
+<article id="introduction">
+  <p class="eyebrow">NWPLC &middot; C# library</p>
+  <h1 tabindex="-1">Introduction</h1>
+  <p class="lead">NWPLC connects C# applications to programmable logic controllers (PLCs), local simulators and OPC servers. It provides a common way to read and write values across different PLC brands.</p>
+
+  <h2>What you can build</h2>
+  <p>A production dashboard can read a machine's running state, count completed parts and display a temperature. A test application can write a setpoint to a designated register and read it back to verify the change.</p>
+  <p>Each value has an address and a data type. A running state might be a single Boolean bit, while a part count might occupy one or more registers. The controller program determines where each value lives and whether your application can change it.</p>
+
+  <h2>Choose a connection</h2>
+  <p>Start with the controller model and the protocol configured on it. For example, a Modbus TCP connection needs an IP address, a port and a unit ID. A serial connection needs a COM port, matching communication settings and a station number. The driver handles the protocol while your application uses the same basic sequence to connect, read, write and disconnect.</p>
+  <p>For a local test, you can connect to a supported Windows simulator or run the <a href="#server-modbus-tcp">Modbus TCP Server</a> on your computer. The server example supplies two test points that the Quick Start client can read and update.</p>
+
+  <h2>Find the right address</h2>
+  <p>Open <strong>Address</strong> in the sidebar and select your driver. Each table lists memory areas, example addresses, data types, ranges and access rights. Compare the examples with your PLC project before choosing a point. For example, a Modbus coil and an Omron work relay can both represent a Boolean value, but each driver uses its own address format.</p>
+
+  <h2>Platform support</h2>
+  <p>NWPLC targets .NET Framework 4.7 and 4.7.2, .NET Standard 2.0, and .NET 6, 8 and 10. Local simulator integrations require Windows. <a href="#opc-ua">OPC UA</a> is available on .NET Framework 4.7.2 and .NET 6, 8 and 10. <a href="#opc-da">OPC DA</a> requires Windows and is available on both .NET Framework targets and .NET 6, 8 and 10.</p>
+
+  <h2>Supported protocols</h2>
+  <p>Select a driver or simulator to open its address list and connection example.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Family</th><th scope="col">Drivers</th></tr></thead>
+    <tbody>
+      <tr><td>Modbus</td><td><a href="#modbus-tcp">Modbus TCP</a> &middot; <a href="#modbus-rtu-tcp">Modbus RTU over TCP</a> &middot; <a href="#modbus-rtu">Modbus RTU Serial</a></td></tr>
+      <tr><td>Haiwell</td><td><a href="#haiwell-tcp">Haiwell TCP</a> &middot; <a href="#haiwell-udp">Haiwell UDP</a> &middot; <a href="#haiwell-serial">Haiwell Serial RTU</a></td></tr>
+      <tr><td>Omron</td><td><a href="#omron-tcp">Omron FINS TCP</a> &middot; <a href="#omron-udp">Omron FINS UDP</a> &middot; <a href="#omron-serial">Omron HostLink Serial</a> &middot; <a href="#omron-usb">Omron CP USB Direct</a></td></tr>
+      <tr><td>Keyence</td><td><a href="#keyence-tcp">Keyence KV TCP</a> &middot; <a href="#keyence-udp">Keyence KV UDP</a></td></tr>
+      <tr><td>IDEC</td><td><a href="#idec-fc6a">IDEC FC6A TCP</a> &middot; <a href="#idec-microsmart">IDEC MicroSmart TCP</a> &middot; <a href="#idec-micro">IDEC Micro TCP</a></td></tr>
+      <tr><td>Schneider</td><td><a href="#schneider-m221">Schneider M221 TCP</a> &middot; <a href="#schneider-m241">Schneider M241 TCP</a> &middot; <a href="#schneider-m251">Schneider M251 TCP</a></td></tr>
+      <tr><td>Mitsubishi</td><td><a href="#fx3u">Mitsubishi FX3U Ethernet</a> &middot; <a href="#fx5u">Mitsubishi FX5U Ethernet</a> &middot; <a href="#qj71">Mitsubishi QJ71E71 Ethernet</a> &middot; <a href="#melsec-q">Mitsubishi MELSEC-Q Ethernet</a> &middot; <a href="#easy-socket">Mitsubishi MELSEC-Q EasySocket</a></td></tr>
+      <tr><td>Siemens</td><td><a href="#siemens">Siemens S7-1200 / S7-1500</a></td></tr>
+      <tr><td>Delta</td><td><a href="#delta">Delta DVP Ethernet</a></td></tr>
+      <tr><td>Local simulators</td><td><a href="#cx-simulator">Omron CX-Simulator</a> &middot; <a href="#haiwell-simulator">HaiwellHappy</a> &middot; <a href="#windldr">IDEC WindLDR</a> &middot; <a href="#machine-expert">Schneider Machine Expert Basic</a> &middot; <a href="#gx2">Mitsubishi GX Simulator 2</a> &middot; <a href="#gx3">Mitsubishi GX Simulator 3</a></td></tr>
+    </tbody>
+  </table>
+</div>
+  <a class="next" href="#quick-start">Quick Start &rarr;</a>
+</article>
+
+<article id="quick-start">
+  <p class="eyebrow">NWPLC &middot; C# library</p>
+  <h1 tabindex="-1">Quick Start</h1>
+  <h2>Install NWPLC</h2>
+  <p>Run this command in your .NET project folder. The examples use C# top-level statements.</p>
+  <figure>
+  <figcaption><span>Terminal</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>dotnet add package NWPLC</code></pre>
+</figure>
+  <p>Start the <a href="#server-modbus-tcp">local Modbus TCP server</a> in a separate console. The example below connects to unit 1 on port 1502, reads the first coil and holding register, then writes test values. For another PLC, select its driver under <strong>Address</strong> and use the settings for your device.</p>
+  <h2>Connect, read, write and disconnect</h2>
+  <figure>
+  <figcaption><span>C# &middot; Modbus TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWModbusTcp("127.0.0.1", port: 1502, slaveId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // 0x1 is a coil. 4x1 is a 16-bit holding register.
+    var bit = await plc.ReadBoolAsync("0x1");
+    var word = await plc.ReadInt16Async("4x1");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to 0x1 and 4x1 only in a test project.
+    var setBit = await plc.WriteBoolAsync("0x1", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("4x1", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <p>Check <code>IsSuccess</code> before using <code>Data</code>. A failed operation provides <code>ErrorMessage</code> and <code>ErrorCode</code>. The <code>finally</code> block disconnects even if an operation throws.</p>
+  <h2>Read and write data types</h2>
+  <p>Use the method that matches your variable. The examples below use Modbus TCP addresses. The synchronous methods use the same names without <code>Async</code>.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Value</th><th scope="col">Read</th><th scope="col">Write</th></tr></thead>
+    <tbody>
+      <tr><td>Boolean</td><td><code>plc.ReadBoolAsync("0x1")</code></td><td><code>plc.WriteBoolAsync("0x1", true)</code></td></tr>
+      <tr><td>Int16</td><td><code>plc.ReadInt16Async("4x1")</code></td><td><code>plc.WriteInt16Async("4x1", 123)</code></td></tr>
+      <tr><td>UInt16</td><td><code>plc.ReadUInt16Async("4x1")</code></td><td><code>plc.WriteUInt16Async("4x1", 123)</code></td></tr>
+      <tr><td>Int32</td><td><code>plc.ReadInt32Async("4x1")</code></td><td><code>plc.WriteInt32Async("4x1", 123)</code></td></tr>
+      <tr><td>UInt32</td><td><code>plc.ReadUInt32Async("4x1")</code></td><td><code>plc.WriteUInt32Async("4x1", 123u)</code></td></tr>
+      <tr><td>Int64</td><td><code>plc.ReadInt64Async("4x1")</code></td><td><code>plc.WriteInt64Async("4x1", 123L)</code></td></tr>
+      <tr><td>UInt64</td><td><code>plc.ReadUInt64Async("4x1")</code></td><td><code>plc.WriteUInt64Async("4x1", 123UL)</code></td></tr>
+      <tr><td>Float</td><td><code>plc.ReadFloatAsync("4x1")</code></td><td><code>plc.WriteFloatAsync("4x1", 12.5f)</code></td></tr>
+      <tr><td>Double</td><td><code>plc.ReadDoubleAsync("4x1")</code></td><td><code>plc.WriteDoubleAsync("4x1", 12.5)</code></td></tr>
+      <tr><td>String</td><td><code>plc.ReadStringAsync("4x1", length: 4)</code></td><td><code>plc.WriteStringAsync("4x1", "AB", characterLength: 4, dataFormat: StringDataFormat.OneRegisterIs1Character)</code></td></tr>
+      <tr><td>Int16 array</td><td><code>plc.ReadInt16Async("4x1", quantity: 4)</code></td><td><code>plc.WriteInt16Async("4x1", new short[] { 1, 2, 3, 4 })</code></td></tr>
+    </tbody>
+  </table>
+</div>
+  <p>For arrays, <code>quantity</code> counts values. Four Int32 values occupy eight 16-bit registers. For strings, match the register layout and character length to the PLC. Set <code>ByteOrder</code> to match the device when reading values that span multiple registers.</p>
+  <p>Set <code>plc.AutoReconnect = true</code> to enable recovery on a request after connection loss. A retry can repeat a write.</p>
+  <a class="next" href="#modbus-tcp">Modbus TCP address list &rarr;</a>
+</article>
+
+<article id="modbus-tcp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Modbus TCP</h1>
+  <p class="lead"><code>NWModbusTcp</code></p>
+  <p>The default address base is 1. With ZeroBasedAddressing enabled, use offsets 0&ndash;65535. Use 0x for coils and 4x for holding registers. A bare number selects a holding register. This example connects to the local server in the Servers section.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Coil</td><td><code>0x1</code> <code>00001</code></td><td>Bool</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Discrete input</td><td><code>1x1</code> <code>10001</code></td><td>Bool</td><td>1&ndash;65536</td><td>Read only</td></tr>
+      <tr><td>Input register</td><td><code>3x1</code> <code>30001</code></td><td>Word</td><td>1&ndash;65536</td><td>Read only</td></tr>
+      <tr><td>Holding register</td><td><code>4x1</code> <code>40001</code> <code>100</code></td><td>Word</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Extended register</td><td><code>6x1</code></td><td>Word</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Input register bit</td><td><code>3x10.15</code> <code>3x_Bit 1.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read only</td></tr>
+      <tr><td>Holding register bit</td><td><code>4x1.5</code> <code>4x_Bit 1.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Unit override</td><td><code>2#4x1</code> <code>s=3;4x10</code></td><td>Any</td><td>Unit 0&ndash;255</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Modbus TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWModbusTcp("127.0.0.1", port: 1502, slaveId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // 0x1 is a coil. 4x1 is a 16-bit holding register.
+    var bit = await plc.ReadBoolAsync("0x1");
+    var word = await plc.ReadInt16Async("4x1");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to 0x1 and 4x1 only in a test project.
+    var setBit = await plc.WriteBoolAsync("0x1", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("4x1", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="modbus-rtu-tcp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Modbus RTU over TCP</h1>
+  <p class="lead"><code>NWModbusRTUOverTCP</code></p>
+  <p>Use an RTU gateway that forwards complete RTU frames over TCP. The default address base is 1. With ZeroBasedAddressing enabled, use offsets 0&ndash;65535. Use 0x for coils and 4x for holding registers. A bare number selects a holding register.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Coil</td><td><code>0x1</code> <code>00001</code></td><td>Bool</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Discrete input</td><td><code>1x1</code> <code>10001</code></td><td>Bool</td><td>1&ndash;65536</td><td>Read only</td></tr>
+      <tr><td>Input register</td><td><code>3x1</code> <code>30001</code></td><td>Word</td><td>1&ndash;65536</td><td>Read only</td></tr>
+      <tr><td>Holding register</td><td><code>4x1</code> <code>40001</code> <code>100</code></td><td>Word</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Extended register</td><td><code>6x1</code></td><td>Word</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Input register bit</td><td><code>3x10.15</code> <code>3x_Bit 1.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read only</td></tr>
+      <tr><td>Holding register bit</td><td><code>4x1.5</code> <code>4x_Bit 1.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Unit override</td><td><code>2#4x1</code> <code>s=3;4x10</code></td><td>Any</td><td>Unit 0&ndash;255</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Modbus RTU over TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWModbusRTUOverTCP("192.168.1.10", port: 502, slaveId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // 0x1 is a coil. 4x1 is a 16-bit holding register.
+    var bit = await plc.ReadBoolAsync("0x1");
+    var word = await plc.ReadInt16Async("4x1");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to 0x1 and 4x1 only in a test project.
+    var setBit = await plc.WriteBoolAsync("0x1", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("4x1", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="modbus-rtu">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Modbus RTU Serial</h1>
+  <p class="lead"><code>NWModbusRTU</code></p>
+  <p>Match the serial settings and slave ID to the device. The default address base is 1. With ZeroBasedAddressing enabled, use offsets 0&ndash;65535. Use 0x for coils and 4x for holding registers. A bare number selects a holding register.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Coil</td><td><code>0x1</code> <code>00001</code></td><td>Bool</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Discrete input</td><td><code>1x1</code> <code>10001</code></td><td>Bool</td><td>1&ndash;65536</td><td>Read only</td></tr>
+      <tr><td>Input register</td><td><code>3x1</code> <code>30001</code></td><td>Word</td><td>1&ndash;65536</td><td>Read only</td></tr>
+      <tr><td>Holding register</td><td><code>4x1</code> <code>40001</code> <code>100</code></td><td>Word</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Extended register</td><td><code>6x1</code></td><td>Word</td><td>1&ndash;65536</td><td>Read / write</td></tr>
+      <tr><td>Input register bit</td><td><code>3x10.15</code> <code>3x_Bit 1.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read only</td></tr>
+      <tr><td>Holding register bit</td><td><code>4x1.5</code> <code>4x_Bit 1.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Unit override</td><td><code>2#4x1</code> <code>s=3;4x10</code></td><td>Any</td><td>Unit 0&ndash;255</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Modbus RTU Serial</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWModbusRTU("COM1", baudRate: 9600, slaveId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // 0x1 is a coil. 4x1 is a 16-bit holding register.
+    var bit = await plc.ReadBoolAsync("0x1");
+    var word = await plc.ReadInt16Async("4x1");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to 0x1 and 4x1 only in a test project.
+    var setBit = await plc.WriteBoolAsync("0x1", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("4x1", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="haiwell-tcp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Haiwell TCP</h1>
+  <p class="lead"><code>NWHaiwellTcp</code></p>
+  <p>Use TCV and CCV for current values. X and AI are inputs. Direct Modbus addresses use 1-based numbering.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Digital inputs</td><td><code>X0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Digital outputs</td><td><code>Y0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary relays</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;12287</td><td>Read / write</td></tr>
+      <tr><td>Step relays</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read / write</td></tr>
+      <tr><td>Data registers</td><td><code>V100</code></td><td>Word</td><td>0&ndash;14847</td><td>Read / write</td></tr>
+      <tr><td>Control registers</td><td><code>CR0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read / write</td></tr>
+      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Analog input</td><td><code>AI0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
+      <tr><td>Analog output</td><td><code>AQ0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>V100.5</code> <code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Direct Modbus</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
+      <tr><td>Station override</td><td><code>2#V100</code> <code>s=2;V100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Haiwell TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWHaiwellTcp("192.168.1.10", port: 502, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. V100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("V100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and V100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("V100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="haiwell-udp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Haiwell UDP</h1>
+  <p class="lead"><code>NWHaiwellUdp</code></p>
+  <p>Use TCV and CCV for current values. X and AI are inputs. Direct Modbus addresses use 1-based numbering.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Digital inputs</td><td><code>X0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Digital outputs</td><td><code>Y0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary relays</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;12287</td><td>Read / write</td></tr>
+      <tr><td>Step relays</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read / write</td></tr>
+      <tr><td>Data registers</td><td><code>V100</code></td><td>Word</td><td>0&ndash;14847</td><td>Read / write</td></tr>
+      <tr><td>Control registers</td><td><code>CR0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read / write</td></tr>
+      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Analog input</td><td><code>AI0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
+      <tr><td>Analog output</td><td><code>AQ0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>V100.5</code> <code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Direct Modbus</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
+      <tr><td>Station override</td><td><code>2#V100</code> <code>s=2;V100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Haiwell UDP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWHaiwellUdp("192.168.1.10", port: 502, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. V100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("V100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and V100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("V100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="haiwell-serial">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Haiwell Serial RTU</h1>
+  <p class="lead"><code>NWHaiwellSerial</code></p>
+  <p>Use TCV and CCV for current values. X and AI are inputs. Direct Modbus addresses use 1-based numbering.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Digital inputs</td><td><code>X0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Digital outputs</td><td><code>Y0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary relays</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;12287</td><td>Read / write</td></tr>
+      <tr><td>Step relays</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read / write</td></tr>
+      <tr><td>Data registers</td><td><code>V100</code></td><td>Word</td><td>0&ndash;14847</td><td>Read / write</td></tr>
+      <tr><td>Control registers</td><td><code>CR0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read / write</td></tr>
+      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Analog input</td><td><code>AI0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
+      <tr><td>Analog output</td><td><code>AQ0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>V100.5</code> <code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Direct Modbus</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
+      <tr><td>Station override</td><td><code>2#V100</code> <code>s=2;V100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Haiwell Serial RTU</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWHaiwellSerial("COM1", baudRate: 19200, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. V100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("V100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and V100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("V100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="omron-tcp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Omron FINS TCP</h1>
+  <p class="lead"><code>NWOmronFinsTcp</code></p>
+  <p>Use a channel and bit suffix for Boolean access. Check the memory limits for the selected CPU. The same timer or counter number can refer to a contact or a present value depending on the read method.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data memory</td><td><code>D100</code> <code>DM100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Work relays</td><td><code>W0</code> <code>WR10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Holding relays</td><td><code>H0</code> <code>HR10</code></td><td>Word</td><td>0&ndash;1535</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary area</td><td><code>A0</code> <code>AR10</code></td><td>Word</td><td>0&ndash;959</td><td>By CPU</td></tr>
+      <tr><td>I/O and links</td><td><code>CIO100</code> <code>100</code></td><td>Word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Channel bit</td><td><code>CIO0.00</code> <code>D100.5</code> <code>W0.01</code> <code>H0.15</code> <code>A0.00</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>By area</td></tr>
+      <tr><td>Timer / counter</td><td><code>T0</code> <code>TIM0</code> <code>C0</code> <code>CNT0</code></td><td>Contact / value</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Completion flags</td><td><code>TIM_BIT0</code> <code>CNT_BIT0</code></td><td>Bool</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Node override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By node</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Omron FINS TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWOmronFinsTcp("192.168.1.10", port: 9600);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // W0.00 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("W0.00");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to W0.00 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("W0.00", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="omron-udp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Omron FINS UDP</h1>
+  <p class="lead"><code>NWOmronFinsUdp</code></p>
+  <p>Use a channel and bit suffix for Boolean access. Check the memory limits for the selected CPU. The same timer or counter number can refer to a contact or a present value depending on the read method.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data memory</td><td><code>D100</code> <code>DM100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Work relays</td><td><code>W0</code> <code>WR10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Holding relays</td><td><code>H0</code> <code>HR10</code></td><td>Word</td><td>0&ndash;1535</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary area</td><td><code>A0</code> <code>AR10</code></td><td>Word</td><td>0&ndash;959</td><td>By CPU</td></tr>
+      <tr><td>I/O and links</td><td><code>CIO100</code> <code>100</code></td><td>Word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Channel bit</td><td><code>CIO0.00</code> <code>D100.5</code> <code>W0.01</code> <code>H0.15</code> <code>A0.00</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>By area</td></tr>
+      <tr><td>Timer / counter</td><td><code>T0</code> <code>TIM0</code> <code>C0</code> <code>CNT0</code></td><td>Contact / value</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Completion flags</td><td><code>TIM_BIT0</code> <code>CNT_BIT0</code></td><td>Bool</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Node override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By node</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Omron FINS UDP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWOmronFinsUdp("192.168.1.10", port: 9600, destinationNode: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // W0.00 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("W0.00");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to W0.00 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("W0.00", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="omron-serial">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Omron HostLink Serial</h1>
+  <p class="lead"><code>NWOmronSerial</code></p>
+  <p>Use a channel and bit suffix for Boolean access. Check the memory limits for the selected CPU. The same timer or counter number can refer to a contact or a present value depending on the read method.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data memory</td><td><code>D100</code> <code>DM100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Work relays</td><td><code>W0</code> <code>WR10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Holding relays</td><td><code>H0</code> <code>HR10</code></td><td>Word</td><td>0&ndash;1535</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary area</td><td><code>A0</code> <code>AR10</code></td><td>Word</td><td>0&ndash;959</td><td>By CPU</td></tr>
+      <tr><td>I/O and links</td><td><code>CIO100</code> <code>100</code></td><td>Word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Channel bit</td><td><code>CIO0.00</code> <code>D100.5</code> <code>W0.01</code> <code>H0.15</code> <code>A0.00</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>By area</td></tr>
+      <tr><td>Timer / counter</td><td><code>T0</code> <code>TIM0</code> <code>C0</code> <code>CNT0</code></td><td>Contact / value</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Completion flags</td><td><code>TIM_BIT0</code> <code>CNT_BIT0</code></td><td>Bool</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Node override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By node</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Omron HostLink Serial</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWOmronSerial("COM1", baudRate: 9600, unitNumber: 0);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // W0.00 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("W0.00");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to W0.00 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("W0.00", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="omron-usb">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Omron CP USB Direct</h1>
+  <p class="lead"><code>NWOmronUsb</code></p>
+  <p>Connect the USB device and install its Windows driver. Use a channel and bit suffix for Boolean access. Check the memory limits for the selected CPU. The same timer or counter number can refer to a contact or a present value depending on the read method.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data memory</td><td><code>D100</code> <code>DM100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Work relays</td><td><code>W0</code> <code>WR10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Holding relays</td><td><code>H0</code> <code>HR10</code></td><td>Word</td><td>0&ndash;1535</td><td>Read / write</td></tr>
+      <tr><td>Auxiliary area</td><td><code>A0</code> <code>AR10</code></td><td>Word</td><td>0&ndash;959</td><td>By CPU</td></tr>
+      <tr><td>I/O and links</td><td><code>CIO100</code> <code>100</code></td><td>Word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Channel bit</td><td><code>CIO0.00</code> <code>D100.5</code> <code>W0.01</code> <code>H0.15</code> <code>A0.00</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>By area</td></tr>
+      <tr><td>Timer / counter</td><td><code>T0</code> <code>TIM0</code> <code>C0</code> <code>CNT0</code></td><td>Contact / value</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Completion flags</td><td><code>TIM_BIT0</code> <code>CNT_BIT0</code></td><td>Bool</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Node override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By node</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Omron CP USB Direct</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWOmronUsb();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // W0.00 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("W0.00");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to W0.00 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("W0.00", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="keyence-tcp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Keyence KV TCP</h1>
+  <p class="lead"><code>NWKeyenceTcp</code></p>
+  <p>Use the KV Host Link port configured on the PLC. Check relay numbering and available memory for the CPU model.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Relays</td><td><code>R000</code> <code>MR100</code> <code>LR100</code></td><td>Bool</td><td>0&ndash;99915</td><td>Read / write</td></tr>
+      <tr><td>Control relay</td><td><code>CR0</code></td><td>Bool</td><td>0&ndash;7915</td><td>By CPU</td></tr>
+      <tr><td>Link / virtual relay</td><td><code>B1A</code> <code>VB0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Data / extended memory</td><td><code>DM100</code> <code>EM100</code></td><td>Word</td><td>0&ndash;65535</td><td>Read / write</td></tr>
+      <tr><td>File register</td><td><code>FM0</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>File bank</td><td><code>ZF0</code></td><td>Word</td><td>0&ndash;131071</td><td>Read / write</td></tr>
+      <tr><td>Link register</td><td><code>W100</code></td><td>Word</td><td>Hexadecimal</td><td>Read / write</td></tr>
+      <tr><td>Temporary memory</td><td><code>TM10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Control memory</td><td><code>CM0</code></td><td>Word</td><td>0&ndash;11999</td><td>By CPU</td></tr>
+      <tr><td>Virtual memory</td><td><code>VM0</code></td><td>Word</td><td>0&ndash;59999</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter status</td><td><code>TS0</code> <code>CS0</code></td><td>Bool</td><td>0&ndash;3999</td><td>Read only</td></tr>
+      <tr><td>Timer / counter value</td><td><code>TC0</code> <code>CC0</code></td><td>Word</td><td>0&ndash;3999</td><td>Read / write</td></tr>
+      <tr><td>High-speed counter</td><td><code>CTH0</code> <code>CTC0</code></td><td>Counter</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Register bit</td><td><code>DM100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Type suffixes</td><td><code>DM100.U</code> <code>DM100.S</code> <code>DM100.D</code> <code>DM100.L</code> <code>DM100.F</code> <code>DM100.DF</code> <code>DM100.H</code></td><td>Typed value</td><td>By type</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Keyence KV TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWKeyenceTcp("192.168.1.10", port: 8501);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // MR0 is a bit. DM100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("MR0");
+    var word = await plc.ReadInt16Async("DM100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to MR0 and DM100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("MR0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("DM100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="keyence-udp">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Keyence KV UDP</h1>
+  <p class="lead"><code>NWKeyenceUdp</code></p>
+  <p>Use the KV Host Link port configured on the PLC. Check relay numbering and available memory for the CPU model.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Relays</td><td><code>R000</code> <code>MR100</code> <code>LR100</code></td><td>Bool</td><td>0&ndash;99915</td><td>Read / write</td></tr>
+      <tr><td>Control relay</td><td><code>CR0</code></td><td>Bool</td><td>0&ndash;7915</td><td>By CPU</td></tr>
+      <tr><td>Link / virtual relay</td><td><code>B1A</code> <code>VB0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Data / extended memory</td><td><code>DM100</code> <code>EM100</code></td><td>Word</td><td>0&ndash;65535</td><td>Read / write</td></tr>
+      <tr><td>File register</td><td><code>FM0</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>File bank</td><td><code>ZF0</code></td><td>Word</td><td>0&ndash;131071</td><td>Read / write</td></tr>
+      <tr><td>Link register</td><td><code>W100</code></td><td>Word</td><td>Hexadecimal</td><td>Read / write</td></tr>
+      <tr><td>Temporary memory</td><td><code>TM10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Control memory</td><td><code>CM0</code></td><td>Word</td><td>0&ndash;11999</td><td>By CPU</td></tr>
+      <tr><td>Virtual memory</td><td><code>VM0</code></td><td>Word</td><td>0&ndash;59999</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter status</td><td><code>TS0</code> <code>CS0</code></td><td>Bool</td><td>0&ndash;3999</td><td>Read only</td></tr>
+      <tr><td>Timer / counter value</td><td><code>TC0</code> <code>CC0</code></td><td>Word</td><td>0&ndash;3999</td><td>Read / write</td></tr>
+      <tr><td>High-speed counter</td><td><code>CTH0</code> <code>CTC0</code></td><td>Counter</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Register bit</td><td><code>DM100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Type suffixes</td><td><code>DM100.U</code> <code>DM100.S</code> <code>DM100.D</code> <code>DM100.L</code> <code>DM100.F</code> <code>DM100.DF</code> <code>DM100.H</code></td><td>Typed value</td><td>By type</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Keyence KV UDP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWKeyenceUdp("192.168.1.10", port: 8501);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // MR0 is a bit. DM100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("MR0");
+    var word = await plc.ReadInt16Async("DM100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to MR0 and DM100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("MR0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("DM100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="idec-fc6a">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">IDEC FC6A TCP</h1>
+  <p class="lead"><code>NWIdecFC6ATcp</code></p>
+  <p>The default port uses Maintenance ASCII. Use TP and CP for presets, TC and CC for current values.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;55999</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Internal relay</td><td><code>M10</code></td><td>Bool</td><td>0&ndash;8000</td><td>Read / write</td></tr>
+      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read only</td></tr>
+      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read / write</td></tr>
+      <tr><td>Shift register</td><td><code>R0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Timer contact / values</td><td><code>T0</code> <code>TP0</code> <code>TC0</code></td><td>Bit / word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Counter contact / values</td><td><code>C0</code> <code>CP0</code> <code>CC0</code></td><td>Bit / word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Station override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; IDEC FC6A TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWIdecFC6ATcp("192.168.1.10", port: 2101, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="idec-microsmart">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">IDEC MicroSmart TCP</h1>
+  <p class="lead"><code>NWIdecMicroSmartTcp</code></p>
+  <p>This driver uses Modbus TCP. Check the register mapping for timer and counter values before writing.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;8199</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Internal relay</td><td><code>M10</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read only</td></tr>
+      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read / write</td></tr>
+      <tr><td>Shift register</td><td><code>R0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Timer contact / values</td><td><code>T0</code> <code>TP0</code> <code>TC0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Counter contact / values</td><td><code>C0</code> <code>CP0</code> <code>CC0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Station override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; IDEC MicroSmart TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWIdecMicroSmartTcp("192.168.1.10", port: 502, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="idec-micro">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">IDEC Micro TCP</h1>
+  <p class="lead"><code>NWIdecMicroTcp</code></p>
+  <p>This driver uses Modbus TCP. Check the register mapping for timer and counter values before writing.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;999</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Internal relay</td><td><code>M10</code></td><td>Bool</td><td>0&ndash;999</td><td>Read / write</td></tr>
+      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read only</td></tr>
+      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read / write</td></tr>
+      <tr><td>Shift register</td><td><code>R0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Timer contact / values</td><td><code>T0</code> <code>TP0</code> <code>TC0</code></td><td>Bit / word</td><td>0&ndash;99</td><td>Read / write</td></tr>
+      <tr><td>Counter contact / values</td><td><code>C0</code> <code>CP0</code> <code>CC0</code></td><td>Bit / word</td><td>0&ndash;99</td><td>Read / write</td></tr>
+      <tr><td>Station override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; IDEC Micro TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWIdecMicroTcp("192.168.1.10", port: 502, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="schneider-m221">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Schneider M221 TCP</h1>
+  <p class="lead"><code>NWSchneiderM221Tcp</code></p>
+  <p>Use ReadBoolAsync for physical I/O. For writes, map an internal %M bit in the PLC program. %I and %Q use module.channel notation. %IX and %QX use byte.bit notation.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Memory bits</td><td><code>%M0</code> <code>%MX0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Memory word</td><td><code>%MW100</code> <code>MW100</code></td><td>Word</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Memory word bit</td><td><code>%MW100:X5</code> <code>%MW100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Double word</td><td><code>%MD10</code></td><td>Int32</td><td>Two words</td><td>Read / write</td></tr>
+      <tr><td>Input word</td><td><code>%IW0</code> <code>%IWS0</code></td><td>Word</td><td>By module</td><td>Read only</td></tr>
+      <tr><td>Output word</td><td><code>%QW0</code> <code>%QWS0</code></td><td>Word</td><td>By module</td><td>Read / write</td></tr>
+      <tr><td>System memory</td><td><code>%S0</code> <code>%SW0</code></td><td>Bit / word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Constant</td><td><code>%KW10</code></td><td>Word</td><td>By CPU</td><td>Read only</td></tr>
+      <tr><td>Grafcet step</td><td><code>%X10</code></td><td>Bool</td><td>By program</td><td>Read only</td></tr>
+      <tr><td>Timer</td><td><code>%TM0.V</code> <code>%TM0.P</code> <code>%TM0.Q</code></td><td>Word / bit</td><td>By program</td><td>By field</td></tr>
+      <tr><td>Modbus areas</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
+      <tr><td>Unit override</td><td><code>2#%MW100</code> <code>s=2;%MW100</code></td><td>Any</td><td>Unit 0&ndash;255</td><td>By area</td></tr>
+      <tr><td>Module inputs / outputs</td><td><code>%I0.0</code> <code>%Q0.1</code></td><td>Bool</td><td>Module and channel 0&ndash;255</td><td>Read only</td></tr>
+      <tr><td>Packed input / output</td><td><code>%IX0.0</code> <code>%QX0.1</code></td><td>Bool</td><td>Byte 0&ndash;8191, bit 0&ndash;7</td><td>Read only</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Schneider M221 TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWSchneiderM221Tcp("192.168.1.10", port: 502, unitId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // %M0 is a bit. %MW100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("%M0");
+    var word = await plc.ReadInt16Async("%MW100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to %M0 and %MW100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("%M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("%MW100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="schneider-m241">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Schneider M241 TCP</h1>
+  <p class="lead"><code>NWSchneiderM241Tcp</code></p>
+  <p>Check the module layout and permissions in the controller project. The % prefix is optional.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Memory bits</td><td><code>%M0</code> <code>%MX0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Memory word</td><td><code>%MW100</code> <code>MW100</code></td><td>Word</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Memory word bit</td><td><code>%MW100:X5</code> <code>%MW100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Double word</td><td><code>%MD10</code></td><td>Int32</td><td>Two words</td><td>Read / write</td></tr>
+      <tr><td>Input word</td><td><code>%IW0</code> <code>%IWS0</code></td><td>Word</td><td>By module</td><td>Read only</td></tr>
+      <tr><td>Output word</td><td><code>%QW0</code> <code>%QWS0</code></td><td>Word</td><td>By module</td><td>Read / write</td></tr>
+      <tr><td>System memory</td><td><code>%S0</code> <code>%SW0</code></td><td>Bit / word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Constant</td><td><code>%KW10</code></td><td>Word</td><td>By CPU</td><td>Read only</td></tr>
+      <tr><td>Grafcet step</td><td><code>%X10</code></td><td>Bool</td><td>By program</td><td>Read only</td></tr>
+      <tr><td>Timer</td><td><code>%TM0.V</code> <code>%TM0.P</code> <code>%TM0.Q</code></td><td>Word / bit</td><td>By program</td><td>By field</td></tr>
+      <tr><td>Modbus areas</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
+      <tr><td>Unit override</td><td><code>2#%MW100</code> <code>s=2;%MW100</code></td><td>Any</td><td>Unit 0&ndash;255</td><td>By area</td></tr>
+      <tr><td>Discrete input</td><td><code>%I0.0</code> <code>%IX0.0</code></td><td>Bool</td><td>By module</td><td>Read only</td></tr>
+      <tr><td>Discrete output</td><td><code>%Q0.0</code> <code>%QX0.0</code></td><td>Bool</td><td>By module</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Schneider M241 TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWSchneiderM241Tcp("192.168.1.10", port: 502, unitId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // %M0 is a bit. %MW100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("%M0");
+    var word = await plc.ReadInt16Async("%MW100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to %M0 and %MW100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("%M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("%MW100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="schneider-m251">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Schneider M251 TCP</h1>
+  <p class="lead"><code>NWSchneiderM251Tcp</code></p>
+  <p>Check the module layout and permissions in the controller project. The % prefix is optional.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Memory bits</td><td><code>%M0</code> <code>%MX0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Memory word</td><td><code>%MW100</code> <code>MW100</code></td><td>Word</td><td>By CPU</td><td>Read / write</td></tr>
+      <tr><td>Memory word bit</td><td><code>%MW100:X5</code> <code>%MW100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Double word</td><td><code>%MD10</code></td><td>Int32</td><td>Two words</td><td>Read / write</td></tr>
+      <tr><td>Input word</td><td><code>%IW0</code> <code>%IWS0</code></td><td>Word</td><td>By module</td><td>Read only</td></tr>
+      <tr><td>Output word</td><td><code>%QW0</code> <code>%QWS0</code></td><td>Word</td><td>By module</td><td>Read / write</td></tr>
+      <tr><td>System memory</td><td><code>%S0</code> <code>%SW0</code></td><td>Bit / word</td><td>By CPU</td><td>By CPU</td></tr>
+      <tr><td>Constant</td><td><code>%KW10</code></td><td>Word</td><td>By CPU</td><td>Read only</td></tr>
+      <tr><td>Grafcet step</td><td><code>%X10</code></td><td>Bool</td><td>By program</td><td>Read only</td></tr>
+      <tr><td>Timer</td><td><code>%TM0.V</code> <code>%TM0.P</code> <code>%TM0.Q</code></td><td>Word / bit</td><td>By program</td><td>By field</td></tr>
+      <tr><td>Modbus areas</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
+      <tr><td>Unit override</td><td><code>2#%MW100</code> <code>s=2;%MW100</code></td><td>Any</td><td>Unit 0&ndash;255</td><td>By area</td></tr>
+      <tr><td>Discrete input</td><td><code>%I0.0</code> <code>%IX0.0</code></td><td>Bool</td><td>By module</td><td>Read only</td></tr>
+      <tr><td>Discrete output</td><td><code>%Q0.0</code> <code>%QX0.0</code></td><td>Bool</td><td>By module</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Schneider M251 TCP</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWSchneiderM251Tcp("192.168.1.10", port: 502, unitId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // %M0 is a bit. %MW100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("%M0");
+    var word = await plc.ReadInt16Async("%MW100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to %M0 and %MW100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("%M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("%MW100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="fx3u">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Mitsubishi FX3U Ethernet</h1>
+  <p class="lead"><code>NWMitsubishiFX3UEthernet</code></p>
+  <p>The 1E driver uses octal X and Y addresses. CV200 through CV255 select the long counter area.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Inputs / outputs</td><td><code>X10</code> <code>Y10</code></td><td>Bool</td><td>0&ndash;377 octal</td><td>By CPU</td></tr>
+      <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;7999</td><td>Read / write</td></tr>
+      <tr><td>Special relay</td><td><code>SM8000</code></td><td>Bool</td><td>8000&ndash;8511</td><td>By CPU</td></tr>
+      <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;4095</td><td>Read / write</td></tr>
+      <tr><td>Timer contact / value</td><td><code>T0</code> <code>TV0</code> <code>TN0</code></td><td>Bit / word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Counter contact</td><td><code>C0</code></td><td>Bool</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CV0</code></td><td>Word</td><td>0&ndash;199</td><td>Read / write</td></tr>
+      <tr><td>Long counter</td><td><code>CV200</code></td><td>Int32</td><td>200&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;7999</td><td>Read / write</td></tr>
+      <tr><td>Special register</td><td><code>SD8000</code></td><td>Word</td><td>8000&ndash;8511</td><td>By CPU</td></tr>
+      <tr><td>Extension register</td><td><code>R100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code> <code>SD8000.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi FX3U Ethernet</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWMitsubishiFX3UEthernet("192.168.1.10", port: 5000);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="fx5u">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Mitsubishi FX5U Ethernet</h1>
+  <p class="lead"><code>NWMitsubishiFX5UEthernet</code></p>
+  <p>The 3E driver uses octal X and Y addresses and hexadecimal link addresses. Check the CPU device allocation before using a range.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Inputs / outputs</td><td><code>X10</code> <code>Y10</code></td><td>Bool</td><td>0&ndash;1777 octal</td><td>By CPU</td></tr>
+      <tr><td>Internal / latch / annunciator</td><td><code>M0</code> <code>L0</code> <code>F0</code></td><td>Bool</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;4095</td><td>Read / write</td></tr>
+      <tr><td>Special relay</td><td><code>SM400</code></td><td>Bool</td><td>0&ndash;9999</td><td>By CPU</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;7999</td><td>Read / write</td></tr>
+      <tr><td>Special data</td><td><code>SD1000</code></td><td>Word</td><td>0&ndash;11999</td><td>By CPU</td></tr>
+      <tr><td>File register</td><td><code>R100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Link relays</td><td><code>B1F</code> <code>SB1F</code></td><td>Bool</td><td>0&ndash;7FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Link registers</td><td><code>W1F0</code> <code>SW0</code></td><td>Word</td><td>0&ndash;7FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Timer / retentive timer</td><td><code>TS0</code> <code>TC0</code> <code>TN0</code> <code>SS0</code> <code>SC0</code> <code>SN0</code></td><td>Bit / word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Counter / long counter</td><td><code>CS0</code> <code>CC0</code> <code>CN0</code> <code>LCS0</code> <code>LCC0</code> <code>LCN0</code></td><td>Bit / value</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code> <code>W1F0.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi FX5U Ethernet</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWMitsubishiFX5UEthernet("192.168.1.10", port: 5007);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="qj71">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Mitsubishi QJ71E71 Ethernet</h1>
+  <p class="lead"><code>NWMitsubishiQJ71E71Ethernet</code></p>
+  <p>Use hexadecimal numbering for X, Y, DX, DY, B, W, SB and SW. The motion register # area requires the appropriate CPU selection.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O and direct I/O</td><td><code>X1F</code> <code>Y1F</code> <code>DX0</code> <code>DY0</code></td><td>Bool</td><td>0&ndash;1FFF hex</td><td>By CPU</td></tr>
+      <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;61439</td><td>Read / write</td></tr>
+      <tr><td>Latch / annunciator / edge</td><td><code>L0</code> <code>F0</code> <code>V0</code></td><td>Bool</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;8191</td><td>Read / write</td></tr>
+      <tr><td>Special relay / register</td><td><code>SM400</code> <code>SD0</code></td><td>Bit / word</td><td>0&ndash;2047</td><td>By CPU</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;4212735</td><td>Read / write</td></tr>
+      <tr><td>File register</td><td><code>R100</code></td><td>Word</td><td>0&ndash;3132767</td><td>Read / write</td></tr>
+      <tr><td>Serial file register</td><td><code>ZR1000</code></td><td>Word</td><td>0&ndash;1042431</td><td>Read / write</td></tr>
+      <tr><td>Link relay / register</td><td><code>B1F</code> <code>W1F0</code></td><td>Bit / word</td><td>0&ndash;1FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Special link</td><td><code>SB0</code> <code>SW0</code></td><td>Bit / word</td><td>0&ndash;7FF hex</td><td>By CPU</td></tr>
+      <tr><td>Timer contact / value</td><td><code>TS0</code> <code>TC0</code> <code>TN0</code></td><td>Bit / word</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Retentive timer / counter contacts</td><td><code>SS0</code> <code>SC0</code> <code>CS0</code> <code>CC0</code></td><td>Bool</td><td>0&ndash;25471</td><td>Read / write</td></tr>
+      <tr><td>Retentive timer value</td><td><code>SN0</code></td><td>Word</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CN0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Index register</td><td><code>Z0</code></td><td>Word</td><td>0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Motion register</td><td><code>#100</code> <code>#10.3</code></td><td>Word / bit</td><td>0&ndash;65535</td><td>By CPU</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi QJ71E71 Ethernet</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWMitsubishiQJ71E71Ethernet("192.168.1.10", port: 5000);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="melsec-q">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Mitsubishi MELSEC-Q Ethernet</h1>
+  <p class="lead"><code>NWMitsubishiMelsecQ</code></p>
+  <p>Use hexadecimal numbering for X, Y, DX, DY, B, W, SB and SW. The motion register # area requires the appropriate CPU selection.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O and direct I/O</td><td><code>X1F</code> <code>Y1F</code> <code>DX0</code> <code>DY0</code></td><td>Bool</td><td>0&ndash;1FFF hex</td><td>By CPU</td></tr>
+      <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;61439</td><td>Read / write</td></tr>
+      <tr><td>Latch / annunciator / edge</td><td><code>L0</code> <code>F0</code> <code>V0</code></td><td>Bool</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;8191</td><td>Read / write</td></tr>
+      <tr><td>Special relay / register</td><td><code>SM400</code> <code>SD0</code></td><td>Bit / word</td><td>0&ndash;2047</td><td>By CPU</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;4212735</td><td>Read / write</td></tr>
+      <tr><td>File register</td><td><code>R100</code></td><td>Word</td><td>0&ndash;3132767</td><td>Read / write</td></tr>
+      <tr><td>Serial file register</td><td><code>ZR1000</code></td><td>Word</td><td>0&ndash;1042431</td><td>Read / write</td></tr>
+      <tr><td>Link relay / register</td><td><code>B1F</code> <code>W1F0</code></td><td>Bit / word</td><td>0&ndash;1FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Special link</td><td><code>SB0</code> <code>SW0</code></td><td>Bit / word</td><td>0&ndash;7FF hex</td><td>By CPU</td></tr>
+      <tr><td>Timer contact / value</td><td><code>TS0</code> <code>TC0</code> <code>TN0</code></td><td>Bit / word</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Retentive timer / counter contacts</td><td><code>SS0</code> <code>SC0</code> <code>CS0</code> <code>CC0</code></td><td>Bool</td><td>0&ndash;25471</td><td>Read / write</td></tr>
+      <tr><td>Retentive timer value</td><td><code>SN0</code></td><td>Word</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CN0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Index register</td><td><code>Z0</code></td><td>Word</td><td>0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Motion register</td><td><code>#100</code> <code>#10.3</code></td><td>Word / bit</td><td>0&ndash;65535</td><td>By CPU</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi MELSEC-Q Ethernet</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWMitsubishiMelsecQ("192.168.1.10", port: 5000);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="easy-socket">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Mitsubishi MELSEC-Q EasySocket</h1>
+  <p class="lead"><code>NWMitsubishiEasySocket</code></p>
+  <p>Use hexadecimal numbering for X, Y, DX, DY, B, W, SB and SW. The motion register # area requires the appropriate CPU selection. Set useUdp to true for UDP.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O and direct I/O</td><td><code>X1F</code> <code>Y1F</code> <code>DX0</code> <code>DY0</code></td><td>Bool</td><td>0&ndash;1FFF hex</td><td>By CPU</td></tr>
+      <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;61439</td><td>Read / write</td></tr>
+      <tr><td>Latch / annunciator / edge</td><td><code>L0</code> <code>F0</code> <code>V0</code></td><td>Bool</td><td>0&ndash;32767</td><td>Read / write</td></tr>
+      <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;8191</td><td>Read / write</td></tr>
+      <tr><td>Special relay / register</td><td><code>SM400</code> <code>SD0</code></td><td>Bit / word</td><td>0&ndash;2047</td><td>By CPU</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;4212735</td><td>Read / write</td></tr>
+      <tr><td>File register</td><td><code>R100</code></td><td>Word</td><td>0&ndash;3132767</td><td>Read / write</td></tr>
+      <tr><td>Serial file register</td><td><code>ZR1000</code></td><td>Word</td><td>0&ndash;1042431</td><td>Read / write</td></tr>
+      <tr><td>Link relay / register</td><td><code>B1F</code> <code>W1F0</code></td><td>Bit / word</td><td>0&ndash;1FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Special link</td><td><code>SB0</code> <code>SW0</code></td><td>Bit / word</td><td>0&ndash;7FF hex</td><td>By CPU</td></tr>
+      <tr><td>Timer contact / value</td><td><code>TS0</code> <code>TC0</code> <code>TN0</code></td><td>Bit / word</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Retentive timer / counter contacts</td><td><code>SS0</code> <code>SC0</code> <code>CS0</code> <code>CC0</code></td><td>Bool</td><td>0&ndash;25471</td><td>Read / write</td></tr>
+      <tr><td>Retentive timer value</td><td><code>SN0</code></td><td>Word</td><td>0&ndash;2047</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CN0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Index register</td><td><code>Z0</code></td><td>Word</td><td>0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Motion register</td><td><code>#100</code> <code>#10.3</code></td><td>Word / bit</td><td>0&ndash;65535</td><td>By CPU</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi MELSEC-Q EasySocket</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWMitsubishiEasySocket("192.168.1.10", port: 5007);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="siemens">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Siemens S7-1200 / S7-1500</h1>
+  <p class="lead"><code>NWSiemensS7Tcp</code></p>
+  <p>Enable PUT/GET access and use non-optimized data blocks. DB numbers run from 1 to 65535. The parser accepts byte offsets up to 2097151. The PLC project determines the actual size.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Flags</td><td><code>M0.0</code> <code>M10.3</code></td><td>Bool</td><td>Bit 0&ndash;7</td><td>Read / write</td></tr>
+      <tr><td>Flag memory</td><td><code>MB0</code> <code>MW100</code> <code>MD200</code> <code>ML300</code></td><td>8 / 16 / 32 / 64 bits</td><td>Byte offset</td><td>Read / write</td></tr>
+      <tr><td>Inputs</td><td><code>I0.0</code> <code>IB0</code> <code>IW0</code> <code>ID0</code> <code>IL0</code></td><td>Bit / bytes</td><td>Byte offset</td><td>Read only</td></tr>
+      <tr><td>Outputs</td><td><code>Q0.0</code> <code>QB0</code> <code>QW0</code> <code>QD0</code> <code>QL0</code></td><td>Bit / bytes</td><td>Byte offset</td><td>Read / write</td></tr>
+      <tr><td>Data block bit</td><td><code>DB1.DBX10.2</code></td><td>Bool</td><td>Bit 0&ndash;7</td><td>Read / write</td></tr>
+      <tr><td>Data block values</td><td><code>DB1.DBB0</code> <code>DB1.DBW6</code> <code>DB1.DBD8</code> <code>DB1.DBL12</code></td><td>8 / 16 / 32 / 64 bits</td><td>Byte offset</td><td>Read / write</td></tr>
+      <tr><td>S7 STRING</td><td><code>DB1.DBB20</code></td><td>String</td><td>Declared capacity</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Siemens S7-1200 / S7-1500</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWSiemensS7Tcp("192.168.1.10", port: 102, rack: 0, slot: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0.0 is a bit. MW100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0.0");
+    var word = await plc.ReadInt16Async("MW100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0.0 and MW100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0.0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("MW100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="delta">
+  <p class="eyebrow">Address / PLC client</p>
+  <h1 tabindex="-1">Delta DVP Ethernet</h1>
+  <p class="lead"><code>NWDeltaDVPEthernet</code></p>
+  <p>X and Y use octal numbering. Use a 32-bit read for counter values C200 through C255.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Digital input</td><td><code>X10</code></td><td>Bool</td><td>0&ndash;377 octal</td><td>Read only</td></tr>
+      <tr><td>Digital output</td><td><code>Y10</code></td><td>Bool</td><td>0&ndash;377 octal</td><td>Read / write</td></tr>
+      <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;4095</td><td>Read / write</td></tr>
+      <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
+      <tr><td>Timer</td><td><code>T0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Counter</td><td><code>C0</code></td><td>Bit / word</td><td>0&ndash;199</td><td>Read / write</td></tr>
+      <tr><td>32-bit counter</td><td><code>C200</code> <code>C_32Bit200</code></td><td>Int32</td><td>200&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;11999</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Station override</td><td><code>2#D100</code> <code>s=2;D100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Delta DVP Ethernet</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWDeltaDVPEthernet("192.168.1.10", port: 502, stationId: 1);
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="cx-simulator">
+  <p class="eyebrow">Address / Local simulator</p>
+  <h1 tabindex="-1">Omron CX-Simulator</h1>
+  <p class="lead"><code>NetToCXSim.Core.OmronSimulatorEngine</code></p>
+  <p>Start the local Windows simulator and load a project before connecting. Use the addresses allocated in that project.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O, work and holding</td><td><code>CIO0</code> <code>W0</code> <code>H0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Data memory</td><td><code>D100</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Channel bit</td><td><code>CIO0.00</code> <code>W0.01</code> <code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter contact</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;4095</td><td>Read / write</td></tr>
+      <tr><td>Present value</td><td><code>TIM0</code> <code>CNT0</code></td><td>Word</td><td>0&ndash;4095</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Omron CX-Simulator</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NetToCXSim.Core.OmronSimulatorEngine();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // W0.00 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("W0.00");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to W0.00 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("W0.00", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="haiwell-simulator">
+  <p class="eyebrow">Address / Local simulator</p>
+  <h1 tabindex="-1">HaiwellHappy</h1>
+  <p class="lead"><code>NetToHaiwellHappy.Core.HaiwellSimulatorEngine</code></p>
+  <p>Start the local Windows simulator and load a project before connecting. Use the addresses allocated in that project.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O</td><td><code>X0</code> <code>Y0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Relays</td><td><code>M0</code> <code>T0</code> <code>C0</code> <code>SM0</code> <code>S0</code> <code>LM0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Analog memory</td><td><code>AI0</code> <code>AQ0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Registers</td><td><code>V10</code> <code>TV0</code> <code>CV0</code> <code>SV0</code> <code>LV0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>V10.3</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Raw memory</td><td><code>33280</code></td><td>Word</td><td>0&ndash;65535</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; HaiwellHappy</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NetToHaiwellHappy.Core.HaiwellSimulatorEngine();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. V10 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("V10");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and V10 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("V10", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="windldr">
+  <p class="eyebrow">Address / Local simulator</p>
+  <h1 tabindex="-1">IDEC WindLDR</h1>
+  <p class="lead"><code>NWIdecWindLdrSimulator</code></p>
+  <p>Start the local Windows simulator and load a project before connecting. Use the addresses allocated in that project.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O</td><td><code>I0</code> <code>X0</code> <code>Q0</code> <code>Y0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Relays</td><td><code>M0</code> <code>R0</code> <code>L0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Registers</td><td><code>D100</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Presets / current values</td><td><code>TP0</code> <code>TC0</code> <code>CP0</code> <code>CC0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; IDEC WindLDR</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWIdecWindLdrSimulator();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="machine-expert">
+  <p class="eyebrow">Address / Local simulator</p>
+  <h1 tabindex="-1">Schneider Machine Expert Basic</h1>
+  <p class="lead"><code>NWMachineExpertBasicSimulator</code></p>
+  <p>Start the local Windows simulator and load a project before connecting. Use the addresses allocated in that project. The simulator accepts an optional % prefix. Its physical I/O syntax uses module 0.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>Input / output</td><td><code>%I0.0</code> <code>%Q0.1</code></td><td>Bool</td><td>Channel 0&ndash;39</td><td>Read / write</td></tr>
+      <tr><td>Memory bit</td><td><code>%M0</code> <code>M10</code></td><td>Bool</td><td>0&ndash;65535</td><td>Read / write</td></tr>
+      <tr><td>Memory word</td><td><code>%MW10</code> <code>MW100</code></td><td>Word</td><td>0&ndash;65535</td><td>Read / write</td></tr>
+      <tr><td>Memory word bit</td><td><code>%MW10:X3</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Schneider Machine Expert Basic</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NWMachineExpertBasicSimulator();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // %M0 is a bit. %MW10 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("%M0");
+    var word = await plc.ReadInt16Async("%MW10");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to %M0 and %MW10 only in a test project.
+    var setBit = await plc.WriteBoolAsync("%M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("%MW10", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="gx2">
+  <p class="eyebrow">Address / Local simulator</p>
+  <h1 tabindex="-1">Mitsubishi GX Simulator 2</h1>
+  <p class="lead"><code>NetToGXSim2.Core.GxSimulatorEngine</code></p>
+  <p>Start the local Windows simulator and load a project before connecting. Use the addresses allocated in that project.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O</td><td><code>X10</code> <code>Y10</code></td><td>Bool</td><td>Octal</td><td>Read / write</td></tr>
+      <tr><td>Internal relays</td><td><code>M0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>File / link registers</td><td><code>R0</code> <code>ZR0</code> <code>W0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Special registers</td><td><code>SD0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Relays</td><td><code>PY0</code> <code>PM0</code> <code>SM0</code> <code>PSM0</code> <code>S0</code> <code>B0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter contacts</td><td><code>TI0</code> <code>TS0</code> <code>T0</code> <code>TO0</code> <code>TC0</code> <code>CI0</code> <code>CS0</code> <code>C0</code> <code>CO0</code> <code>CC0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter values</td><td><code>TN0</code> <code>CN0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi GX Simulator 2</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NetToGXSim2.Core.GxSimulatorEngine();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="gx3">
+  <p class="eyebrow">Address / Local simulator</p>
+  <h1 tabindex="-1">Mitsubishi GX Simulator 3</h1>
+  <p class="lead"><code>NetToGXSim3.Core.GxSimulatorEngine</code></p>
+  <p>Start the local Windows simulator and load a project before connecting. Use the addresses allocated in that project.</p>
+  <h2>Supported addresses</h2>
+  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
+    <tbody>
+      <tr><td>I/O</td><td><code>X10</code> <code>Y10</code></td><td>Bool</td><td>Octal</td><td>Read / write</td></tr>
+      <tr><td>Internal relays</td><td><code>M0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>File / link registers</td><td><code>R0</code> <code>ZR0</code> <code>W0</code></td><td>Word</td><td>By project</td><td>Read / write</td></tr>
+      <tr><td>Latch / annunciator</td><td><code>L0</code> <code>F0</code></td><td>Bool</td><td>By project</td><td>Read / write</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Connect, read and write</h2>
+  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi GX Simulator 3</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var plc = new NetToGXSim3.Core.GxSimulatorEngine();
+plc.AutoReconnect = false;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+
+try
+{
+    // M0 is a bit. D100 is a 16-bit word.
+    var bit = await plc.ReadBoolAsync("M0");
+    var word = await plc.ReadInt16Async("D100");
+    if (bit.IsSuccess)
+        Console.WriteLine(bit.Data);
+    else
+        Console.WriteLine(bit.ErrorMessage);
+
+    if (word.IsSuccess)
+        Console.WriteLine(word.Data);
+    else
+        Console.WriteLine(word.ErrorMessage);
+
+    // Write to M0 and D100 only in a test project.
+    var setBit = await plc.WriteBoolAsync("M0", true);
+    if (!setBit.IsSuccess)
+        Console.WriteLine(setBit.ErrorMessage);
+
+    var setWord = await plc.WriteInt16Async("D100", 123);
+    if (!setWord.IsSuccess)
+        Console.WriteLine(setWord.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <a class="next" href="#quick-start">Back to Quick Start</a>
+</article>
+
+<article id="server-modbus-tcp">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Modbus TCP Server</h1>
+  <p class="lead"><code>NWModbusTCPServer</code> &middot; Default port <code>502</code></p>
+  <p>Multi-slave Modbus TCP server (unit IDs 1&ndash;247). Each slave has 65,536 coils, discrete inputs, holding registers and input registers. Server memory uses 0-based offsets; default client notation starts at 1.</p>
+  <h2>Run locally</h2>
+  <p>Run this in a separate console before starting the <a href="#quick-start">Quick Start client</a>. The client reads <code>False</code> and <code>42</code>, then writes <code>True</code> and <code>123</code>.</p>
+  <figure>
+  <figcaption><span>C# &middot; Modbus TCP Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var server = new NWModbusTCPServer("127.0.0.1", port: 1502, slaveCount: 1);
+// Offset 0 is coil 0x1 and holding register 4x1 on a 1-based client.
+if (!server.WriteCoil(slaveId: 1, address: 0, value: false) ||
+    !server.WriteHoldingRegister(slaveId: 1, address: 0, value: 42))
+{
+    Console.WriteLine("Could not initialize slave 1.");
+    return;
+}
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+try
+{
+    Console.WriteLine("Run the client, then press Enter.");
+    Console.ReadLine();
+    Console.WriteLine(server.ReadCoil(slaveId: 1, address: 0));
+    Console.WriteLine(server.ReadHoldingRegister(slaveId: 1, address: 0));
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <p>Manage slaves with <code>AddSlave</code>, <code>RemoveSlave</code>, <code>GetSlave</code>, <code>GetAllSlaves</code> and <code>SetSlaveActive</code>. Available events: <code>ServerStateChanged</code>, <code>ClientConnected</code>, <code>ClientDisconnected</code>, <code>RequestReceived</code> and <code>PointChanged</code>.</p>
+  <a class="next" href="#server-modbus-rtu-tcp">Modbus RTU over TCP &rarr;</a>
+</article>
+
+<article id="server-modbus-rtu-tcp">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Modbus RTU over TCP Server</h1>
+  <p class="lead"><code>NWPLC.PlcLibServer.Modbus.NWModbusRTUOverTCPServer</code> &middot; Default port <code>502</code></p>
+  <p>Serves raw Modbus RTU frames (with CRC-16, no MBAP header) over TCP. Slave memory is 0-based with the same layout as <code>NWModbusTCPServer</code>. Supports FC <code>01</code>, <code>02</code>, <code>03</code>, <code>04</code>, <code>05</code>, <code>06</code>, <code>0F</code> and <code>10</code>.</p>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; Modbus RTU over TCP Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC.PlcLibServer.Modbus;
+
+using var server = new NWModbusRTUOverTCPServer("127.0.0.1", port: 1502, slaveCount: 1);
+server.WriteCoil(slaveId: 1, address: 0, value: false);
+server.WriteHoldingRegister(slaveId: 1, address: 0, value: 42);
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+try
+{
+    Console.WriteLine("Connect with NWModbusRTUOverTCP, then press Enter.");
+    Console.ReadLine();
+    Console.WriteLine(server.ReadCoil(slaveId: 1, address: 0));
+    Console.WriteLine(server.ReadHoldingRegister(slaveId: 1, address: 0));
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <p>Available events: <code>ClientConnected</code>, <code>ClientDisconnected</code> and <code>RequestReceived</code>. Slave management methods match <code>NWModbusTCPServer</code>.</p>
+  <a class="next" href="#server-haiwell-tcp">Haiwell TCP &rarr;</a>
+</article>
+
+<article id="server-haiwell-tcp">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Haiwell TCP Server</h1>
+  <p class="lead"><code>NWHaiwellTCPServer</code> &middot; Default port <code>502</code></p>
+  <p>Multi-slave Modbus TCP server preconfigured with 0-based addressing and the Haiwell address table.</p>
+  <h2>Memory map (0-based offsets)</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Type</th><th scope="col">Offset range</th><th scope="col">Modbus access</th></tr></thead>
+    <tbody>
+      <tr><td><code>X</code></td><td>Bit</td><td>0&ndash;1023</td><td>1x (read only)</td></tr>
+      <tr><td><code>Y</code></td><td>Bit</td><td>1536&ndash;2559</td><td>0x</td></tr>
+      <tr><td><code>M</code></td><td>Bit</td><td>3072&ndash;15359</td><td>0x</td></tr>
+      <tr><td><code>T</code></td><td>Bit</td><td>15360&ndash;16383</td><td>0x</td></tr>
+      <tr><td><code>C</code></td><td>Bit</td><td>16384&ndash;16639</td><td>0x</td></tr>
+      <tr><td><code>SM</code></td><td>Bit</td><td>16896&ndash;17111</td><td>0x</td></tr>
+      <tr><td><code>S</code></td><td>Bit</td><td>28672&ndash;30719</td><td>0x</td></tr>
+      <tr><td><code>CR</code></td><td>Word</td><td>0&ndash;255</td><td>4x</td></tr>
+      <tr><td><code>AI</code></td><td>Word</td><td>0&ndash;255</td><td>3x (read only)</td></tr>
+      <tr><td><code>AQ</code></td><td>Word</td><td>256&ndash;511</td><td>4x</td></tr>
+      <tr><td><code>V</code></td><td>Word</td><td>512&ndash;15359</td><td>4x</td></tr>
+      <tr><td><code>TV</code></td><td>Word</td><td>15360&ndash;16383</td><td>4x</td></tr>
+      <tr><td><code>CV</code></td><td>Word</td><td>16384&ndash;16639</td><td>4x</td></tr>
+      <tr><td><code>SV</code></td><td>Word</td><td>17408&ndash;18308</td><td>4x</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; Haiwell TCP Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var server = new NWHaiwellTCPServer("127.0.0.1", port: 502, slaveCount: 1);
+server.WriteCoil(slaveId: 1, address: 3072, value: true);      // M0
+server.WriteHoldingRegister(slaveId: 1, address: 512, value: 42); // V0
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+try
+{
+    Console.WriteLine("Connect with NWHaiwellTcp, then press Enter.");
+    Console.ReadLine();
+    var m0 = server.InnerServer.ReadBool("M0");
+    var v0 = server.InnerServer.ReadInt16("V0");
+    if (m0.IsSuccess) Console.WriteLine(m0.Data);
+    if (v0.IsSuccess) Console.WriteLine(v0.Data);
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <p>Use <code>server.InnerServer</code> for typed reads and writes by native Haiwell address (<code>X0</code>, <code>M0</code>, <code>V0</code>, <code>TV0</code>, etc.).</p>
+  <a class="next" href="#server-omron-fins-tcp">Omron FINS TCP &rarr;</a>
+</article>
+
+<article id="server-omron-fins-tcp">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Omron FINS TCP Server</h1>
+  <p class="lead"><code>NWOmronFinsTcpServer</code> &middot; Default port <code>9600</code></p>
+  <p>Answers FINS/TCP node handshake, Memory Area Read (<code>0101</code>), Memory Area Write (<code>0102</code>) and Controller Data Read (<code>0501</code>). Default <code>ServerNode</code> is <code>1</code> and <code>ByteOrder</code> is <code>CDAB</code>.</p>
+  <h2>Memory areas</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Range</th><th scope="col">FINS codes (word / bit)</th></tr></thead>
+    <tbody>
+      <tr><td><code>DM</code> (<code>D</code>)</td><td>0&ndash;32767</td><td><code>0x82</code> / <code>0x02</code></td></tr>
+      <tr><td><code>CIO</code></td><td>0&ndash;6143</td><td><code>0xB0</code> / <code>0x30</code></td></tr>
+      <tr><td><code>WR</code> (<code>W</code>)</td><td>0&ndash;511</td><td><code>0xB1</code> / <code>0x31</code></td></tr>
+      <tr><td><code>HR</code> (<code>H</code>)</td><td>0&ndash;511</td><td><code>0xB2</code> / <code>0x32</code></td></tr>
+      <tr><td><code>AR</code> (<code>A</code>)</td><td>0&ndash;959</td><td><code>0xB3</code> / <code>0x33</code></td></tr>
+      <tr><td><code>TIM</code> (<code>T</code>)</td><td>0&ndash;4095</td><td><code>0x89</code> / <code>0x09</code></td></tr>
+      <tr><td><code>CNT</code> (<code>C</code>)</td><td>0&ndash;4095</td><td><code>0x89</code> / <code>0x09</code> (+<code>0x8000</code>)</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; Omron FINS TCP Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var server = new NWOmronFinsTcpServer("127.0.0.1", port: 9600, serverNode: 1);
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+server.WriteBool("W0.00", true);
+server.WriteInt16("D100", 123);
+try
+{
+    Console.WriteLine("Connect with NWOmronFinsTcp, then press Enter.");
+    Console.ReadLine();
+    var w0 = server.ReadBool("W0.00");
+    var d100 = server.ReadInt16("D100");
+    if (w0.IsSuccess) Console.WriteLine(w0.Data);
+    if (d100.IsSuccess) Console.WriteLine(d100.Data);
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <p><code>DM</code>, <code>CIO</code>, <code>WR</code>, <code>HR</code> and <code>AR</code> share one backing word array per area, so writing a word updates its bits and vice versa. Direct array access is exposed via <code>server.Devices</code>.</p>
+  <a class="next" href="#server-fx5u">Mitsubishi FX5U &rarr;</a>
+</article>
+
+<article id="server-fx5u">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Mitsubishi FX5U Server</h1>
+  <p class="lead"><code>NWMitsubishiFX5UEthernetServer</code> &middot; Default port <code>5007</code></p>
+  <p>MC Protocol 3E binary server. Listens on TCP by default; set <code>IsUDP = true</code> before <code>Start()</code> to switch to UDP.</p>
+  <h2>Main device areas</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Device</th><th scope="col">Type</th><th scope="col">Code</th><th scope="col">Max index</th></tr></thead>
+    <tbody>
+      <tr><td><code>X</code>, <code>Y</code></td><td>Bit</td><td><code>0x9C</code>, <code>0x9D</code></td><td>1023</td></tr>
+      <tr><td><code>M</code>, <code>L</code>, <code>F</code></td><td>Bit</td><td><code>0x90</code>, <code>0x92</code>, <code>0x93</code></td><td>32767</td></tr>
+      <tr><td><code>B</code>, <code>SB</code></td><td>Bit</td><td><code>0xA0</code>, <code>0xA1</code></td><td>32767</td></tr>
+      <tr><td><code>SM</code></td><td>Bit</td><td><code>0x91</code></td><td>9999</td></tr>
+      <tr><td><code>S</code></td><td>Bit</td><td><code>0x98</code></td><td>4095</td></tr>
+      <tr><td><code>D</code></td><td>Word</td><td><code>0xA8</code></td><td>7999</td></tr>
+      <tr><td><code>R</code>, <code>W</code>, <code>SW</code></td><td>Word</td><td><code>0xAF</code>, <code>0xB4</code>, <code>0xB5</code></td><td>32767</td></tr>
+      <tr><td><code>SD</code></td><td>Word</td><td><code>0xA9</code></td><td>11999</td></tr>
+      <tr><td><code>TS</code>/<code>TC</code>/<code>TN</code>, <code>CS</code>/<code>CC</code>/<code>CN</code></td><td>Bit / word</td><td><code>0xC0</code>&ndash;<code>0xC5</code></td><td>1023</td></tr>
+      <tr><td><code>Z</code></td><td>Word</td><td><code>0xCC</code></td><td>19</td></tr>
+    </tbody>
+  </table>
+</div>
+  <p>Also allocates <code>SS</code>/<code>SC</code>/<code>SN</code>, <code>LCS</code>/<code>LCC</code>/<code>LCN</code> (0&ndash;1023) and <code>LZ</code> (0&ndash;1).</p>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; Mitsubishi FX5U Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var server = new NWMitsubishiFX5UEthernetServer("127.0.0.1", port: 5007);
+server.IsUDP = false;
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+server.WriteBool("M0", true);
+server.Devices.TryWriteWords(0xA8, 100, new ushort[] { 1234 }); // D100
+try
+{
+    Console.WriteLine("Connect with NWMitsubishiFX5UEthernet, then press Enter.");
+    Console.ReadLine();
+    var d100 = server.ReadInt16("D100");
+    if (d100.IsSuccess) Console.WriteLine(d100.Data);
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <a class="next" href="#server-idec-tcp">IDEC TCP &rarr;</a>
+</article>
+
+<article id="server-idec-tcp">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">IDEC TCP Server</h1>
+  <p class="lead"><code>NWIdecTcpServer</code> &middot; Default port <code>2101</code></p>
+  <p>Protocol follows the port number: <code>502</code> speaks Modbus TCP; any other port speaks IDEC Maintenance ASCII (default <code>2101</code>). Switch enforced address limits via <code>server.Devices.Model</code> (<code>FC6A</code>, <code>MicroSmart</code> or <code>Micro</code>).</p>
+  <h2>Memory limits by model</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Type</th><th scope="col">FC6A</th><th scope="col">MicroSmart</th><th scope="col">Micro</th></tr></thead>
+    <tbody>
+      <tr><td><code>X</code>, <code>Y</code>, <code>R</code></td><td>Bit</td><td>8191</td><td>8191</td><td>8191</td></tr>
+      <tr><td><code>M</code></td><td>Bit</td><td>8000</td><td>2047</td><td>999</td></tr>
+      <tr><td><code>T</code> (contact / value)</td><td>Bit / word</td><td>1023</td><td>255</td><td>99</td></tr>
+      <tr><td><code>C</code> (contact / value)</td><td>Bit / word</td><td>511</td><td>255</td><td>99</td></tr>
+      <tr><td><code>D</code></td><td>Word</td><td>55999</td><td>8199</td><td>999</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; IDEC TCP Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+using NWPLC.PlcLib.Idec;
+using NWPLC.PlcLibServer.Idec;
+
+using var server = new NWIdecTcpServer("127.0.0.1", port: 2101);
+server.Devices.Model = IdecPlcModel.FC6A;
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+server.Devices.TryWriteWords(IdecServerArea.DataRegisterD, 100, new ushort[] { 1234 });
+try
+{
+    Console.WriteLine("Connect with NWIdecFC6ATcp, then press Enter.");
+    Console.ReadLine();
+    var d100 = server.ReadInt16("D100");
+    if (d100.IsSuccess) Console.WriteLine(d100.Data);
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <p><code>TP</code>/<code>TC</code> share one timer word area (<code>TimerWordT</code>), and <code>CP</code>/<code>CC</code> share one counter word area (<code>CounterWordC</code>).</p>
+  <a class="next" href="#server-keyence-kv-tcp">Keyence KV TCP &rarr;</a>
+</article>
+
+<article id="server-keyence-kv-tcp">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Keyence KV TCP Server</h1>
+  <p class="lead"><code>NWKeyenceKVTCPServer</code> &middot; Default port <code>8501</code></p>
+  <p>Serves the Keyence KV host link TCP protocol with in-memory storage exposed through <code>server.Devices</code>. Relays <code>R</code>, <code>MR</code>, <code>LR</code> and <code>CR</code> use channel.bit numbering (bit 15 is followed by 100).</p>
+  <h2>Memory sizes</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Device</th><th scope="col">Type</th><th scope="col">Allocated points</th></tr></thead>
+    <tbody>
+      <tr><td><code>R</code>, <code>MR</code>, <code>LR</code></td><td>Bit</td><td>16,000 each</td></tr>
+      <tr><td><code>B</code>, <code>VB</code></td><td>Bit</td><td>16,384 each</td></tr>
+      <tr><td><code>CR</code></td><td>Bit</td><td>1,280</td></tr>
+      <tr><td><code>TS</code>, <code>CS</code></td><td>Bit</td><td>4,000 each</td></tr>
+      <tr><td><code>CTH</code>, <code>CTC</code></td><td>Bit</td><td>2 / 4</td></tr>
+      <tr><td><code>DM</code>, <code>EM</code></td><td>Word</td><td>65,536 each</td></tr>
+      <tr><td><code>FM</code></td><td>Word</td><td>32,768</td></tr>
+      <tr><td><code>ZF</code></td><td>Word</td><td>131,072</td></tr>
+      <tr><td><code>W</code></td><td>Word</td><td>16,384</td></tr>
+      <tr><td><code>TM</code>, <code>CM</code></td><td>Word</td><td>512 / 12,000</td></tr>
+      <tr><td><code>VM</code></td><td>Word</td><td>60,000</td></tr>
+      <tr><td><code>TC</code>, <code>CC</code></td><td>Word</td><td>4,000 each</td></tr>
+    </tbody>
+  </table>
+</div>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; Keyence KV TCP Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+using NWPLC.PlcLib.Keyence;
+
+using var server = new NWKeyenceKVTCPServer("127.0.0.1", port: 8501);
+server.Devices.TryWriteBits(KeyenceDeviceType.MR, 0, new bool[] { true });
+server.Devices.TryWriteWords(KeyenceDeviceType.DM, 100, new ushort[] { 1234 });
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+try
+{
+    Console.WriteLine("Connect with NWKeyenceTcp, then press Enter.");
+    Console.ReadLine();
+    if (server.Devices.TryReadWords(KeyenceDeviceType.DM, 100, 1, out var words))
+        Console.WriteLine(words[0]);
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <a class="next" href="#server-schneider-m221">Schneider M221 &rarr;</a>
+</article>
+
+<article id="server-schneider-m221">
+  <p class="eyebrow">Servers</p>
+  <h1 tabindex="-1">Schneider M221 Server</h1>
+  <p class="lead"><code>NWSchneiderM221ServerTcp</code> &middot; Default port <code>502</code></p>
+  <p>Virtual M221 on Unit ID <code>1</code> with 0-based addressing. <code>%M</code> coils and <code>%MW</code> holding registers are mirrored to discrete inputs (FC <code>02</code>) and input registers (FC <code>04</code>). Physical I/O (<code>%I</code>, <code>%Q</code>) uses separate arrays (modules 0&ndash;255, channels 0&ndash;255) and handles Schneider <code>5A/74</code> reads.</p>
+  <h2>Run locally</h2>
+  <figure>
+  <figcaption><span>C# &middot; Schneider M221 Server</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var server = new NWSchneiderM221ServerTcp("127.0.0.1", port: 502);
+server.WriteBool("%I0.0", true);
+server.WriteBool("%M0", true);
+server.WriteWords("%MW10", new ushort[] { 123 });
+
+var started = server.Start();
+if (!started.IsSuccess)
+{
+    Console.WriteLine(started.ErrorMessage);
+    return;
+}
+try
+{
+    Console.WriteLine("Connect with NWSchneiderM221Tcp, then press Enter.");
+    Console.ReadLine();
+    var mw10 = server.ReadWords("%MW10", quantity: 1);
+    if (mw10.IsSuccess) Console.WriteLine(mw10.Data[0]);
+}
+finally
+{
+    server.Stop();
+}</code></pre>
+</figure>
+  <p>Accepts <code>%M</code>, <code>%MW</code>, <code>%MW.bit</code>, <code>%MD</code>, <code>%I</code> and <code>%Q</code> (optional <code>%</code> prefix, module.channel or <code>DDDddd</code>). Rejects station overrides other than Unit ID <code>1</code>.</p>
+  <a class="next" href="#opc-ua">OPC UA Client &rarr;</a>
+</article>
+
+<article id="opc-ua">
+  <p class="eyebrow">OPC clients</p>
+  <h1 tabindex="-1">OPC UA Client</h1>
+  <p class="lead">Connect to an opc.tcp endpoint. Discover its security options and browse for the NodeId of a variable.</p>
+  <p>Available for net472, net6.0, net8.0 and net10.0. This example selects an anonymous, encrypted endpoint. Choose settings supported by your server.</p>
+  <h2>Connect, browse, read and write</h2>
+  <figure>
+  <figcaption><span>C# &middot; OPC UA Client</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+using var discovery = new NWOpcUaClient("opc.tcp://127.0.0.1:4840");
+var endpoints = await discovery.DiscoverAsync();
+if (!endpoints.IsSuccess)
+{
+    Console.WriteLine(endpoints.ErrorMessage);
+    return;
+}
+
+var endpoint = Array.Find(endpoints.Data, item =&gt;
+    item.SecurityMode == "Sign &amp; Encrypt" &amp;&amp;
+    item.SecurityPolicy == "Basic256Sha256" &amp;&amp;
+    item.SupportsAnonymous);
+if (endpoint == null)
+{
+    Console.WriteLine("Choose an endpoint supported by your server.");
+    return;
+}
+
+using var plc = endpoint.CreateClient();
+// Use a thumbprint verified against the server certificate.
+plc.TrustedServerThumbprint = Environment.GetEnvironmentVariable("OPC_UA_SERVER_THUMBPRINT");
+plc.ConnectionOpened += (_, _) =&gt; Console.WriteLine("Connected");
+plc.ConnectionClosed += (_, _) =&gt; Console.WriteLine("Disconnected");
+plc.AutoReconnect = true;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+try
+{
+    var browse = await plc.BrowseAsync();
+    if (browse.IsSuccess)
+    {
+        foreach (var item in browse.Data)
+            Console.WriteLine(item.Name + " " + item.Address);
+    }
+    else
+        Console.WriteLine(browse.ErrorMessage);
+
+    // Replace this NodeId with a writable Int32 test variable.
+    var address = "ns=2;s=Counter";
+    var tag = await plc.ReadTagAsync(address);
+    if (!tag.IsSuccess)
+    {
+        Console.WriteLine(tag.ErrorMessage);
+        return;
+    }
+    if (!tag.Data.IsGood)
+    {
+        Console.WriteLine(tag.Data.Quality);
+        return;
+    }
+
+    var value = await plc.ReadInt32Async(address);
+    if (!value.IsSuccess)
+    {
+        Console.WriteLine(value.ErrorMessage);
+        return;
+    }
+    Console.WriteLine(value.Data);
+    var write = await plc.WriteInt32Async(address, 123);
+    if (!write.IsSuccess)
+        Console.WriteLine(write.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <h2>Addresses and data types</h2>
+  <p>Pass a branch's <code>Address</code> to <code>BrowseAsync</code> to list its children. Use the address of an item marked <code>IsVariable</code> for reads and writes. NodeIds can use numeric (ns=0;i=2258), string (ns=2;s=Counter), GUID (g=) or byte string (b=) identifiers.</p>
+  <p><code>ReadTagAsync</code> returns the native value as <code>Data.Value</code> with quality and timestamps. For a known type, use <code>ReadBoolAsync</code>, <code>ReadInt16Async</code> or <code>ReadInt32Async</code> and read <code>Data</code> directly. Typed reads require good quality and an exact type match.</p>
+  <h2>Monitor a variable</h2>
+  <p>Use this block inside the connected session. The interval is in milliseconds (100&ndash;60000). A successful reconnect restores monitored nodes. A new request triggers recovery after a lost session. Explicit disconnection clears monitors.</p>
+  <figure>
+  <figcaption><span>C# &middot; Subscription</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>// Monitor the selected counter until Enter is pressed.
+var updates = new Progress&lt;OpcTagValue&gt;(tag =&gt;
+{
+    if (tag.IsGood)
+        Console.WriteLine(tag.Value);
+    else
+        Console.WriteLine(tag.Quality);
+});
+var monitor = await plc.SubscribeAsync(address, interval: 500, updates: updates);
+if (!monitor.IsSuccess)
+{
+    Console.WriteLine(monitor.ErrorMessage);
+    return;
+}
+Console.ReadLine();
+var removed = await plc.UnsubscribeAsync(address);
+if (!removed.IsSuccess)
+    Console.WriteLine(removed.ErrorMessage);</code></pre>
+</figure>
+  <p>Connection events run on a worker thread. Dispatch UI updates to the UI thread. For username authentication, set <code>UserName</code> and <code>Password</code> on a compatible endpoint. For certificate login, set <code>UserCertificateFile</code> and <code>PrivateKeyFile</code>.</p>
+  <a class="next" href="#opc-da">OPC DA Client &rarr;</a>
+</article>
+
+<article id="opc-da">
+  <p class="eyebrow">OPC clients</p>
+  <h1 tabindex="-1">OPC DA Client</h1>
+  <p class="lead">On Windows, connect to a registered local COM server by ProgID. Browse for the exact Item ID or obtain it from the server configuration.</p>
+  <p>Available on Windows for net47, net472, net6.0, net8.0 and net10.0. Install the server and use a compatible client architecture.</p>
+  <h2>Connect, browse, read and write</h2>
+  <figure>
+  <figcaption><span>C# &middot; OPC DA Client</span><button type="button" class="copy">Copy</button></figcaption>
+  <pre><code>using System;
+using NWPLC;
+
+foreach (var name in NWOpcDaClient.DiscoverLocalServers())
+    Console.WriteLine(name);
+
+// Use a ProgID from the list above.
+using var plc = new NWOpcDaClient("Your.Server.ProgID");
+plc.AutoReconnect = true;
+var connection = await plc.ConnectAsync();
+if (!connection.IsSuccess)
+{
+    Console.WriteLine(connection.ErrorMessage);
+    return;
+}
+try
+{
+    var browse = await plc.BrowseAsync();
+    if (browse.IsSuccess)
+    {
+        foreach (var item in browse.Data)
+            Console.WriteLine(item.Name + " " + item.Address);
+    }
+    else
+        Console.WriteLine(browse.ErrorMessage);
+
+    // Replace this Item ID with a writable Int32 test variable.
+    var address = "Your.Int32.Item.ID";
+    var tag = await plc.ReadTagAsync(address);
+    if (!tag.IsSuccess)
+    {
+        Console.WriteLine(tag.ErrorMessage);
+        return;
+    }
+    if (!tag.Data.IsGood)
+    {
+        Console.WriteLine(tag.Data.Quality);
+        return;
+    }
+
+    var value = await plc.ReadInt32Async(address);
+    if (!value.IsSuccess)
+    {
+        Console.WriteLine(value.ErrorMessage);
+        return;
+    }
+    Console.WriteLine(value.Data);
+    var write = await plc.WriteInt32Async(address, 123);
+    if (!write.IsSuccess)
+        Console.WriteLine(write.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}</code></pre>
+</figure>
+  <h2>Addresses and data types</h2>
+  <p>Pass a branch's <code>Address</code> to <code>BrowseAsync</code> to list its children. Use the address of an item marked <code>IsVariable</code> for reads and writes. Use the full Item ID returned by the server, including any path.</p>
+  <p><code>ReadTagAsync</code> returns the native value as <code>Data.Value</code> with quality and timestamps. For a known type, use <code>ReadBoolAsync</code>, <code>ReadInt16Async</code> or <code>ReadInt32Async</code> and read <code>Data</code> directly. Typed reads require good quality and an exact type match.</p>
+  <h2>Refresh values</h2>
+  <p>Use <code>ReadTagsAsync(id1, id2)</code> on a timer to poll multiple items. Check each tag's quality and timestamp. The server determines the Item ID format and access rights.</p>
+  <a class="next" href="#introduction">Back to Introduction</a>
+</article>
+    </main>
+    <aside id="toc" aria-label="On this page"></aside>
+  </div>
+</body>
+</html>
