@@ -143,6 +143,11 @@ namespace NWPLC.PlcLib.Schneider
         }
 
         /// <summary>
+        /// Maximum number of 16-bit registers allowed in a single Modbus FC 16 (Write Multiple Registers) request.
+        /// </summary>
+        public const int MaxWriteRegistersPerRequest = 123;
+
+        /// <summary>
         /// Builds a Modbus TCP Write Registers frame: FC 06 (Single) or FC 16 (Multiple).
         /// </summary>
         public static byte[] BuildModbusWriteRegistersFrame(ushort transactionId, byte unitId, ushort startAddress, ushort[] values)
@@ -150,6 +155,13 @@ namespace NWPLC.PlcLib.Schneider
             if (values == null || values.Length == 0)
             {
                 throw new ArgumentException("Values array to write cannot be empty.", nameof(values));
+            }
+            if (values.Length > MaxWriteRegistersPerRequest)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(values),
+                    values.Length,
+                    "Modbus FC 16 supports at most " + MaxWriteRegistersPerRequest + " registers per request.");
             }
 
             if (values.Length == 1)

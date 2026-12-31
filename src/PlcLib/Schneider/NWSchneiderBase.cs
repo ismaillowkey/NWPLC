@@ -13,6 +13,8 @@ namespace NWPLC
     /// </summary>
     public abstract class NWSchneiderBase : PlcClientBase
     {
+        private const int MaxWordChunkSize = 64;
+
         private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
         private readonly object _bitModifyLock = new object();
         private TcpClient? _tcpClient;
@@ -467,42 +469,64 @@ namespace NWPLC
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
-            ushort txId = SchneiderModbusProtocol.NextTransactionId();
             byte fc;
             ushort startAddr;
             SchneiderModbusProtocol.MapAddressToModbus(addr, out fc, out startAddr);
 
-            byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, startAddr, quantity);
-            PlcResult<byte[]> netRes = SendAndReceive(req);
-
-            if (!netRes.IsSuccess || netRes.Data == null)
+            if ((int)startAddr + quantity - 1 > ushort.MaxValue)
             {
-                return PlcResult<ushort[]>.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                return PlcResult<ushort[]>.Fail("Requested word range exceeds Modbus address space (0..65535).", PlcErrorCode.InvalidAddress);
             }
 
-            byte[] resp = netRes.Data;
-            if (resp.Length < 9)
+            ushort[] allWords = new ushort[quantity];
+            int offset = 0;
+            while (offset < quantity)
             {
-                return PlcResult<ushort[]>.Fail("Modbus TCP response frame is too short.", PlcErrorCode.InvalidResponse);
+                int chunkCount = Math.Min(MaxWordChunkSize, quantity - offset);
+                ushort chunkStart = (ushort)(startAddr + offset);
+                ushort txId = SchneiderModbusProtocol.NextTransactionId();
+                byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, chunkStart, (ushort)chunkCount);
+                PlcResult<byte[]> netRes = SendAndReceive(req);
+
+                if (!netRes.IsSuccess || netRes.Data == null)
+                {
+                    return PlcResult<ushort[]>.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                }
+
+                byte[] resp = netRes.Data;
+                if (resp.Length < 9)
+                {
+                    return PlcResult<ushort[]>.Fail("Modbus TCP response frame is too short.", PlcErrorCode.InvalidResponse);
+                }
+
+                if ((resp[7] & 0x80) != 0)
+                {
+                    byte errCode = resp[8];
+                    return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
+                }
+
+                byte byteCount = resp[8];
+                if (resp.Length < 9 + byteCount)
+                {
+                    return PlcResult<ushort[]>.Fail("Modbus TCP word response payload is truncated.", PlcErrorCode.InvalidResponse);
+                }
+
+                int actualWords = byteCount / 2;
+                if (actualWords < chunkCount)
+                {
+                    return PlcResult<ushort[]>.Fail("Modbus TCP response returned fewer words than requested.", PlcErrorCode.InvalidResponse);
+                }
+
+                for (int i = 0; i < chunkCount; i++)
+                {
+                    int byteOffset = 9 + (i * 2);
+                    allWords[offset + i] = (ushort)((resp[byteOffset] << 8) | resp[byteOffset + 1]);
+                }
+
+                offset = offset + chunkCount;
             }
 
-            if ((resp[7] & 0x80) != 0)
-            {
-                byte errCode = resp[8];
-                return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
-            }
-
-            byte byteCount = resp[8];
-            int actualWords = byteCount / 2;
-            ushort[] words = new ushort[actualWords];
-
-            for (int i = 0; i < actualWords; i++)
-            {
-                int offset = 9 + (i * 2);
-                words[i] = (ushort)((resp[offset] << 8) | resp[offset + 1]);
-            }
-
-            return PlcResult<ushort[]>.Ok(words);
+            return PlcResult<ushort[]>.Ok(allWords);
         }
 
         /// <inheritdoc/>
@@ -524,42 +548,64 @@ namespace NWPLC
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
-            ushort txId = SchneiderModbusProtocol.NextTransactionId();
             byte fc;
             ushort startAddr;
             SchneiderModbusProtocol.MapAddressToModbus(addr, out fc, out startAddr);
 
-            byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, startAddr, quantity);
-            PlcResult<byte[]> netRes = await SendAndReceiveAsync(req).ConfigureAwait(false);
-
-            if (!netRes.IsSuccess || netRes.Data == null)
+            if ((int)startAddr + quantity - 1 > ushort.MaxValue)
             {
-                return PlcResult<ushort[]>.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                return PlcResult<ushort[]>.Fail("Requested word range exceeds Modbus address space (0..65535).", PlcErrorCode.InvalidAddress);
             }
 
-            byte[] resp = netRes.Data;
-            if (resp.Length < 9)
+            ushort[] allWords = new ushort[quantity];
+            int offset = 0;
+            while (offset < quantity)
             {
-                return PlcResult<ushort[]>.Fail("Modbus TCP async response frame is too short.", PlcErrorCode.InvalidResponse);
+                int chunkCount = Math.Min(MaxWordChunkSize, quantity - offset);
+                ushort chunkStart = (ushort)(startAddr + offset);
+                ushort txId = SchneiderModbusProtocol.NextTransactionId();
+                byte[] req = SchneiderModbusProtocol.BuildModbusReadFrame(txId, targetUnitId, fc, chunkStart, (ushort)chunkCount);
+                PlcResult<byte[]> netRes = await SendAndReceiveAsync(req).ConfigureAwait(false);
+
+                if (!netRes.IsSuccess || netRes.Data == null)
+                {
+                    return PlcResult<ushort[]>.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                }
+
+                byte[] resp = netRes.Data;
+                if (resp.Length < 9)
+                {
+                    return PlcResult<ushort[]>.Fail("Modbus TCP async response frame is too short.", PlcErrorCode.InvalidResponse);
+                }
+
+                if ((resp[7] & 0x80) != 0)
+                {
+                    byte errCode = resp[8];
+                    return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
+                }
+
+                byte byteCount = resp[8];
+                if (resp.Length < 9 + byteCount)
+                {
+                    return PlcResult<ushort[]>.Fail("Modbus TCP async word response payload is truncated.", PlcErrorCode.InvalidResponse);
+                }
+
+                int actualWords = byteCount / 2;
+                if (actualWords < chunkCount)
+                {
+                    return PlcResult<ushort[]>.Fail("Modbus TCP async response returned fewer words than requested.", PlcErrorCode.InvalidResponse);
+                }
+
+                for (int i = 0; i < chunkCount; i++)
+                {
+                    int byteOffset = 9 + (i * 2);
+                    allWords[offset + i] = (ushort)((resp[byteOffset] << 8) | resp[byteOffset + 1]);
+                }
+
+                offset = offset + chunkCount;
             }
 
-            if ((resp[7] & 0x80) != 0)
-            {
-                byte errCode = resp[8];
-                return PlcResult<ushort[]>.Fail("Schneider PLC returned Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
-            }
-
-            byte byteCount = resp[8];
-            int actualWords = byteCount / 2;
-            ushort[] words = new ushort[actualWords];
-
-            for (int i = 0; i < actualWords; i++)
-            {
-                int offset = 9 + (i * 2);
-                words[i] = (ushort)((resp[offset] << 8) | resp[offset + 1]);
-            }
-
-            return PlcResult<ushort[]>.Ok(words);
+            return PlcResult<ushort[]>.Ok(allWords);
         }
 
         /// <inheritdoc/>
@@ -581,23 +627,47 @@ namespace NWPLC
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
-            ushort txId = SchneiderModbusProtocol.NextTransactionId();
             byte fc;
             ushort startAddr;
             SchneiderModbusProtocol.MapAddressToModbus(addr, out fc, out startAddr);
 
-            byte[] req = SchneiderModbusProtocol.BuildModbusWriteRegistersFrame(txId, targetUnitId, startAddr, values);
-            PlcResult<byte[]> netRes = SendAndReceive(req);
-
-            if (!netRes.IsSuccess || netRes.Data == null)
+            if ((int)startAddr + values.Length - 1 > ushort.MaxValue)
             {
-                return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                return PlcResult.Fail("Requested word range exceeds Modbus address space (0..65535).", PlcErrorCode.InvalidAddress);
             }
 
-            byte[] resp = netRes.Data;
-            if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
+            int offset = 0;
+            while (offset < values.Length)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words: " + resp[8], PlcErrorCode.ProtocolError);
+                int chunkCount = Math.Min(MaxWordChunkSize, values.Length - offset);
+                ushort[] chunkValues;
+                if (offset == 0 && chunkCount == values.Length)
+                {
+                    chunkValues = values;
+                }
+                else
+                {
+                    chunkValues = new ushort[chunkCount];
+                    Array.Copy(values, offset, chunkValues, 0, chunkCount);
+                }
+
+                ushort chunkStart = (ushort)(startAddr + offset);
+                ushort txId = SchneiderModbusProtocol.NextTransactionId();
+                byte[] req = SchneiderModbusProtocol.BuildModbusWriteRegistersFrame(txId, targetUnitId, chunkStart, chunkValues);
+                PlcResult<byte[]> netRes = SendAndReceive(req);
+
+                if (!netRes.IsSuccess || netRes.Data == null)
+                {
+                    return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                }
+
+                byte[] resp = netRes.Data;
+                if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
+                {
+                    return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words: " + resp[8], PlcErrorCode.ProtocolError);
+                }
+
+                offset = offset + chunkCount;
             }
 
             return PlcResult.Ok("Successfully wrote " + values.Length + " words to " + address);
@@ -622,23 +692,47 @@ namespace NWPLC
             }
 
             byte targetUnitId = ResolveTargetStation(addr, slaveId);
-            ushort txId = SchneiderModbusProtocol.NextTransactionId();
             byte fc;
             ushort startAddr;
             SchneiderModbusProtocol.MapAddressToModbus(addr, out fc, out startAddr);
 
-            byte[] req = SchneiderModbusProtocol.BuildModbusWriteRegistersFrame(txId, targetUnitId, startAddr, values);
-            PlcResult<byte[]> netRes = await SendAndReceiveAsync(req).ConfigureAwait(false);
-
-            if (!netRes.IsSuccess || netRes.Data == null)
+            if ((int)startAddr + values.Length - 1 > ushort.MaxValue)
             {
-                return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                return PlcResult.Fail("Requested word range exceeds Modbus address space (0..65535).", PlcErrorCode.InvalidAddress);
             }
 
-            byte[] resp = netRes.Data;
-            if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
+            int offset = 0;
+            while (offset < values.Length)
             {
-                return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words async: " + resp[8], PlcErrorCode.ProtocolError);
+                int chunkCount = Math.Min(MaxWordChunkSize, values.Length - offset);
+                ushort[] chunkValues;
+                if (offset == 0 && chunkCount == values.Length)
+                {
+                    chunkValues = values;
+                }
+                else
+                {
+                    chunkValues = new ushort[chunkCount];
+                    Array.Copy(values, offset, chunkValues, 0, chunkCount);
+                }
+
+                ushort chunkStart = (ushort)(startAddr + offset);
+                ushort txId = SchneiderModbusProtocol.NextTransactionId();
+                byte[] req = SchneiderModbusProtocol.BuildModbusWriteRegistersFrame(txId, targetUnitId, chunkStart, chunkValues);
+                PlcResult<byte[]> netRes = await SendAndReceiveAsync(req).ConfigureAwait(false);
+
+                if (!netRes.IsSuccess || netRes.Data == null)
+                {
+                    return PlcResult.Fail(netRes.ErrorMessage, netRes.ErrorCode);
+                }
+
+                byte[] resp = netRes.Data;
+                if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
+                {
+                    return PlcResult.Fail("Schneider PLC returned Modbus Exception writing words async: " + resp[8], PlcErrorCode.ProtocolError);
+                }
+
+                offset = offset + chunkCount;
             }
 
             return PlcResult.Ok("Successfully wrote async " + values.Length + " words to " + address);
