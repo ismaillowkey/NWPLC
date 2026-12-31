@@ -2,11 +2,11 @@
 
 [NuGet package](https://www.nuget.org/packages/NWPLC) · [GitHub repository](https://github.com/ismaillowkey/nwplc)
 
-> **Breaking changes notice — 0.7.x (current version: 0.7.1)**
+> **Breaking changes notice — 0.7.x (current version: 0.8.1)**
 >
 > Upgrading from 0.6.x or earlier to 0.7.x requires reviewing API naming changes and deprecations. Public protocol client and server entry points now use the `NW` prefix; several legacy class names are marked `[Obsolete]` and remain available for compatibility. Replace deprecated names with the replacement indicated in each obsolete warning and use the current class names listed below. Rebuild and test your application after upgrading; builds that treat obsolete warnings as errors may require these changes before they compile.
 
-**NWPLC** brings together nine PLC and Modbus client families: Modbus, Haiwell, IDEC, Keyence, Schneider, Omron, Mitsubishi, Siemens, and Delta DVP. TCP servers and local simulator integrations are also included.
+**NWPLC** brings together nine PLC and Modbus client families: Modbus, Haiwell, IDEC, Keyence, Schneider, Omron, Mitsubishi, Siemens, and Delta DVP. OPC UA and OPC DA clients, TCP servers, and local simulator integrations are also included.
 
 - **One Standardized Interface (`IPlcClient`)**: Every PLC client shares the exact same read/write method signatures (`ReadBool`, `ReadInt16`, `ReadUInt16`, `ReadInt32`, `ReadUInt32`, `ReadInt64`, `ReadUInt64`, `ReadFloat`, `ReadDouble`, `ReadString`, `ReadWords`, `ReadBytes`, and their `Write*` counterparts).
 - **Synchronous & Asynchronous (`*Async`)**: Full thread-safe support for both blocking and non-blocking operations (`SemaphoreSlim` without deadlock risks).
@@ -14,6 +14,23 @@
 - **Single & Multiple / Batch Operations (`quantity`)**: Read or write a single element or contiguous arrays of values in one request.
 - **Multi-Slave Gateway Support (Optional `slaveId`)**: Defaults to `SlaveId = 1`, and can be overridden per call (`slaveId: 2`) or inline via address prefixes (`"2#4x1"` or `"s=2;4x1"`).
 - **`AutoReconnect = false` by Default**: Safe out-of-the-box for Modbus TCP-to-RTU Gateways (e.g., multi-drop RS-485 power meters) — if one slave device times out or goes offline, the shared TCP socket to the gateway is **not torn down**.
+
+---
+
+## What's New
+
+### v0.8.1
+
+- Added the `NWMachineExpertBasicSimulator` integration for Schneider Machine Expert Basic.
+- Added the `NWSchneiderM221ServerTcp` server for Schneider M221.
+- Added OPC UA and OPC DA clients with native typed read/write and browsing.
+- Fixed OPC UA monitor restoration after reconnect and added connection status events.
+- Updated IDEC error messages and demo code explanations to English.
+
+### v0.7.1
+
+- Added Delta DVP Ethernet and Modbus RTU over TCP drivers.
+- Fixed Haiwell device offsets and function codes.
 
 ---
 
@@ -58,6 +75,9 @@ NWPLC/
 │   │   │   └── S7/                   # NWSiemensS7Tcp
 │   │   ├── Delta/                    # DeltaAddress, DeltaEnums, DeltaModbusProtocol
 │   │   │   └── Ethernet/             # NWDeltaDVPEthernet
+│   │   ├── Opc/                      # NWOpcClientBase, OpcTagValue, OpcBrowseItem
+│   │   │   ├── OpcUa/                # NWOpcUaClient, discovery, connection events, subscriptions
+│   │   │   └── OpcDa/                # NWOpcDaClient, local COM discovery and native item access
 │   │   ├── NetToCXSim.Core/          # IOmronSimulatorEngine, OmronSimulatorEngine (namespace NetToCXSim.Core)
 │   │   ├── NetToHaiwellHappy.Core/   # HaiwellSimulatorEngine (namespace NetToHaiwellHappy.Core)
 │   │   ├── NetToGXSim2.Core/         # GxSimulatorEngine (namespace NetToGXSim2.Core)
@@ -105,6 +125,8 @@ NWPLC/
 | **Mitsubishi MELSEC-Q EasySocket TCP/UDP** | `NWMitsubishiEasySocket` | — | `ABCD` |
 | **Siemens S7-1200/1500 (S7comm)** | `NWSiemensS7Tcp` | `NWSiemens` | `ABCD` |
 | **Delta DVP Ethernet** | `NWDeltaDVPEthernet` | `NWDelta` | `CDAB` |
+| **OPC UA** | `NWOpcUaClient` | None | Native values |
+| **OPC DA (Windows)** | `NWOpcDaClient` | None | Native values |
 
 ---
 
@@ -902,9 +924,188 @@ Supported Delta DVP device areas:
 | `C` | Bit / Word | Decimal | `0..255` | Bit via `ReadBool`/`WriteBool`; `0..199` 16-bit, `200..255` 32-bit (`C_32Bit`) |
 | `D` | Word | Decimal | `0..11999` | Read / Write (`0..4095` at `0x1000+n`, `4096..11999` at `0x8000+n`), bit access `D100.5` |
 
+### 3.10 OPC UA
+
+`NWOpcUaClient` uses `opc.tcp://` endpoints. Both OPC clients inherit `IPlcClient` through `NWOpcClientBase` and `PlcClientBase`; typed `Read*` and `Write*` methods remain available. Access discovery, browsing, tag metadata, and other OPC-specific methods through the concrete client.
+
+| Client | Included target frameworks | Runtime requirement |
+| :--- | :--- | :--- |
+| `NWOpcUaClient` | `net472`, `net6.0`, `net8.0`, `net10.0` | A reachable OPC UA server |
+| `NWOpcDaClient` | `net47`, `net472`, `net6.0`, `net8.0`, `net10.0` | Windows and a registered local OPC DA COM server |
+
+Neither concrete OPC client is included in `netstandard2.0`. OPC UA is also excluded from `net47`.
+
+#### Discovery, connection, and typed access
+
+Discover endpoints and select the server's security policy, security mode, and supported authentication method. `OpcUaEndpoint.CreateClient()` preserves that selection. This example selects a secure endpoint with anonymous authentication; choose a policy and authentication method offered by your server.
+
+```csharp
+using System;
+using NWPLC;
+
+using var discovery = new NWOpcUaClient("opc.tcp://127.0.0.1:4840");
+var endpoints = await discovery.DiscoverAsync();
+if (!endpoints.IsSuccess)
+{
+    Console.WriteLine(endpoints.ErrorMessage);
+    return;
+}
+var selected = Array.Find(endpoints.Data, endpoint =>
+    endpoint.SecurityMode == "Sign & Encrypt" &&
+    endpoint.SecurityPolicy == "Basic256Sha256" && endpoint.SupportsAnonymous);
+if (selected == null)
+{
+    Console.WriteLine("No matching endpoint. Choose a policy and authentication method offered by the server.");
+    return;
+}
+
+using var plc = selected.CreateClient();
+plc.AutoReconnect = true; // Optional; the default is false.
+plc.SessionName = "NWPLC";
+// Set this variable only after independently verifying the server certificate thumbprint.
+// An already trusted server certificate does not need this override.
+plc.TrustedServerThumbprint = Environment.GetEnvironmentVariable("OPC_UA_SERVER_THUMBPRINT");
+
+// Register before connecting to receive the initial connection notification.
+plc.ConnectionOpened += (_, __) => Console.WriteLine("Connected or reconnected");
+plc.ConnectionClosed += (_, __) => Console.WriteLine("Disconnected");
+var connected = await plc.ConnectAsync();
+if (!connected.IsSuccess)
+{
+    Console.WriteLine(connected.ErrorMessage);
+    return;
+}
+try
+{
+    // ns=0;i=2258 is the standard Server CurrentTime node.
+    var tag = await plc.ReadTagAsync("ns=0;i=2258");
+    if (!tag.IsSuccess)
+        Console.WriteLine(tag.ErrorMessage);
+    else if (!tag.Data.IsGood)
+        Console.WriteLine(tag.Data.Quality);
+    else
+        Console.WriteLine(tag.Data.Value);
+
+    // Replace ns=2;s=Counter with an actual Int32 variable found through Browse.
+    var number = await plc.ReadInt32Async("ns=2;s=Counter");
+    if (number.IsSuccess)
+        Console.WriteLine(number.Data); // int, without a cast from object.
+    else
+        Console.WriteLine(number.ErrorMessage);
+
+    // This example requires a writable Int32 variable with the matching NodeId.
+    var written = await plc.WriteInt32Async("ns=2;s=Counter", 123);
+    if (!written.IsSuccess)
+        Console.WriteLine(written.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}
+```
+
+`ConnectionOpened` reports the first successful connection, successful reconnect, or recovery of the current session. `ConnectionClosed` reports a loss detected by keep-alive or a failed request, an explicit disconnect, or disposal of an established connection. Initial connection failure does not raise `ConnectionClosed`. Events run in order on a worker thread; marshal UI changes with WinForms `BeginInvoke` or Avalonia `Dispatcher.UIThread`.
+
+For username authentication, select an endpoint with `SupportsUserName == true` and set `UserName` and `Password` before connecting. Password authentication requires an encrypted channel or encrypted user token. For certificate authentication, select an endpoint with `SupportsCertificate == true` and set `UserCertificateFile`, `PrivateKeyFile` (PEM), and optionally `PrivateKeyPassword`. Choose one authentication method. `UseClientCertificateUri` can use the application URI in the client certificate. Server certificates are validated; verify a certificate independently before trusting its thumbprint.
+
+#### Browse, attributes, and subscriptions
+
+`BrowseAsync()` starts at the Objects folder. Pass a returned branch `Address` to `BrowseAsync(address)` to expand it, and read variables where `IsVariable` is true. `ReadDisplayNameAsync(nodeId)` returns the display name. `ReadAttributesAsync(nodeId)` returns the node's attribute rows.
+
+`ReadTagAsync(nodeId)` returns an `OpcTagValue` with `Address`, native `Value`, `IsGood`, `Quality`, `Timestamp`, `SourceTimestamp`, and `ServerTimestamp`. Check request `IsSuccess` and tag `IsGood`. `ReadTagsAsync(id1, id2)` reads explicit NodeIds and preserves each tag's quality.
+
+Run this subscription example while the client from the connection example remains connected:
+
+```csharp
+// Replace ns=2;s=Counter with the actual NodeId of the variable to monitor.
+var nodeId = "ns=2;s=Counter";
+var updates = new Progress<OpcTagValue>(tag =>
+{
+    if (tag.IsGood)
+        Console.WriteLine(tag.Value);
+    else
+        Console.WriteLine(tag.Quality);
+});
+var monitored = await plc.SubscribeAsync(nodeId, interval: 500, updates: updates);
+if (!monitored.IsSuccess)
+    Console.WriteLine(monitored.ErrorMessage);
+```
+
+Intervals range from `100` to `60000` milliseconds. Keep the client and callback alive while monitoring. Successful registrations are restored when the session reconnects. When monitoring ends, call `UnsubscribeAsync(nodeId)` and check the returned `IsSuccess`. Explicit disconnect or disposal clears registrations; subscribe again after a new manual connection.
+
+#### Native value semantics and reconnect (both OPC clients)
+
+| Read method | Required native type | Type of `result.Data` |
+| :--- | :--- | :--- |
+| `ReadBoolAsync(address)` | Boolean | `bool` |
+| `ReadInt16Async(address)` | Int16 | `short` |
+| `ReadUInt16Async(address)` | UInt16 | `ushort` |
+| `ReadInt32Async(address)` | Int32 | `int` |
+| `ReadUInt32Async(address)` | UInt32 | `uint` |
+| `ReadInt64Async(address)` | Int64 | `long` |
+| `ReadUInt64Async(address)` | UInt64 | `ulong` |
+| `ReadFloatAsync(address)` | Float | `float` |
+| `ReadDoubleAsync(address)` | Double | `double` |
+| `ReadStringAsync(address, length: 100)` | String | `string` |
+
+Use a NodeId for OPC UA and an Item ID for OPC DA. Synchronous methods such as `ReadBool(address)` and `ReadInt32(address)` are also available. Typed reads validate quality and type: `ReadInt32Async` rejects an Int16 value rather than converting it. Generic `ReadTagAsync` exposes the native value through an `object` property. `var` performs compiler type inference, not runtime conversion.
+
+Typed writes, or `WriteValueAsync(address, value)`, require a value matching the server variable's type. `ReadInt32Async(address, quantity: 4)` reads four elements from one native Int32 array; it does not read consecutive NodeIds or Item IDs. Use `ReadTagsAsync` for different addresses.
+
+OPC transports native values, so PLC register byte order, slave IDs, and register string packing do not apply. Compatibility parameters such as string-read `length` do not truncate the native string. The length-aware string-write overload sends the native string without register padding.
+
+For both clients, `AutoReconnect` defaults to `false`. After an explicit connection, setting it to `true` allows a request that fails because of connection loss to reconnect once and retry that same request once. Reads, writes, and browsing use this recovery path. Recovery is request-driven; it does not start a periodic background retry loop. Account for repeated write effects when retrying writes. Explicit `Disconnect` / `DisconnectAsync` stops recovery until the next explicit connection. An idle OPC UA subscription needs a new request to trigger reconnect after session loss.
+
+### 3.11 OPC DA (Windows)
+
+`NWOpcDaClient` uses a local Windows COM server registered under a ProgID. Install and register the server first and use compatible client/server architectures. This client has no remote-host constructor argument. OPC UA security policies, NodeIds, connection events, and subscriptions are not OPC DA APIs in this library; the OPC DA demo refreshes monitored items by polling.
+
+```csharp
+using System;
+using NWPLC;
+
+// Enumerate the OPC DA server ProgIDs registered on this Windows computer.
+var servers = NWOpcDaClient.DiscoverLocalServers();
+foreach (var progId in servers)
+    Console.WriteLine(progId);
+
+// Replace this placeholder with a ProgID returned by discovery or the demo's Scan button.
+using var plc = new NWOpcDaClient("Your.Server.ProgID");
+plc.AutoReconnect = true; // Optional, request-driven recovery; the default is false.
+var connected = await plc.ConnectAsync();
+if (!connected.IsSuccess)
+{
+    Console.WriteLine(connected.ErrorMessage);
+    return;
+}
+try
+{
+    // Replace this placeholder with the exact Item ID of an Int32 item on the server.
+    var itemId = "Your.Int32.Item.ID";
+    var result = await plc.ReadInt32Async(itemId);
+    if (result.IsSuccess)
+        Console.WriteLine(result.Data);
+    else
+        Console.WriteLine(result.ErrorMessage);
+
+    // The same Item ID must identify a writable Int32 item.
+    var written = await plc.WriteInt32Async(itemId, 123);
+    if (!written.IsSuccess)
+        Console.WriteLine(written.ErrorMessage);
+}
+finally
+{
+    await plc.DisconnectAsync();
+}
+```
+
+`NWOpcDaClient` also inherits `IPlcClient`; its native reads and writes follow the table above. `ReadTagAsync(itemId)` returns native `Value`, `IsGood`, `Quality`, and `Timestamp`. Check request success and tag quality. `BrowseAsync()` lists the root, and `BrowseAsync(branch.Address)` expands a branch. Pass returned branch addresses unchanged. If browsing is unsupported, enter an Item ID supplied by the server. Item IDs have no universal PLC prefix format.
+
+Both demos provide **Connect**, **Read**, **Write**, and **Address List** reference tabs with **Copy Code** for OPC UA/DA. OPC DA examples follow the selected ProgID and entered or selected Item ID. Monitor rows provide an address copy button and **Delete Monitor**.
+
 ## 4. Reading and Writing Strings
 
-A string is stored inside 16-bit PLC registers. Three layouts are supported through `StringDataFormat`:
+For register-based PLC protocols, strings are stored inside 16-bit PLC registers. OPC UA and OPC DA use native strings as described above. Three register layouts are supported through `StringDataFormat`:
 
 | `StringDataFormat` | Layout | Example `"AB"` |
 | :--- | :--- | :--- |

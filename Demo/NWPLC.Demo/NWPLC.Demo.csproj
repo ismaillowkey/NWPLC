@@ -6,7 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <Version>0.7.1</Version>
+    <Version>0.8.1</Version>
     <ApplicationIcon>Assets\nwplc.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -20,8 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\DemoShared\OpcClientSession.cs" Link="Controls\OpcClientSession.cs" />
+    <Compile Include="..\DemoShared\OpcUaConnection.cs" Link="Controls\OpcUaConnection.cs" />
     <ProjectReference Include="..\..\src\NWPLC.csproj" />
     <Compile Include="..\DemoShared\ServerReferenceContent.cs" Link="Controls\ServerReferenceContent.cs" />
+    <Compile Include="..\DemoShared\M221DeviceImage.cs" Link="Controls\M221DeviceImage.cs" />
   </ItemGroup>
 
 </Project>

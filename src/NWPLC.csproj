@@ -4,7 +4,7 @@
     <TargetFrameworks>net47;net472;netstandard2.0;net6.0;net8.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <VersionPrefix>0.7.1</VersionPrefix>
+    <VersionPrefix>0.8.1</VersionPrefix>
     <Authors>Ismail Lowkey</Authors>
     <Company>NW</Company>
     <Product>NWPLC</Product>
@@ -22,8 +22,19 @@
     <None Include="..\LICENSE" Pack="true" PackagePath="" />
     <Compile Remove="PlcLib\**\bin\**" />
     <Compile Remove="PlcLib\**\obj\**" />
+    <PackageReference Include="Microsoft.Diagnostics.Runtime" Version="3.1.512801" />
+    <PackageReference Include="System.Reflection.Metadata" Version="9.0.2" />
     <PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net47' Or '$(TargetFramework)' == 'netstandard2.0'">
+    <Compile Remove="PlcLib\Opc\OpcUa\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net47' And '$(TargetFramework)' != 'netstandard2.0'">
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.5.378.182" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <Compile Remove="PlcLib\Opc\OpcDa\**\*.cs" />
+  </ItemGroup>
 </Project>
