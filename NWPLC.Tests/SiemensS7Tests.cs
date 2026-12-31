@@ -31,6 +31,8 @@ namespace NWPLC.Tests
         [InlineData("MB0", SiemensS7Area.Memory, 0, 0, SiemensS7ElementSize.Byte, 1)]
         [InlineData("MW100", SiemensS7Area.Memory, 0, 100, SiemensS7ElementSize.Word, 2)]
         [InlineData("MD200", SiemensS7Area.Memory, 0, 200, SiemensS7ElementSize.DWord, 4)]
+        [InlineData("MF0", SiemensS7Area.Memory, 0, 0, SiemensS7ElementSize.DWord, 4)]
+        [InlineData("mf4000", SiemensS7Area.Memory, 0, 4000, SiemensS7ElementSize.DWord, 4)]
         [InlineData("ML300", SiemensS7Area.Memory, 0, 300, SiemensS7ElementSize.LReal, 8)]
         [InlineData("IB0", SiemensS7Area.Inputs, 0, 0, SiemensS7ElementSize.Byte, 1)]
         [InlineData("IW4", SiemensS7Area.Inputs, 0, 4, SiemensS7ElementSize.Word, 2)]
@@ -72,6 +74,11 @@ namespace NWPLC.Tests
         [InlineData("X0.0")]
         [InlineData("M0.8")]
         [InlineData("MW1.0")]
+        [InlineData("MF1.0")]
+        [InlineData("MF")]
+        [InlineData("IF0")]
+        [InlineData("QF0")]
+        [InlineData("DB1.DBF0")]
         [InlineData("MW")]
         [InlineData("M")]
         [InlineData("DB0.DBW0")]
@@ -88,6 +95,7 @@ namespace NWPLC.Tests
         public void ToString_ReturnsCanonicalForm()
         {
             Assert.Equal("MW100", SiemensS7Address.Parse("mw100").ToString());
+            Assert.Equal("MD200", SiemensS7Address.Parse("s=1;mf200").ToString());
             Assert.Equal("M0.5", SiemensS7Address.Parse("M0.5").ToString());
             Assert.Equal("DB1.DBX10.2", SiemensS7Address.Parse("db1.dbx10.2").ToString());
             Assert.Equal("DB1.DBW6", SiemensS7Address.Parse("DB1.DBW6").ToString());

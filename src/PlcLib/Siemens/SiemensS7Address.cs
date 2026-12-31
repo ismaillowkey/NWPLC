@@ -5,7 +5,7 @@ namespace NWPLC.PlcLib.Siemens
 {
     /// <summary>
     /// Address parser for Siemens S7 absolute addressing (I, Q, M and DB areas).
-    /// Supports M0.0, I0.1, Q0.7, MB0, MW100, MD200, ML300, DB1.DBX0.0, DB1.DBB0,
+    /// Supports M0.0, I0.1, Q0.7, MB0, MW100, MD200, MF200, ML300, DB1.DBX0.0, DB1.DBB0,
     /// DB1.DBW0, DB1.DBD0 and DB1.DBL0. Data Blocks must be non-optimized in TIA Portal.
     /// </summary>
     public class SiemensS7Address
@@ -153,6 +153,12 @@ namespace NWPLC.PlcLib.Siemens
             }
 
             char sizeChar = rest[0];
+            // MF is a Float alias for the same four memory bytes as MD.
+            if (area == SiemensS7Area.Memory && sizeChar == 'F')
+            {
+                sizeChar = 'D';
+            }
+
             if (sizeChar == 'B' || sizeChar == 'W' || sizeChar == 'D' || sizeChar == 'L')
             {
                 SiemensS7ElementSize size = ParseSizeChar(sizeChar, address);
