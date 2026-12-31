@@ -1291,7 +1291,7 @@ namespace NWPLC
                 return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, KeyenceDataFormat.WordUnsigned);
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, GetDefaultWordFormat(parsed));
             PlcResult<string> rawRes = ExecuteCommand(cmd);
             if (!rawRes.IsSuccess)
             {
@@ -1342,7 +1342,7 @@ namespace NWPLC
                 return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, KeyenceDataFormat.WordUnsigned);
+            string cmd = KeyenceHostLinkProtocol.BuildReadCommand(parsed, quantity, GetDefaultWordFormat(parsed));
             PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
             if (!rawRes.IsSuccess)
             {
@@ -1399,7 +1399,7 @@ namespace NWPLC
                 strValues[i] = values[i].ToString(CultureInfo.InvariantCulture);
             }
 
-            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues, KeyenceDataFormat.WordUnsigned);
+            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues, GetDefaultWordFormat(parsed));
             PlcResult<string> rawRes = ExecuteCommand(cmd);
             if (!rawRes.IsSuccess)
             {
@@ -1439,7 +1439,7 @@ namespace NWPLC
                 strValues[i] = values[i].ToString(CultureInfo.InvariantCulture);
             }
 
-            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues, KeyenceDataFormat.WordUnsigned);
+            string cmd = KeyenceHostLinkProtocol.BuildWriteCommand(parsed, strValues, GetDefaultWordFormat(parsed));
             PlcResult<string> rawRes = await ExecuteCommandAsync(cmd).ConfigureAwait(false);
             if (!rawRes.IsSuccess)
             {
@@ -1456,6 +1456,20 @@ namespace NWPLC
         }
 
         #endregion
+
+        private static KeyenceDataFormat GetDefaultWordFormat(KeyenceAddress parsed)
+        {
+            if (parsed.DeviceType == KeyenceDeviceType.TC ||
+                parsed.DeviceType == KeyenceDeviceType.TS ||
+                parsed.DeviceType == KeyenceDeviceType.CC ||
+                parsed.DeviceType == KeyenceDeviceType.CS)
+            {
+                // Keyence Host Link timer/counter current and preset values use 32-bit (.D) format.
+                return KeyenceDataFormat.DWordSigned;
+            }
+
+            return KeyenceDataFormat.WordUnsigned;
+        }
 
         /// <inheritdoc/>
         public override void Dispose()

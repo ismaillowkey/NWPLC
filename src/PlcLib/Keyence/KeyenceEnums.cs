@@ -49,16 +49,22 @@ namespace NWPLC.PlcLib.Keyence
         /// <summary>Virtual Memory (Word/DWord). Range: VM0 - VM59999.</summary>
         VM,
 
-        /// <summary>Timer Status Contact (Bit). Range: TS0 - TS3999.</summary>
+        /// <summary>Timer Contact (Bit). Range: T0 - T3999.</summary>
+        T,
+
+        /// <summary>Counter Contact (Bit). Range: C0 - C3999.</summary>
+        C,
+
+        /// <summary>Timer Preset / Set Value (32-bit Word). Range: TS0 - TS3999.</summary>
         TS,
 
-        /// <summary>Timer Current Value (Word). Range: TC0 - TC3999.</summary>
+        /// <summary>Timer Current Value (32-bit Word). Range: TC0 - TC3999.</summary>
         TC,
 
-        /// <summary>Counter Status Contact (Bit). Range: CS0 - CS3999.</summary>
+        /// <summary>Counter Preset / Set Value (32-bit Word). Range: CS0 - CS3999.</summary>
         CS,
 
-        /// <summary>Counter Current Value (Word). Range: CC0 - CC3999.</summary>
+        /// <summary>Counter Current Value (32-bit Word). Range: CC0 - CC3999.</summary>
         CC,
 
         /// <summary>High-speed Counter Contact (Bit). Range: CTH0 - CTH1.</summary>

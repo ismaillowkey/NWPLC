@@ -252,7 +252,12 @@ namespace NWPLC.PlcLib.Keyence
             if (upper.StartsWith("TS"))
             {
                 int index = ParseDecimalIndex(upper.Substring(2), address);
-                return new KeyenceAddress(address, KeyenceDeviceType.TS, index, "TS" + index.ToString(), true, -1, format);
+                bool isBit = false;
+                if (bitIndex >= 0)
+                {
+                    isBit = true;
+                }
+                return new KeyenceAddress(address, KeyenceDeviceType.TS, index, "TS" + index.ToString("D4", CultureInfo.InvariantCulture), isBit, bitIndex, format);
             }
 
             if (upper.StartsWith("TC"))
@@ -263,13 +268,18 @@ namespace NWPLC.PlcLib.Keyence
                 {
                     isBit = true;
                 }
-                return new KeyenceAddress(address, KeyenceDeviceType.TC, index, "TC" + index.ToString(), isBit, bitIndex, format);
+                return new KeyenceAddress(address, KeyenceDeviceType.TC, index, "TC" + index.ToString("D4", CultureInfo.InvariantCulture), isBit, bitIndex, format);
             }
 
             if (upper.StartsWith("CS"))
             {
                 int index = ParseDecimalIndex(upper.Substring(2), address);
-                return new KeyenceAddress(address, KeyenceDeviceType.CS, index, "CS" + index.ToString(), true, -1, format);
+                bool isBit = false;
+                if (bitIndex >= 0)
+                {
+                    isBit = true;
+                }
+                return new KeyenceAddress(address, KeyenceDeviceType.CS, index, "CS" + index.ToString("D4", CultureInfo.InvariantCulture), isBit, bitIndex, format);
             }
 
             if (upper.StartsWith("CC"))
@@ -280,7 +290,7 @@ namespace NWPLC.PlcLib.Keyence
                 {
                     isBit = true;
                 }
-                return new KeyenceAddress(address, KeyenceDeviceType.CC, index, "CC" + index.ToString(), isBit, bitIndex, format);
+                return new KeyenceAddress(address, KeyenceDeviceType.CC, index, "CC" + index.ToString("D4", CultureInfo.InvariantCulture), isBit, bitIndex, format);
             }
 
             if (upper.StartsWith("W"))
@@ -304,6 +314,18 @@ namespace NWPLC.PlcLib.Keyence
             {
                 int index = ParseDecimalIndex(upper.Substring(1), address);
                 return new KeyenceAddress(address, KeyenceDeviceType.R, index, "R" + index.ToString(), true, -1, format);
+            }
+
+            if (upper.StartsWith("T"))
+            {
+                int index = ParseDecimalIndex(upper.Substring(1), address);
+                return new KeyenceAddress(address, KeyenceDeviceType.T, index, "T" + index.ToString(CultureInfo.InvariantCulture), true, -1, format);
+            }
+
+            if (upper.StartsWith("C"))
+            {
+                int index = ParseDecimalIndex(upper.Substring(1), address);
+                return new KeyenceAddress(address, KeyenceDeviceType.C, index, "C" + index.ToString(CultureInfo.InvariantCulture), true, -1, format);
             }
 
             throw new FormatException(
