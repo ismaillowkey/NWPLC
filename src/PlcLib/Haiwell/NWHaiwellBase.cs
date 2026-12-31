@@ -13,6 +13,10 @@ namespace NWPLC
     /// </summary>
     public abstract class NWHaiwellBase : PlcClientBase
     {
+        // Keep multi-word Modbus requests within 64 registers so byte counts never overflow
+        // and oversized frames do not trigger Modbus exception 0x03 or dropped connections.
+        private const int MaxWordChunkSize = 64;
+
         /// <summary>
         /// Unified synchronization semaphore for both synchronous and asynchronous operations.
         /// </summary>
@@ -896,25 +900,89 @@ namespace NWPLC
                 return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
-            PlcResult<byte[]> rawRes = Read(address, quantity, slaveId);
-            if (!rawRes.IsSuccess)
+            HaiwellAddress parsedAddr;
+            try
             {
-                return PlcResult.Fail<ushort[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            byte[] data = rawRes.Data;
-            if (data == null || data.Length < quantity * 2)
+            if (parsedAddr.ModbusAddress + quantity - 1 > ushort.MaxValue)
             {
-                return PlcResult.Fail<ushort[]>("Insufficient word bytes returned from Haiwell PLC.");
+                return PlcResult.Fail<ushort[]>("Read range exceeds maximum Modbus register address (65535).", PlcErrorCode.InvalidQuantity);
             }
 
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
             ushort[] words = new ushort[quantity];
-            for (int i = 0; i < quantity; i++)
-            {
-                words[i] = (ushort)((data[i * 2] << 8) | data[(i * 2) + 1]);
-            }
 
-            return PlcResult.Ok(words);
+            IoLock.Wait();
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = ConnectCore();
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail<ushort[]>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
+                    }
+                }
+
+                int offset = 0;
+                while (offset < quantity)
+                {
+                    int chunkWords = quantity - offset;
+                    if (chunkWords > MaxWordChunkSize)
+                    {
+                        chunkWords = MaxWordChunkSize;
+                    }
+
+                    ushort chunkAddress = (ushort)(parsedAddr.ModbusAddress + offset);
+                    PlcResult<byte[]> pduRes = SendWriteWithAutoReconnect(
+                        transactionId => HaiwellModbusProtocol.BuildReadRequest(
+                            TransportType,
+                            transactionId,
+                            station,
+                            parsedAddr.ReadFunctionCode,
+                            chunkAddress,
+                            (ushort)chunkWords),
+                        station,
+                        parsedAddr.ReadFunctionCode);
+                    if (!pduRes.IsSuccess || pduRes.Data == null)
+                    {
+                        return PlcResult.Fail<ushort[]>(pduRes.ErrorMessage, pduRes.ErrorCode);
+                    }
+
+                    byte[] pdu = pduRes.Data;
+                    if (pdu.Length < 2)
+                    {
+                        return PlcResult.Fail<ushort[]>("Modbus response PDU is too short.", PlcErrorCode.InvalidResponse);
+                    }
+
+                    byte byteCount = pdu[1];
+                    int expectedBytes = chunkWords * 2;
+                    if (byteCount < expectedBytes || pdu.Length < 2 + expectedBytes)
+                    {
+                        return PlcResult.Fail<ushort[]>("Insufficient word bytes returned from Haiwell PLC.", PlcErrorCode.InvalidResponse);
+                    }
+
+                    for (int i = 0; i < chunkWords; i++)
+                    {
+                        int byteIdx = 2 + (i * 2);
+                        words[offset + i] = (ushort)((pdu[byteIdx] << 8) | pdu[byteIdx + 1]);
+                    }
+
+                    offset = offset + chunkWords;
+                }
+
+                return PlcResult.Ok(words);
+            }
+            finally
+            {
+                IoLock.Release();
+            }
         }
 
         /// <inheritdoc/>
@@ -925,25 +993,89 @@ namespace NWPLC
                 return PlcResult.Fail<ushort[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
-            PlcResult<byte[]> rawRes = await ReadAsync(address, quantity, slaveId).ConfigureAwait(false);
-            if (!rawRes.IsSuccess)
+            HaiwellAddress parsedAddr;
+            try
             {
-                return PlcResult.Fail<ushort[]>(rawRes.ErrorMessage, rawRes.ErrorCode);
+                parsedAddr = HaiwellAddress.Parse(address, SlaveId);
+            }
+            catch (Exception ex)
+            {
+                return PlcResult.Fail<ushort[]>("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
-            byte[] data = rawRes.Data;
-            if (data == null || data.Length < quantity * 2)
+            if (parsedAddr.ModbusAddress + quantity - 1 > ushort.MaxValue)
             {
-                return PlcResult.Fail<ushort[]>("Insufficient word bytes returned from Haiwell PLC.");
+                return PlcResult.Fail<ushort[]>("Read range exceeds maximum Modbus register address (65535).", PlcErrorCode.InvalidQuantity);
             }
 
+            byte station = ResolveEffectiveStation(parsedAddr, slaveId);
             ushort[] words = new ushort[quantity];
-            for (int i = 0; i < quantity; i++)
-            {
-                words[i] = (ushort)((data[i * 2] << 8) | data[(i * 2) + 1]);
-            }
 
-            return PlcResult.Ok(words);
+            await IoLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!IsConnected && AutoReconnect)
+                {
+                    PlcResult reconn = await ConnectCoreAsync().ConfigureAwait(false);
+                    if (!reconn.IsSuccess)
+                    {
+                        return PlcResult.Fail<ushort[]>("Auto-reconnect failed: " + reconn.ErrorMessage, reconn.ErrorCode);
+                    }
+                }
+
+                int offset = 0;
+                while (offset < quantity)
+                {
+                    int chunkWords = quantity - offset;
+                    if (chunkWords > MaxWordChunkSize)
+                    {
+                        chunkWords = MaxWordChunkSize;
+                    }
+
+                    ushort chunkAddress = (ushort)(parsedAddr.ModbusAddress + offset);
+                    PlcResult<byte[]> pduRes = await SendWriteWithAutoReconnectAsync(
+                        transactionId => HaiwellModbusProtocol.BuildReadRequest(
+                            TransportType,
+                            transactionId,
+                            station,
+                            parsedAddr.ReadFunctionCode,
+                            chunkAddress,
+                            (ushort)chunkWords),
+                        station,
+                        parsedAddr.ReadFunctionCode).ConfigureAwait(false);
+                    if (!pduRes.IsSuccess || pduRes.Data == null)
+                    {
+                        return PlcResult.Fail<ushort[]>(pduRes.ErrorMessage, pduRes.ErrorCode);
+                    }
+
+                    byte[] pdu = pduRes.Data;
+                    if (pdu.Length < 2)
+                    {
+                        return PlcResult.Fail<ushort[]>("Modbus response PDU is too short.", PlcErrorCode.InvalidResponse);
+                    }
+
+                    byte byteCount = pdu[1];
+                    int expectedBytes = chunkWords * 2;
+                    if (byteCount < expectedBytes || pdu.Length < 2 + expectedBytes)
+                    {
+                        return PlcResult.Fail<ushort[]>("Insufficient word bytes returned from Haiwell PLC.", PlcErrorCode.InvalidResponse);
+                    }
+
+                    for (int i = 0; i < chunkWords; i++)
+                    {
+                        int byteIdx = 2 + (i * 2);
+                        words[offset + i] = (ushort)((pdu[byteIdx] << 8) | pdu[byteIdx + 1]);
+                    }
+
+                    offset = offset + chunkWords;
+                }
+
+                return PlcResult.Ok(words);
+            }
+            finally
+            {
+                IoLock.Release();
+            }
         }
 
         /// <inheritdoc/>
@@ -964,6 +1096,11 @@ namespace NWPLC
                 return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
+            if (parsedAddr.ModbusAddress + values.Length - 1 > ushort.MaxValue)
+            {
+                return PlcResult.Fail("Write range exceeds maximum Modbus register address (65535).", PlcErrorCode.InvalidQuantity);
+            }
+
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
 
             IoLock.Wait();
@@ -978,49 +1115,62 @@ namespace NWPLC
                     }
                 }
 
-                if (values.Length == 1)
+                int offset = 0;
+                while (offset < values.Length)
                 {
-                    PlcResult<byte[]> singleRes = SendWriteWithAutoReconnect(
-                        transactionId => HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
-                            TransportType,
-                            transactionId,
+                    int chunkWords = values.Length - offset;
+                    if (chunkWords > MaxWordChunkSize)
+                    {
+                        chunkWords = MaxWordChunkSize;
+                    }
+
+                    ushort chunkAddress = (ushort)(parsedAddr.ModbusAddress + offset);
+                    if (chunkWords == 1)
+                    {
+                        ushort singleValue = values[offset];
+                        PlcResult<byte[]> singleRes = SendWriteWithAutoReconnect(
+                            transactionId => HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
+                                TransportType,
+                                transactionId,
+                                station,
+                                chunkAddress,
+                                singleValue),
                             station,
-                            parsedAddr.ModbusAddress,
-                            values[0]),
-                        station,
-                        0x06);
-                    if (!singleRes.IsSuccess)
-                    {
-                        return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
+                            0x06);
+                        if (!singleRes.IsSuccess)
+                        {
+                            return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
+                        }
                     }
-
-                    return PlcResult.Ok();
-                }
-                else
-                {
-                    byte[] rawBytes = new byte[values.Length * 2];
-                    for (int i = 0; i < values.Length; i++)
+                    else
                     {
-                        rawBytes[i * 2] = (byte)(values[i] >> 8);
-                        rawBytes[(i * 2) + 1] = (byte)(values[i] & 0xFF);
-                    }
+                        byte[] rawBytes = new byte[chunkWords * 2];
+                        for (int i = 0; i < chunkWords; i++)
+                        {
+                            ushort wordValue = values[offset + i];
+                            rawBytes[i * 2] = (byte)(wordValue >> 8);
+                            rawBytes[(i * 2) + 1] = (byte)(wordValue & 0xFF);
+                        }
 
-                    PlcResult<byte[]> multiRes = SendWriteWithAutoReconnect(
-                        transactionId => HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
-                            TransportType,
-                            transactionId,
+                        PlcResult<byte[]> multiRes = SendWriteWithAutoReconnect(
+                            transactionId => HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
+                                TransportType,
+                                transactionId,
+                                station,
+                                chunkAddress,
+                                rawBytes),
                             station,
-                            parsedAddr.ModbusAddress,
-                            rawBytes),
-                        station,
-                        0x10);
-                    if (!multiRes.IsSuccess)
-                    {
-                        return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
+                            0x10);
+                        if (!multiRes.IsSuccess)
+                        {
+                            return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
+                        }
                     }
 
-                    return PlcResult.Ok();
+                    offset = offset + chunkWords;
                 }
+
+                return PlcResult.Ok();
             }
             finally
             {
@@ -1046,6 +1196,11 @@ namespace NWPLC
                 return PlcResult.Fail("Invalid address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
+            if (parsedAddr.ModbusAddress + values.Length - 1 > ushort.MaxValue)
+            {
+                return PlcResult.Fail("Write range exceeds maximum Modbus register address (65535).", PlcErrorCode.InvalidQuantity);
+            }
+
             byte station = ResolveEffectiveStation(parsedAddr, slaveId);
 
             await IoLock.WaitAsync().ConfigureAwait(false);
@@ -1060,49 +1215,62 @@ namespace NWPLC
                     }
                 }
 
-                if (values.Length == 1)
+                int offset = 0;
+                while (offset < values.Length)
                 {
-                    PlcResult<byte[]> singleRes = await SendWriteWithAutoReconnectAsync(
-                        transactionId => HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
-                            TransportType,
-                            transactionId,
+                    int chunkWords = values.Length - offset;
+                    if (chunkWords > MaxWordChunkSize)
+                    {
+                        chunkWords = MaxWordChunkSize;
+                    }
+
+                    ushort chunkAddress = (ushort)(parsedAddr.ModbusAddress + offset);
+                    if (chunkWords == 1)
+                    {
+                        ushort singleValue = values[offset];
+                        PlcResult<byte[]> singleRes = await SendWriteWithAutoReconnectAsync(
+                            transactionId => HaiwellModbusProtocol.BuildWriteSingleRegisterRequest(
+                                TransportType,
+                                transactionId,
+                                station,
+                                chunkAddress,
+                                singleValue),
                             station,
-                            parsedAddr.ModbusAddress,
-                            values[0]),
-                        station,
-                        0x06).ConfigureAwait(false);
-                    if (!singleRes.IsSuccess)
-                    {
-                        return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
+                            0x06).ConfigureAwait(false);
+                        if (!singleRes.IsSuccess)
+                        {
+                            return PlcResult.Fail(singleRes.ErrorMessage, singleRes.ErrorCode);
+                        }
                     }
-
-                    return PlcResult.Ok();
-                }
-                else
-                {
-                    byte[] rawBytes = new byte[values.Length * 2];
-                    for (int i = 0; i < values.Length; i++)
+                    else
                     {
-                        rawBytes[i * 2] = (byte)(values[i] >> 8);
-                        rawBytes[(i * 2) + 1] = (byte)(values[i] & 0xFF);
-                    }
+                        byte[] rawBytes = new byte[chunkWords * 2];
+                        for (int i = 0; i < chunkWords; i++)
+                        {
+                            ushort wordValue = values[offset + i];
+                            rawBytes[i * 2] = (byte)(wordValue >> 8);
+                            rawBytes[(i * 2) + 1] = (byte)(wordValue & 0xFF);
+                        }
 
-                    PlcResult<byte[]> multiRes = await SendWriteWithAutoReconnectAsync(
-                        transactionId => HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
-                            TransportType,
-                            transactionId,
+                        PlcResult<byte[]> multiRes = await SendWriteWithAutoReconnectAsync(
+                            transactionId => HaiwellModbusProtocol.BuildWriteMultipleRegistersRequest(
+                                TransportType,
+                                transactionId,
+                                station,
+                                chunkAddress,
+                                rawBytes),
                             station,
-                            parsedAddr.ModbusAddress,
-                            rawBytes),
-                        station,
-                        0x10).ConfigureAwait(false);
-                    if (!multiRes.IsSuccess)
-                    {
-                        return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
+                            0x10).ConfigureAwait(false);
+                        if (!multiRes.IsSuccess)
+                        {
+                            return PlcResult.Fail(multiRes.ErrorMessage, multiRes.ErrorCode);
+                        }
                     }
 
-                    return PlcResult.Ok();
+                    offset = offset + chunkWords;
                 }
+
+                return PlcResult.Ok();
             }
             finally
             {

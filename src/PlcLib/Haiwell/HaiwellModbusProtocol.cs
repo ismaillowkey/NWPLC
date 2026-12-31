@@ -136,6 +136,14 @@ namespace NWPLC.PlcLib.Haiwell
                 throw new ArgumentException("Raw bytes length must be an even number (2 bytes per 16-bit register).", nameof(rawBytes));
             }
 
+            // Standard Modbus FC 0x10 byte count is 1 byte (max 123 registers / 246 bytes).
+            if (rawBytes.Length > 246)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(rawBytes),
+                    "Write multiple registers payload exceeds the Modbus limit of 246 bytes (123 registers). Received: " + rawBytes.Length + " bytes.");
+            }
+
             ushort registerCount = (ushort)(rawBytes.Length / 2);
             byte byteCount = (byte)rawBytes.Length;
 
