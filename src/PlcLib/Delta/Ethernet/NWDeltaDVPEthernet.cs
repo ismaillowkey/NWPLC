@@ -14,7 +14,9 @@ namespace NWPLC
     /// </summary>
     public class NWDeltaDVPEthernet : PlcClientBase
     {
-        private const int MaxWordChunkSize = 120;
+        // Delta DVP Ethernet PLCs reject oversized FC 0x10 frames (e.g. 120 words) with Modbus exception 0x03.
+        private const int MaxWordChunkSize = 64;
+        private const int MaxCounter32ChunkSize = 32;
         private const int MaxBitChunkSize = 1000;
 
         private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
@@ -1111,9 +1113,9 @@ namespace NWPLC
                 while (counterOffset < totalCounters)
                 {
                     int chunkCounters = totalCounters - counterOffset;
-                    if (chunkCounters > 60)
+                    if (chunkCounters > MaxCounter32ChunkSize)
                     {
-                        chunkCounters = 60;
+                        chunkCounters = MaxCounter32ChunkSize;
                     }
 
                     ushort modbusAddr = DeltaAddress.GetModbusAddress(DeltaDeviceType.C_32Bit, parsed.DeviceIndex + counterOffset);
@@ -1243,9 +1245,9 @@ namespace NWPLC
                 while (counterOffset < totalCounters)
                 {
                     int chunkCounters = totalCounters - counterOffset;
-                    if (chunkCounters > 60)
+                    if (chunkCounters > MaxCounter32ChunkSize)
                     {
-                        chunkCounters = 60;
+                        chunkCounters = MaxCounter32ChunkSize;
                     }
 
                     ushort modbusAddr = DeltaAddress.GetModbusAddress(DeltaDeviceType.C_32Bit, parsed.DeviceIndex + counterOffset);
@@ -1373,9 +1375,9 @@ namespace NWPLC
                 while (counterOffset < totalCounters)
                 {
                     int chunkCounters = totalCounters - counterOffset;
-                    if (chunkCounters > 60)
+                    if (chunkCounters > MaxCounter32ChunkSize)
                     {
-                        chunkCounters = 60;
+                        chunkCounters = MaxCounter32ChunkSize;
                     }
 
                     ushort[] chunkWords = new ushort[chunkCounters * 2];
@@ -1482,9 +1484,9 @@ namespace NWPLC
                 while (counterOffset < totalCounters)
                 {
                     int chunkCounters = totalCounters - counterOffset;
-                    if (chunkCounters > 60)
+                    if (chunkCounters > MaxCounter32ChunkSize)
                     {
-                        chunkCounters = 60;
+                        chunkCounters = MaxCounter32ChunkSize;
                     }
 
                     ushort[] chunkWords = new ushort[chunkCounters * 2];
