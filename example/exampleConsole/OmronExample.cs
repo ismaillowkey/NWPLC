@@ -173,7 +173,7 @@ namespace NWPLC.ExampleConsole
                 PlcResult connectResult = await plc.ConnectAsync();
                 if (!connectResult.IsSuccess)
                 {
-                    Console.WriteLine("[Gagal Konek USB Omron] " + connectResult.ErrorMessage);
+                    Console.WriteLine("[Omron USB Connection Failed] " + connectResult.ErrorMessage);
                     return;
                 }
 

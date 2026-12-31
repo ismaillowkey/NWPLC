@@ -11,7 +11,7 @@ namespace NWPLC.ExampleConsole
             Console.WriteLine("============================================================");
             Console.WriteLine(" NWPLC - Unified Industrial PLC & Modbus Console Examples");
             Console.WriteLine("============================================================");
-            Console.WriteLine(" Daftar Contoh Protokol PLC:");
+            Console.WriteLine(" PLC Protocol Examples:");
             Console.WriteLine("  1. Modbus TCP           (ModbusExample.cs)");
             Console.WriteLine("  2. Haiwell TCP          (HaiwellExample.cs)");
             Console.WriteLine("  3. Haiwell UDP          (HaiwellExample.cs)");
@@ -25,9 +25,9 @@ namespace NWPLC.ExampleConsole
             Console.WriteLine(" 11. IDEC FC6A TCP        (IdecExample.cs)");
             Console.WriteLine(" 12. Schneider M221 TCP   (SchneiderExample.cs)");
             Console.WriteLine(" 13. Mitsubishi FX5U TCP  (MitsubishiExample.cs)");
-            Console.WriteLine("  0. Keluar");
+            Console.WriteLine("  0. Exit");
             Console.WriteLine("============================================================");
-            Console.Write("Pilih nomor contoh protokol (0-13): ");
+            Console.Write("Select a protocol example (0-13): ");
 
             string? input = Console.ReadLine();
             if (string.IsNullOrWhiteSpace(input))
@@ -92,7 +92,7 @@ namespace NWPLC.ExampleConsole
             }
             else
             {
-                Console.WriteLine("Keluar dari program contoh.");
+                Console.WriteLine("Exiting the example program.");
             }
         }
     }

@@ -212,7 +212,7 @@ namespace NWPLC.PlcLib.Idec
             if (payloadLength < neededChars)
             {
                 return PlcResult.Fail<ushort[]>(
-                    "Panjang data balasan tidak mencukupi untuk " + expectedCount + " word.",
+                    "The response data is too short for " + expectedCount + " words.",
                     PlcErrorCode.InvalidResponse);
             }
 
@@ -225,7 +225,7 @@ namespace NWPLC.PlcLib.Idec
                 if (!ushort.TryParse(hexWord, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val))
                 {
                     return PlcResult.Fail<ushort[]>(
-                        "Gagal mengurai nilai hex word pada indeks " + i + ": " + hexWord,
+                        "Failed to parse the hexadecimal word value at index " + i + ": " + hexWord,
                         PlcErrorCode.InvalidResponse);
                 }
                 words[i] = val;
@@ -257,7 +257,7 @@ namespace NWPLC.PlcLib.Idec
                     if (!int.TryParse(flagsHex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out flagsValue))
                     {
                         return PlcResult.Fail<bool>(
-                            "Gagal mengurai status flags bit IDEC: " + flagsHex,
+                            "Failed to parse IDEC bit status flags: " + flagsHex,
                             PlcErrorCode.InvalidResponse);
                     }
 
@@ -279,7 +279,7 @@ namespace NWPLC.PlcLib.Idec
                 }
 
                 return PlcResult.Fail<bool>(
-                    "Karakter respon bit IDEC tidak valid: '" + bitChar + "'.",
+                    "Invalid IDEC bit response character: '" + bitChar + "'.",
                     PlcErrorCode.InvalidResponse);
             }
 
@@ -290,7 +290,7 @@ namespace NWPLC.PlcLib.Idec
                 if (!int.TryParse(hexStr, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val))
                 {
                     return PlcResult.Fail<bool>(
-                        "Gagal mengurai nilai hex bit IDEC: " + hexStr,
+                        "Failed to parse the hexadecimal IDEC bit value: " + hexStr,
                         PlcErrorCode.InvalidResponse);
                 }
 
@@ -298,7 +298,7 @@ namespace NWPLC.PlcLib.Idec
             }
 
             return PlcResult.Fail<bool>(
-                "Respon baca bit Maintenance ASCII dari PLC IDEC tidak mengandung payload bit.",
+                "The IDEC PLC Maintenance ASCII bit read response contains no bit payload.",
                 PlcErrorCode.InvalidResponse);
         }
 
@@ -319,7 +319,7 @@ namespace NWPLC.PlcLib.Idec
 
             if (response == null || length < 4)
             {
-                return PlcResult.Fail("Respon dari PLC IDEC kosong atau terlalu pendek.", PlcErrorCode.InvalidResponse);
+                return PlcResult.Fail("The IDEC PLC response is empty or too short.", PlcErrorCode.InvalidResponse);
             }
 
             if (response[0] == NAK)
@@ -341,25 +341,25 @@ namespace NWPLC.PlcLib.Idec
                     if (!string.Equals(nakReceivedBcc, nakExpectedBcc, StringComparison.OrdinalIgnoreCase))
                     {
                         return PlcResult.Fail(
-                            "PLC IDEC merespon dengan NAK (kode error: " + errCode + ") dan BCC tidak valid.",
+                            "The IDEC PLC responded with NAK (error code: " + errCode + ") and an invalid BCC.",
                             PlcErrorCode.ProtocolError);
                     }
                 }
 
-                return PlcResult.Fail("PLC IDEC merespon dengan NAK. Kode error: " + errCode, PlcErrorCode.ProtocolError);
+                return PlcResult.Fail("The IDEC PLC responded with NAK. Error code: " + errCode, PlcErrorCode.ProtocolError);
             }
 
             if (response[0] != ACK)
             {
                 return PlcResult.Fail(
-                    "Frame respon Maintenance ASCII IDEC tidak diawali ACK/NAK (byte awal: 0x" + response[0].ToString("X2", CultureInfo.InvariantCulture) + ").",
+                    "The IDEC Maintenance ASCII response frame does not start with ACK/NAK (first byte: 0x" + response[0].ToString("X2", CultureInfo.InvariantCulture) + ").",
                     PlcErrorCode.InvalidResponse);
             }
 
             if (length < 7 || response[length - 1] != CR)
             {
                 return PlcResult.Fail(
-                    "Frame ACK Maintenance ASCII IDEC terlalu pendek atau tidak diakhiri CR.",
+                    "The IDEC Maintenance ASCII ACK frame is too short or does not end with CR.",
                     PlcErrorCode.InvalidResponse);
             }
 
@@ -368,7 +368,7 @@ namespace NWPLC.PlcLib.Idec
             if (!string.Equals(receivedBcc, expectedBcc, StringComparison.OrdinalIgnoreCase))
             {
                 return PlcResult.Fail(
-                    "BCC respon Maintenance ASCII IDEC tidak cocok (diterima " + receivedBcc + ", seharusnya " + expectedBcc + ").",
+                    "IDEC Maintenance ASCII response BCC mismatch (received " + receivedBcc + ", expected " + expectedBcc + ").",
                     PlcErrorCode.InvalidResponse);
             }
 
@@ -376,7 +376,7 @@ namespace NWPLC.PlcLib.Idec
             {
                 char statusChar = (char)response[3];
                 return PlcResult.Fail(
-                    "PLC IDEC mengembalikan status error Maintenance ASCII: '" + statusChar + "'.",
+                    "The IDEC PLC returned Maintenance ASCII error status: '" + statusChar + "'.",
                     PlcErrorCode.ProtocolError);
             }
 

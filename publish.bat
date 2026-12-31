@@ -13,27 +13,27 @@ echo ============================================================
 echo   NWPLC Library Publisher (Release DLL / NuGet)
 echo ============================================================
 echo.
-echo   Pilih tindakan:
+echo   Select an action:
 echo.
-echo     [1] PUBLISH DLL   - semua framework ke publish\[framework]
-echo     [2] CREATE NUPKG  - paket NuGet ke publish\nuget
+echo     [1] PUBLISH DLL   - all frameworks to publish\[framework]
+echo     [2] CREATE NUPKG  - NuGet package to publish\nuget
 echo.
 set "CHOICE="
-set /p "CHOICE=Masukkan pilihan (1-2): "
+set /p "CHOICE=Enter your choice (1-2): "
 
 if "%CHOICE%"=="1" goto :publish_dll
 if "%CHOICE%"=="2" goto :pack_nuget
 if not defined CHOICE goto :end_exit
 
 echo.
-echo [ERROR] Pilihan "%CHOICE%" tidak valid. Pilih 1 atau 2.
+echo [ERROR] Invalid choice "%CHOICE%". Select 1 or 2.
 pause
 goto :menu
 
 :publish_dll
 echo.
 echo ------------------------------------------------------------
-echo   Publishing NWPLC DLL untuk semua target framework (Release)
+echo   Publishing NWPLC DLL for all target frameworks (Release)
 echo   Output: %CD%\publish\[framework]
 echo ------------------------------------------------------------
 echo.
@@ -41,15 +41,15 @@ echo.
 for %%F in (net47 net472 netstandard2.0 net6.0 net8.0 net10.0) do (
     set "TFM=%%F"
     echo.
-    echo [PUBLISH] %%F ke publish\%%F
+    echo [PUBLISH] %%F to publish\%%F
     dotnet publish "src\NWPLC.csproj" -c Release -f %%F -o "publish\%%F"
     if errorlevel 1 goto :err_publish
 )
 
 echo.
 echo ============================================================
-echo   [SUKSES] Semua DLL selesai di-publish!
-echo   Lokasi: %CD%\publish\[framework]
+echo   [SUCCESS] All DLLs have been published!
+echo   Location: %CD%\publish\[framework]
 echo ============================================================
 echo.
 pause
@@ -60,7 +60,7 @@ exit /b 0
 set "OUT_DIR=publish\nuget"
 echo.
 echo ------------------------------------------------------------
-echo   Packing NWPLC NuGet Package (semua TFM, Release)
+echo   Packing NWPLC NuGet Package (all target frameworks, Release)
 echo   Output: %CD%\%OUT_DIR%
 echo ------------------------------------------------------------
 echo.
@@ -72,8 +72,8 @@ if errorlevel 1 goto :err_pack
 
 echo.
 echo ============================================================
-echo   [SUKSES] NuGet package dibuat!
-echo   Lokasi file .nupkg: %CD%\%OUT_DIR%
+echo   [SUCCESS] NuGet package created!
+echo   .nupkg file location: %CD%\%OUT_DIR%
 echo ============================================================
 echo.
 dir /b "%OUT_DIR%\*.nupkg"
@@ -85,8 +85,8 @@ exit /b 0
 :err_pack
 echo.
 echo ============================================================
-echo   [ERROR] Pack NuGet gagal!
-echo   Periksa pesan error di atas.
+echo   [ERROR] NuGet package creation failed!
+echo   Review the error messages above.
 echo ============================================================
 echo.
 pause
@@ -95,8 +95,8 @@ exit /b 1
 
 :err_no_csproj
 echo.
-echo [ERROR] File "src\NWPLC.csproj" tidak ditemukan di folder: %CD%
-echo Pastikan publish.bat berada di folder root NWPLC.
+echo [ERROR] File "src\NWPLC.csproj" was not found in: %CD%
+echo Make sure publish.bat is in the NWPLC root directory.
 echo.
 pause
 popd
@@ -104,8 +104,8 @@ exit /b 1
 
 :err_no_dotnet
 echo.
-echo [ERROR] Perintah "dotnet" tidak ditemukan di PATH.
-echo Pastikan .NET SDK sudah terinstall.
+echo [ERROR] Command "dotnet" was not found in PATH.
+echo Make sure the .NET SDK is installed.
 echo.
 pause
 popd
@@ -114,8 +114,8 @@ exit /b 1
 :err_publish
 echo.
 echo ============================================================
-echo   [ERROR] Publish untuk framework %TFM% gagal!
-echo   Periksa pesan error di atas.
+echo   [ERROR] Publishing framework %TFM% failed!
+echo   Review the error messages above.
 echo ============================================================
 echo.
 pause
@@ -123,5 +123,6 @@ popd
 exit /b 1
 
 :end_exit
+pause
 popd
 exit /b 0

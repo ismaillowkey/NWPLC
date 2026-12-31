@@ -52,7 +52,7 @@ namespace NWPLC.PlcLib.Idec
         {
             if (string.IsNullOrWhiteSpace(addressString))
             {
-                throw new ArgumentException("Alamat PLC IDEC tidak boleh kosong atau null.", nameof(addressString));
+                throw new ArgumentException("The IDEC PLC address must not be empty or null.", nameof(addressString));
             }
 
             string raw = addressString.Trim().ToUpperInvariant();
@@ -87,7 +87,7 @@ namespace NWPLC.PlcLib.Idec
                 }
                 else
                 {
-                    throw new FormatException("Station ID tidak valid sebelum '#': " + stnPart);
+                    throw new FormatException("Invalid station ID before '#': " + stnPart);
                 }
             }
 
@@ -101,25 +101,25 @@ namespace NWPLC.PlcLib.Idec
                 string[] parts = raw.Split('.');
                 if (parts.Length != 2)
                 {
-                    throw new FormatException("Format bit register tidak valid: " + raw + ". Format harus berupa D{nomor}.{bit}, contoh D100.5");
+                    throw new FormatException("Invalid register bit format: " + raw + ". Use D{number}.{bit}, for example D100.5");
                 }
 
                 string regNumberStr = parts[0].Substring(1);
                 int regNumber;
                 if (!int.TryParse(regNumberStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out regNumber))
                 {
-                    throw new FormatException("Nomor register tidak valid pada alamat: " + raw);
+                    throw new FormatException("Invalid register number in address: " + raw);
                 }
 
                 int bitIndex;
                 if (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out bitIndex))
                 {
-                    throw new FormatException("Nomor bit tidak valid pada alamat: " + raw);
+                    throw new FormatException("Invalid bit number in address: " + raw);
                 }
 
                 if (bitIndex < 0 || bitIndex > 15)
                 {
-                    throw new ArgumentOutOfRangeException(nameof(addressString), "Indeks bit register harus di antara 0 sampai 15. Ditemukan: " + bitIndex);
+                    throw new ArgumentOutOfRangeException(nameof(addressString), "The register bit index must be between 0 and 15. Received: " + bitIndex);
                 }
 
                 address.DeviceType = IdecDeviceType.DataRegisterBit;
@@ -187,14 +187,14 @@ namespace NWPLC.PlcLib.Idec
                     string[] parts = numberPart.Split('.');
                     if (parts.Length != 2)
                     {
-                        throw new FormatException("Format input relay tidak valid: " + raw + ". Format harus berupa I{byte}.{bit}, contoh: I0.0");
+                        throw new FormatException("Invalid input relay format: " + raw + ". Use I{byte}.{bit}, for example I0.0");
                     }
 
                     int byteIndex = ParseInt(parts[0], raw);
                     int bitIndex = ParseInt(parts[1], raw);
                     if (bitIndex < 0 || bitIndex > 7)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addressString), "Indeks bit pada input relay harus di antara 0 sampai 7. Ditemukan: " + bitIndex);
+                        throw new ArgumentOutOfRangeException(nameof(addressString), "The input relay bit index must be between 0 and 7. Received: " + bitIndex);
                     }
 
                     address.AddressNumber = (byteIndex * 8) + bitIndex;
@@ -221,14 +221,14 @@ namespace NWPLC.PlcLib.Idec
                     string[] parts = numberPart.Split('.');
                     if (parts.Length != 2)
                     {
-                        throw new FormatException("Format output relay tidak valid: " + raw + ". Format harus berupa Q{byte}.{bit}, contoh: Q0.0");
+                        throw new FormatException("Invalid output relay format: " + raw + ". Use Q{byte}.{bit}, for example Q0.0");
                     }
 
                     int byteIndex = ParseInt(parts[0], raw);
                     int bitIndex = ParseInt(parts[1], raw);
                     if (bitIndex < 0 || bitIndex > 7)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addressString), "Indeks bit pada output relay harus di antara 0 sampai 7. Ditemukan: " + bitIndex);
+                        throw new ArgumentOutOfRangeException(nameof(addressString), "The output relay bit index must be between 0 and 7. Received: " + bitIndex);
                     }
 
                     address.AddressNumber = (byteIndex * 8) + bitIndex;
@@ -297,7 +297,7 @@ namespace NWPLC.PlcLib.Idec
                 return address;
             }
 
-            throw new FormatException("Format alamat IDEC tidak dikenali: " + raw + ". Simbol yang didukung: I, Q, M, R, T, TP, TC, C, CP, CC, D.");
+            throw new FormatException("Unrecognized IDEC address format: " + raw + ". Supported symbols: I, Q, M, R, T, TP, TC, C, CP, CC, D.");
         }
 
         private static void ValidateAddressRange(IdecAddress addr, IdecPlcModel model)
@@ -308,28 +308,28 @@ namespace NWPLC.PlcLib.Idec
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 55999)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat register D pada FC6A harus berada pada rentang D0 - D55999. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "D register address on FC6A must be in the range D0 - D55999. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.InternalRelay)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 8000)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat relay M pada FC6A harus berada pada rentang M0 - M8000. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "M relay address on FC6A must be in the range M0 - M8000. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.TimerContact || addr.DeviceType == IdecDeviceType.TimerCurrent || addr.DeviceType == IdecDeviceType.TimerPreset)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 1023)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat Timer pada FC6A harus berada pada rentang 0 - 1023. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Timer address on FC6A must be in the range 0 - 1023. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.CounterContact || addr.DeviceType == IdecDeviceType.CounterCurrent || addr.DeviceType == IdecDeviceType.CounterPreset)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 511)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat Counter pada FC6A harus berada pada rentang 0 - 511. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Counter address on FC6A must be in the range 0 - 511. Received: " + addr.AddressNumber);
                     }
                 }
             }
@@ -339,28 +339,28 @@ namespace NWPLC.PlcLib.Idec
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 8199)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat register D pada MicroSmart harus berada pada rentang D0 - D8199. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "D register address on MicroSmart must be in the range D0 - D8199. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.InternalRelay)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 2047)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat relay M pada MicroSmart harus berada pada rentang M0 - M2047. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "M relay address on MicroSmart must be in the range M0 - M2047. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.TimerContact || addr.DeviceType == IdecDeviceType.TimerCurrent || addr.DeviceType == IdecDeviceType.TimerPreset)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 255)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat Timer pada MicroSmart harus berada pada rentang 0 - 255. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Timer address on MicroSmart must be in the range 0 - 255. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.CounterContact || addr.DeviceType == IdecDeviceType.CounterCurrent || addr.DeviceType == IdecDeviceType.CounterPreset)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 255)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat Counter pada MicroSmart harus berada pada rentang 0 - 255. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Counter address on MicroSmart must be in the range 0 - 255. Received: " + addr.AddressNumber);
                     }
                 }
             }
@@ -370,28 +370,28 @@ namespace NWPLC.PlcLib.Idec
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 999)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat register D pada Micro harus berada pada rentang D0 - D999. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "D register address on Micro must be in the range D0 - D999. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.InternalRelay)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 999)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat relay M pada Micro harus berada pada rentang M0 - M999. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "M relay address on Micro must be in the range M0 - M999. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.TimerContact || addr.DeviceType == IdecDeviceType.TimerCurrent || addr.DeviceType == IdecDeviceType.TimerPreset)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 99)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat Timer pada Micro harus berada pada rentang 0 - 99. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Timer address on Micro must be in the range 0 - 99. Received: " + addr.AddressNumber);
                     }
                 }
                 else if (addr.DeviceType == IdecDeviceType.CounterContact || addr.DeviceType == IdecDeviceType.CounterCurrent || addr.DeviceType == IdecDeviceType.CounterPreset)
                 {
                     if (addr.AddressNumber < 0 || addr.AddressNumber > 99)
                     {
-                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Alamat Counter pada Micro harus berada pada rentang 0 - 99. Ditemukan: " + addr.AddressNumber);
+                        throw new ArgumentOutOfRangeException(nameof(addr.AddressNumber), "Counter address on Micro must be in the range 0 - 99. Received: " + addr.AddressNumber);
                     }
                 }
             }
@@ -402,7 +402,7 @@ namespace NWPLC.PlcLib.Idec
             int val;
             if (!int.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out val))
             {
-                throw new FormatException("Nomor alamat desimal tidak valid pada: " + raw);
+                throw new FormatException("Invalid decimal address number in: " + raw);
             }
             return val;
         }
@@ -415,7 +415,7 @@ namespace NWPLC.PlcLib.Idec
             }
             catch (Exception ex)
             {
-                throw new FormatException("Nomor alamat oktal tidak valid pada: " + raw + ". Input/Output IDEC menggunakan bilangan oktal (digit 0 sampai 7).", ex);
+                throw new FormatException("Invalid octal address number in: " + raw + ". IDEC inputs and outputs use octal numbers (digits 0 through 7).", ex);
             }
         }
 

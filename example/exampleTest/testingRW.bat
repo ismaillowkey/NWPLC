@@ -11,7 +11,7 @@ echo ============================================================
 echo   NWPLC Testing Read/Write Runner (exampleTest)
 echo ============================================================
 echo.
-echo   Pilih file testing yang ingin dijalankan:
+echo   Select a test file to run:
 echo.
 
 set "COUNT=0"
@@ -24,10 +24,10 @@ for %%F in ("*.cs") do (
 
 if "!COUNT!"=="0" goto :err_no_files
 
-echo     [0] Keluar
+echo     [0] Exit
 echo.
 set "CHOICE="
-set /p "CHOICE=Masukkan pilihan (0-!COUNT!): "
+set /p "CHOICE=Enter your choice (0-!COUNT!): "
 
 if not defined CHOICE goto :invalid_choice
 set "CHOICE=!CHOICE:"=!"
@@ -49,7 +49,7 @@ for %%K in (!IDX!) do (
 
 echo.
 echo ------------------------------------------------------------
-echo   Menjalankan: !TARGET_NAME!
+echo   Running: !TARGET_NAME!
 echo ------------------------------------------------------------
 echo.
 
@@ -59,7 +59,7 @@ set "RUN_EXIT=!ERRORLEVEL!"
 echo.
 echo ------------------------------------------------------------
 if not "!RUN_EXIT!"=="0" goto :run_failed
-set "PRINT_MSG=  [HASIL] !TARGET_NAME! SELESAI - Semua data SAMA (Exit Code: 0)"
+set "PRINT_MSG=  [RESULT] !TARGET_NAME! PASSED - All data matches (Exit Code: 0)"
 call :print_green
 echo ------------------------------------------------------------
 echo.
@@ -67,9 +67,9 @@ pause
 goto :menu
 
 :run_failed
-set "PRINT_MSG=  [HASIL] !TARGET_NAME! GAGAL / ADA PERBEDAAN (Exit Code: !RUN_EXIT!)"
+set "PRINT_MSG=  [RESULT] !TARGET_NAME! FAILED / DATA MISMATCH (Exit Code: !RUN_EXIT!)"
 call :print_red
-set "PRINT_MSG=  Periksa detail output di atas."
+set "PRINT_MSG=  Review the detailed output above."
 call :print_red
 echo ------------------------------------------------------------
 echo.
@@ -78,7 +78,7 @@ goto :menu
 
 :invalid_choice
 echo.
-set "PRINT_MSG=[ERROR] Pilihan '!CHOICE!' tidak valid. Pilih angka 0 sampai !COUNT!."
+set "PRINT_MSG=[ERROR] Invalid choice '!CHOICE!'. Select a number from 0 to !COUNT!."
 call :print_red
 echo.
 pause
@@ -86,7 +86,7 @@ goto :menu
 
 :err_no_files
 echo.
-set "PRINT_MSG=[ERROR] Tidak ada file *.cs di dalam folder: %CD%"
+set "PRINT_MSG=[ERROR] No *.cs files were found in: %CD%"
 call :print_red
 echo.
 pause
@@ -95,9 +95,9 @@ exit /b 1
 
 :err_no_dotnet
 echo.
-set "PRINT_MSG=[ERROR] Perintah 'dotnet' tidak ditemukan di PATH."
+set "PRINT_MSG=[ERROR] Command 'dotnet' was not found in PATH."
 call :print_red
-echo Pastikan .NET SDK sudah terinstall.
+echo Make sure the .NET SDK is installed.
 echo.
 pause
 popd
@@ -114,5 +114,6 @@ if errorlevel 1 echo !PRINT_MSG!
 goto :eof
 
 :end_exit
+pause
 popd
 exit /b 0

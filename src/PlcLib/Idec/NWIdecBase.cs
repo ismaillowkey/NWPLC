@@ -111,7 +111,7 @@ namespace NWPLC
                 if (!success)
                 {
                     client.Close();
-                    return PlcResult.Fail("Koneksi ke PLC IDEC di " + IpAddress + ":" + Port + " melebihi batas waktu (timeout " + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
+                    return PlcResult.Fail("Connection to the IDEC PLC at " + IpAddress + ":" + Port + " timed out (timeout " + ConnectTimeout + " ms).", PlcErrorCode.ConnectionTimeout);
                 }
 
                 client.EndConnect(ar);
@@ -126,7 +126,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectInternal();
-                return PlcResult.Fail("Gagal menghubungkan ke PLC IDEC: " + ex.Message, PlcErrorCode.ConnectionFailed);
+                return PlcResult.Fail("Failed to connect to the IDEC PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -164,7 +164,7 @@ namespace NWPLC
                     if (completedTask != connectTask)
                     {
                         client.Close();
-                        return PlcResult.Fail("Koneksi async ke PLC IDEC di " + IpAddress + ":" + Port + " melebihi batas waktu (timeout).", PlcErrorCode.ConnectionTimeout);
+                        return PlcResult.Fail("Asynchronous connection to the IDEC PLC at " + IpAddress + ":" + Port + " timed out.", PlcErrorCode.ConnectionTimeout);
                     }
                     await connectTask.ConfigureAwait(false);
 #endif
@@ -181,7 +181,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectInternal();
-                return PlcResult.Fail("Gagal menghubungkan async ke PLC IDEC: " + ex.Message, PlcErrorCode.ConnectionFailed);
+                return PlcResult.Fail("Failed to connect asynchronously to the IDEC PLC: " + ex.Message, PlcErrorCode.ConnectionFailed);
             }
         }
 
@@ -229,7 +229,7 @@ namespace NWPLC
                 {
                     if (!AutoReconnect)
                     {
-                        return PlcResult.Fail<byte[]>("Tidak terhubung ke PLC IDEC di " + IpAddress + ":" + Port + ". Silakan panggil Connect() terlebih dahulu.", PlcErrorCode.NotConnected);
+                        return PlcResult.Fail<byte[]>("Not connected to the IDEC PLC at " + IpAddress + ":" + Port + ". Call Connect() first.", PlcErrorCode.NotConnected);
                     }
 
                     PlcResult connResult = ConnectCoreSync();
@@ -253,7 +253,7 @@ namespace NWPLC
                 PlcResult reconnectResult = ConnectCoreSync();
                 if (!reconnectResult.IsSuccess)
                 {
-                    return PlcResult.Fail<byte[]>("Koneksi ke PLC IDEC terputus dan gagal tersambung ulang: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
+                    return PlcResult.Fail<byte[]>("The IDEC PLC connection was lost and reconnect failed: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
                 }
 
                 return TransmitOnce(request);
@@ -270,7 +270,7 @@ namespace NWPLC
             {
                 if (_networkStream == null)
                 {
-                    return PlcResult.Fail<byte[]>("NetworkStream belum terinisialisasi.", PlcErrorCode.NotConnected);
+                    return PlcResult.Fail<byte[]>("NetworkStream has not been initialized.", PlcErrorCode.NotConnected);
                 }
 
                 while (_networkStream.DataAvailable)
@@ -287,7 +287,7 @@ namespace NWPLC
                 if (bytesRead <= 0)
                 {
                     DisconnectInternal();
-                    return PlcResult.Fail<byte[]>("Koneksi terputus saat membaca respon dari PLC IDEC.", PlcErrorCode.ConnectionLost);
+                    return PlcResult.Fail<byte[]>("Connection lost while reading the IDEC PLC response.", PlcErrorCode.ConnectionLost);
                 }
 
                 byte[] response = new byte[bytesRead];
@@ -297,7 +297,7 @@ namespace NWPLC
             catch (Exception ex)
             {
                 DisconnectInternal();
-                return PlcResult.Fail<byte[]>("Terjadi kesalahan transmisi data dengan PLC IDEC: " + ex.Message, PlcErrorCode.CommunicationError);
+                return PlcResult.Fail<byte[]>("Data transmission to the IDEC PLC failed: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -313,7 +313,7 @@ namespace NWPLC
                 {
                     if (!AutoReconnect)
                     {
-                        return PlcResult.Fail<byte[]>("Tidak terhubung ke PLC IDEC di " + IpAddress + ":" + Port + ". Silakan panggil ConnectAsync() terlebih dahulu.", PlcErrorCode.NotConnected);
+                        return PlcResult.Fail<byte[]>("Not connected to the IDEC PLC at " + IpAddress + ":" + Port + ". Call ConnectAsync() first.", PlcErrorCode.NotConnected);
                     }
 
                     PlcResult connResult = await ConnectCoreAsync().ConfigureAwait(false);
@@ -337,7 +337,7 @@ namespace NWPLC
                 PlcResult reconnectResult = await ConnectCoreAsync().ConfigureAwait(false);
                 if (!reconnectResult.IsSuccess)
                 {
-                    return PlcResult.Fail<byte[]>("Koneksi ke PLC IDEC terputus dan gagal tersambung ulang: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
+                    return PlcResult.Fail<byte[]>("The IDEC PLC connection was lost and reconnect failed: " + reconnectResult.ErrorMessage, reconnectResult.ErrorCode);
                 }
 
                 return await TransmitOnceAsync(request).ConfigureAwait(false);
@@ -355,7 +355,7 @@ namespace NWPLC
                 NetworkStream? stream = _networkStream;
                 if (stream == null)
                 {
-                    return PlcResult.Fail<byte[]>("NetworkStream belum terinisialisasi.", PlcErrorCode.NotConnected);
+                    return PlcResult.Fail<byte[]>("NetworkStream has not been initialized.", PlcErrorCode.NotConnected);
                 }
 
                 using (CancellationTokenSource cts = new CancellationTokenSource(ReceiveTimeout))
@@ -378,14 +378,14 @@ namespace NWPLC
                         if (completedTask != readTask)
                         {
                             DisconnectInternal();
-                            return PlcResult.Fail<byte[]>("Waktu tunggu respon (timeout) habis saat berkomunikasi async dengan PLC IDEC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
+                            return PlcResult.Fail<byte[]>("Timed out waiting for an asynchronous response from the IDEC PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                         }
 
                         int bytesRead = await readTask.ConfigureAwait(false);
                         if (bytesRead <= 0)
                         {
                             DisconnectInternal();
-                            return PlcResult.Fail<byte[]>("Koneksi terputus saat membaca respon async dari PLC IDEC.", PlcErrorCode.ConnectionLost);
+                            return PlcResult.Fail<byte[]>("Connection lost while asynchronously reading the IDEC PLC response.", PlcErrorCode.ConnectionLost);
                         }
 
                         byte[] response = new byte[bytesRead];
@@ -395,14 +395,14 @@ namespace NWPLC
                     catch (OperationCanceledException)
                     {
                         DisconnectInternal();
-                        return PlcResult.Fail<byte[]>("Waktu tunggu respon (timeout) habis saat berkomunikasi async dengan PLC IDEC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
+                        return PlcResult.Fail<byte[]>("Timed out waiting for an asynchronous response from the IDEC PLC (" + ReceiveTimeout + " ms).", PlcErrorCode.ReceiveTimeout);
                     }
                 }
             }
             catch (Exception ex)
             {
                 DisconnectInternal();
-                return PlcResult.Fail<byte[]>("Terjadi kesalahan transmisi data async dengan PLC IDEC: " + ex.Message, PlcErrorCode.CommunicationError);
+                return PlcResult.Fail<byte[]>("Asynchronous data transmission to the IDEC PLC failed: " + ex.Message, PlcErrorCode.CommunicationError);
             }
         }
 
@@ -435,12 +435,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>("Alamat PLC tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail<ushort[]>("Invalid PLC address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Jumlah pembacaan word harus lebih besar dari 0.", PlcErrorCode.InvalidQuantity);
+                return PlcResult.Fail<ushort[]>("The word read count must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -463,13 +463,13 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length < 9)
                 {
-                    return PlcResult.Fail<ushort[]>("Ukuran paket respon Modbus TCP terlalu pendek.", PlcErrorCode.InvalidResponse);
+                    return PlcResult.Fail<ushort[]>("The Modbus TCP response packet is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 if ((resp[7] & 0x80) != 0)
                 {
                     byte errCode = resp[8];
-                    return PlcResult.Fail<ushort[]>("PLC IDEC mengembalikan Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail<ushort[]>("The IDEC PLC returned Modbus exception code: " + errCode, PlcErrorCode.ProtocolError);
                 }
 
                 byte byteCount = resp[8];
@@ -508,12 +508,12 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<ushort[]>("Alamat PLC tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail<ushort[]>("Invalid PLC address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             if (quantity == 0)
             {
-                return PlcResult.Fail<ushort[]>("Jumlah pembacaan word harus lebih besar dari 0.", PlcErrorCode.InvalidQuantity);
+                return PlcResult.Fail<ushort[]>("The word read count must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -536,13 +536,13 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length < 9)
                 {
-                    return PlcResult.Fail<ushort[]>("Ukuran paket respon Modbus TCP async terlalu pendek.", PlcErrorCode.InvalidResponse);
+                    return PlcResult.Fail<ushort[]>("The asynchronous Modbus TCP response packet is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 if ((resp[7] & 0x80) != 0)
                 {
                     byte errCode = resp[8];
-                    return PlcResult.Fail<ushort[]>("PLC IDEC mengembalikan Modbus Exception Code: " + errCode, PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail<ushort[]>("The IDEC PLC returned Modbus exception code: " + errCode, PlcErrorCode.ProtocolError);
                 }
 
                 byte byteCount = resp[8];
@@ -576,7 +576,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Array data values yang akan ditulis tidak boleh kosong.", PlcErrorCode.InvalidValue);
+                return PlcResult.Fail("The values array to write must not be empty.", PlcErrorCode.InvalidValue);
             }
 
             IdecAddress addr;
@@ -586,7 +586,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Alamat PLC tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail("Invalid PLC address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -609,7 +609,7 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail("PLC IDEC mengembalikan Modbus Exception saat menulis: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail("The IDEC PLC returned a Modbus exception during write: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 return PlcResult.Ok();
@@ -633,7 +633,7 @@ namespace NWPLC
         {
             if (values == null || values.Length == 0)
             {
-                return PlcResult.Fail("Array data values yang akan ditulis tidak boleh kosong.", PlcErrorCode.InvalidValue);
+                return PlcResult.Fail("The values array to write must not be empty.", PlcErrorCode.InvalidValue);
             }
 
             IdecAddress addr;
@@ -643,7 +643,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Alamat PLC tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail("Invalid PLC address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -666,7 +666,7 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail("PLC IDEC mengembalikan Modbus Exception saat menulis async: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail("The IDEC PLC returned a Modbus exception during asynchronous write: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 return PlcResult.Ok();
@@ -695,7 +695,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail<bool>("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -731,12 +731,12 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length < 10)
                 {
-                    return PlcResult.Fail<bool>("Respon baca bit Modbus TCP terlalu pendek.", PlcErrorCode.InvalidResponse);
+                    return PlcResult.Fail<bool>("The Modbus TCP bit read response is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 if ((resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail<bool>("PLC IDEC mengembalikan exception Modbus: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail<bool>("The IDEC PLC returned a Modbus exception: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 bool bitVal = (resp[9] & 0x01) != 0;
@@ -766,7 +766,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool>("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail<bool>("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -802,12 +802,12 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length < 10)
                 {
-                    return PlcResult.Fail<bool>("Respon baca bit Modbus TCP async terlalu pendek.", PlcErrorCode.InvalidResponse);
+                    return PlcResult.Fail<bool>("The asynchronous Modbus TCP bit read response is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 if ((resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail<bool>("PLC IDEC mengembalikan exception Modbus: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail<bool>("The IDEC PLC returned a Modbus exception: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 bool bitVal = (resp[9] & 0x01) != 0;
@@ -832,7 +832,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity harus lebih besar dari 0.", PlcErrorCode.InvalidQuantity);
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             IdecAddress addr;
@@ -842,7 +842,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail<bool[]>("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -884,12 +884,12 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length < 9)
                 {
-                    return PlcResult.Fail<bool[]>("Respon baca bit Modbus TCP terlalu pendek.", PlcErrorCode.InvalidResponse);
+                    return PlcResult.Fail<bool[]>("The Modbus TCP bit read response is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 if ((resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail<bool[]>("PLC IDEC mengembalikan exception Modbus: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail<bool[]>("The IDEC PLC returned a Modbus exception: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 bool[] results = new bool[quantity];
@@ -935,7 +935,7 @@ namespace NWPLC
         {
             if (quantity == 0)
             {
-                return PlcResult.Fail<bool[]>("Quantity harus lebih besar dari 0.", PlcErrorCode.InvalidQuantity);
+                return PlcResult.Fail<bool[]>("Quantity must be greater than 0.", PlcErrorCode.InvalidQuantity);
             }
 
             IdecAddress addr;
@@ -945,7 +945,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail<bool[]>("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail<bool[]>("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -987,12 +987,12 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length < 9)
                 {
-                    return PlcResult.Fail<bool[]>("Respon baca bit Modbus TCP async terlalu pendek.", PlcErrorCode.InvalidResponse);
+                    return PlcResult.Fail<bool[]>("The asynchronous Modbus TCP bit read response is too short.", PlcErrorCode.InvalidResponse);
                 }
 
                 if ((resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail<bool[]>("PLC IDEC mengembalikan exception Modbus: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail<bool[]>("The IDEC PLC returned a Modbus exception: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 bool[] results = new bool[quantity];
@@ -1043,7 +1043,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -1054,7 +1054,7 @@ namespace NWPLC
                 PlcResult<ushort[]> readRes = ReadWords(regAddr, 1, targetStation);
                 if (!readRes.IsSuccess)
                 {
-                    return PlcResult.Fail("Gagal membaca register dasar sebelum menulis bit: " + readRes.ErrorMessage, readRes.ErrorCode);
+                    return PlcResult.Fail("Failed to read the base register before writing the bit: " + readRes.ErrorMessage, readRes.ErrorCode);
                 }
 
                 ushort current = readRes.Data[0];
@@ -1091,7 +1091,7 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail("PLC IDEC mengembalikan exception Modbus saat menulis bit: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail("The IDEC PLC returned a Modbus exception during bit write: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 return PlcResult.Ok();
@@ -1120,7 +1120,7 @@ namespace NWPLC
             }
             catch (Exception ex)
             {
-                return PlcResult.Fail("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
             }
 
             byte targetStation = ResolveEffectiveStation(addr, slaveId);
@@ -1131,7 +1131,7 @@ namespace NWPLC
                 PlcResult<ushort[]> readRes = await ReadWordsAsync(regAddr, 1, targetStation).ConfigureAwait(false);
                 if (!readRes.IsSuccess)
                 {
-                    return PlcResult.Fail("Gagal membaca register dasar sebelum menulis bit: " + readRes.ErrorMessage, readRes.ErrorCode);
+                    return PlcResult.Fail("Failed to read the base register before writing the bit: " + readRes.ErrorMessage, readRes.ErrorCode);
                 }
 
                 ushort current = readRes.Data[0];
@@ -1168,7 +1168,7 @@ namespace NWPLC
                 byte[] resp = netRes.Data;
                 if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
                 {
-                    return PlcResult.Fail("PLC IDEC mengembalikan exception Modbus saat menulis bit async: " + resp[8], PlcErrorCode.ProtocolError);
+                    return PlcResult.Fail("The IDEC PLC returned a Modbus exception during asynchronous bit write: " + resp[8], PlcErrorCode.ProtocolError);
                 }
 
                 return PlcResult.Ok();
@@ -1204,7 +1204,7 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                    return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
                 if (addr.DeviceType != IdecDeviceType.DataRegisterBit)
@@ -1225,7 +1225,7 @@ namespace NWPLC
                     byte[] resp = netRes.Data;
                     if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
                     {
-                        return PlcResult.Fail("PLC IDEC mengembalikan exception Modbus saat menulis banyak bit: " + resp[8], PlcErrorCode.ProtocolError);
+                        return PlcResult.Fail("The IDEC PLC returned a Modbus exception during multiple-bit write: " + resp[8], PlcErrorCode.ProtocolError);
                     }
 
                     return PlcResult.Ok();
@@ -1252,7 +1252,7 @@ namespace NWPLC
                 }
                 catch (Exception ex)
                 {
-                    return PlcResult.Fail("Alamat bit tidak valid: " + ex.Message, PlcErrorCode.InvalidAddress);
+                    return PlcResult.Fail("Invalid bit address: " + ex.Message, PlcErrorCode.InvalidAddress);
                 }
 
                 if (addr.DeviceType != IdecDeviceType.DataRegisterBit)
@@ -1273,7 +1273,7 @@ namespace NWPLC
                     byte[] resp = netRes.Data;
                     if (resp.Length >= 9 && (resp[7] & 0x80) != 0)
                     {
-                        return PlcResult.Fail("PLC IDEC mengembalikan exception Modbus saat menulis banyak bit async: " + resp[8], PlcErrorCode.ProtocolError);
+                        return PlcResult.Fail("The IDEC PLC returned a Modbus exception during asynchronous multiple-bit write: " + resp[8], PlcErrorCode.ProtocolError);
                     }
 
                     return PlcResult.Ok();
