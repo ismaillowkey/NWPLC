@@ -1,4 +1,5 @@
 using System;
+using NWPLC.DemoShared;
 using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
@@ -36,6 +37,7 @@ namespace NWPLC.Demo
             this.Size = new Size(1260, 880);
             this.MinimumSize = new Size(1060, 760);
             this.StartPosition = FormStartPosition.CenterScreen;
+            this.WindowState = FormWindowState.Maximized;
             this.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
             LoadWindowIcon();
 
@@ -66,7 +68,7 @@ namespace NWPLC.Demo
 
             Label lblVersion = new Label
             {
-                Text = "Version: 0.7.1",
+                Text = "Version: 0.8.1",
                 Location = new Point(168, 7),
                 AutoSize = true,
                 ForeColor = Color.White
@@ -200,11 +202,13 @@ namespace NWPLC.Demo
             nodeIdec.Nodes.Add(CreateProtocolNode("IDEC FC6A Tcp"));
             nodeIdec.Nodes.Add(CreateProtocolNode("IDEC MicroSmart Tcp"));
             nodeIdec.Nodes.Add(CreateProtocolNode("IDEC Micro Tcp"));
+            nodeIdec.Nodes.Add(CreateProtocolNode("NetToIDECWindldr.Core"));
             _treeDevices.Nodes.Add(nodeIdec);
 
             // 6. Schneider
             TreeNode nodeSchneider = CreateCategoryNode("Schneider");
             nodeSchneider.Nodes.Add(CreateProtocolNode("Schneider M221 Tcp"));
+            nodeSchneider.Nodes.Add(CreateProtocolNode("NetToMachineExpertBasic.Core"));
             nodeSchneider.Nodes.Add(CreateProtocolNode("Schneider M241 Tcp"));
             nodeSchneider.Nodes.Add(CreateProtocolNode("Schneider M251 Tcp"));
             _treeDevices.Nodes.Add(nodeSchneider);
@@ -229,6 +233,12 @@ namespace NWPLC.Demo
             nodeDelta.Nodes.Add(CreateProtocolNode("NWDeltaDVPEthernet"));
             _treeDevices.Nodes.Add(nodeDelta);
 
+            TreeNode nodeOpc = CreateCategoryNode("OPC");
+            nodeOpc.Nodes.Add(CreateProtocolNode(OpcClientSession.UaKey));
+            nodeOpc.Nodes.Add(CreateProtocolNode(OpcClientSession.DaKey));
+            _treeDevices.Nodes.Add(nodeOpc);
+            nodeOpc.Expand();
+
             // 8. Server (slave) modes - these live outside IPlcClient.
             TreeNode nodeServer = CreateCategoryNode("Server");
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.ModbusServerKey));
@@ -238,6 +248,7 @@ namespace NWPLC.Demo
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.MitsubishiServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.IdecServerKey));
             nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.KeyenceServerKey));
+            nodeServer.Nodes.Add(CreateProtocolNode(UserControlPlcServerSession.M221ServerKey));
             _treeDevices.Nodes.Add(nodeServer);
 
             nodeModbus.Expand();
@@ -299,15 +310,18 @@ namespace NWPLC.Demo
             {
                 Text = "Quick Launch Protocol Tab",
                 Location = new Point(26, 112),
-                Size = new Size(880, 352)
+                Size = new Size(880, 448)
             };
 
             string[] quickProtocols = new string[]
             {
                 "Modbus Tcp", "Modbus RTU over TCP", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
-                "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
+                "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "NetToIDECWindldr.Core", "Schneider M221 Tcp",
+                "NetToMachineExpertBasic.Core",
+                OpcClientSession.UaKey, OpcClientSession.DaKey,
                 UserControlPlcServerSession.ModbusServerKey, ModbusRtuTcpServerSession.ProtocolKey, UserControlPlcServerSession.HaiwellServerKey, UserControlPlcServerSession.OmronServerKey, UserControlPlcServerSession.MitsubishiServerKey, UserControlPlcServerSession.IdecServerKey, UserControlPlcServerSession.KeyenceServerKey,
+                UserControlPlcServerSession.M221ServerKey,
                 "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "MELSEC-Q EasySocket", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core",
                 "Siemens S7 Tcp", "NWDeltaDVPEthernet"
             };
@@ -360,7 +374,11 @@ namespace NWPLC.Demo
             page.Tag = protocolKey;
 
             // Server (slave) keys belong to the PlcLibServer layer, which sits outside IPlcClient.
-            if (protocolKey == ModbusRtuTcpServerSession.ProtocolKey)
+            if (protocolKey == OpcClientSession.UaKey || protocolKey == OpcClientSession.DaKey)
+            {
+                page.Controls.Add(new UserControlOpcClient(protocolKey) { Dock = DockStyle.Fill });
+            }
+            else if (protocolKey == ModbusRtuTcpServerSession.ProtocolKey)
             {
                 ModbusRtuTcpServerSession serverControl = new ModbusRtuTcpServerSession();
                 serverControl.Dock = DockStyle.Fill;
@@ -420,11 +438,11 @@ namespace NWPLC.Demo
             Rectangle textRect = new Rectangle(tabRect.X + 6, tabRect.Y + 4, tabRect.Width - 24, tabRect.Height - 4);
             TextRenderer.DrawText(e.Graphics, title, this.Font, textRect, foreColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-            // Draw Close '×' button on all tabs except Start Page (index 0)
+            // Draw Close '脳' button on all tabs except Start Page (index 0)
             if (e.Index > 0)
             {
                 Rectangle closeRect = GetCloseButtonRect(tabRect);
-                TextRenderer.DrawText(e.Graphics, "×", new Font("Segoe UI", 10F, FontStyle.Bold), closeRect, foreColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(e.Graphics, "脳", new Font("Segoe UI", 10F, FontStyle.Bold), closeRect, foreColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
         }
 
@@ -501,7 +519,11 @@ namespace NWPLC.Demo
             {
                 foreach (Control ctrl in _tabWorkspace.TabPages[i].Controls)
                 {
-                    if (ctrl is UserControlPlcSession session)
+                    if (ctrl is UserControlOpcClient opc)
+                    {
+                        opc.CloseSession();
+                    }
+                    else if (ctrl is UserControlPlcSession session)
                     {
                         session.CloseSession();
                     }
@@ -553,7 +575,7 @@ namespace NWPLC.Demo
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\r\n" +
-                "Version : 0.7.1\r\n" +
+                "Version : 0.8.1\r\n" +
                 "Runtime : .NET Framework 4.7.2\r\n\r\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\r\n" +
                 "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi, Siemens S7comm Simulators, and Server modes.";
@@ -571,7 +593,11 @@ namespace NWPLC.Demo
             TabPage page = _tabWorkspace.TabPages[index];
             foreach (Control ctrl in page.Controls)
             {
-                if (ctrl is UserControlPlcSession session)
+                if (ctrl is UserControlOpcClient opc)
+                {
+                    opc.CloseSession();
+                }
+                else if (ctrl is UserControlPlcSession session)
                 {
                     session.CloseSession();
                 }
@@ -616,7 +642,11 @@ namespace NWPLC.Demo
             {
                 foreach (Control ctrl in _tabWorkspace.TabPages[i].Controls)
                 {
-                    if (ctrl is UserControlPlcSession session && session.IsPlcConnected)
+                    if (ctrl is UserControlOpcClient opc && opc.IsConnected)
+                    {
+                        connectedCount++;
+                    }
+                    else if (ctrl is UserControlPlcSession session && session.IsPlcConnected)
                     {
                         connectedCount++;
                     }

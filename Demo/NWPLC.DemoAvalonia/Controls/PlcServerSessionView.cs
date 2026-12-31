@@ -10,6 +10,7 @@ using NWPLC.PlcLib.Keyence;
 using NWPLC.PlcLibServer.Idec;
 using NWPLC.PlcLibServer.Keyence;
 using NWPLC.PlcLibServer.Mitsubishi;
+using NWPLC.DemoShared;
 using NWPLC.PlcLibServer.Modbus;
 using NWPLC.PlcLibServer.Omron;
 
@@ -25,6 +26,7 @@ namespace NWPLC.DemoAvalonia.Controls
         public const string OmronServerKey = "Omron FINS Tcp Server";
         public const string MitsubishiServerKey = "Mitsubishi FX5U Ethernet Server";
         public const string IdecServerKey = "IDEC Tcp Server";
+        public const string M221ServerKey = M221DeviceImage.ProtocolKey;
         public const string KeyenceServerKey = "Keyence KV TCP Server";
 
         private readonly string _serverKey;
@@ -33,6 +35,7 @@ namespace NWPLC.DemoAvalonia.Controls
         private NWOmronFinsTcpServer? _omronServer;
         private NWMitsubishiFX5UEthernetServer? _mitsubishiServer;
         private NWIdecTcpServer? _idecServer;
+        private NWSchneiderM221ServerTcp? _m221Server;
         private NWKeyenceKVTCPServer? _keyenceServer;
 
         private TextBox? _txtSlaveCount;
@@ -67,7 +70,7 @@ namespace NWPLC.DemoAvalonia.Controls
 
         public static bool IsServerKey(string protocolKey)
         {
-            if (protocolKey == ModbusServerKey || protocolKey == HaiwellServerKey || protocolKey == OmronServerKey || protocolKey == MitsubishiServerKey || protocolKey == IdecServerKey || protocolKey == KeyenceServerKey)
+            if (protocolKey == ModbusServerKey || protocolKey == HaiwellServerKey || protocolKey == OmronServerKey || protocolKey == MitsubishiServerKey || protocolKey == IdecServerKey || protocolKey == KeyenceServerKey || protocolKey == M221ServerKey)
             {
                 return true;
             }
@@ -97,6 +100,10 @@ namespace NWPLC.DemoAvalonia.Controls
                 if (_idecServer != null)
                 {
                     return _idecServer.IsRunning;
+                }
+                if (_m221Server != null)
+                {
+                    return _m221Server.IsRunning;
                 }
                 if (_keyenceServer != null)
                 {
@@ -139,6 +146,12 @@ namespace NWPLC.DemoAvalonia.Controls
                     _idecServer.Stop();
                     _idecServer.Dispose();
                     _idecServer = null;
+                }
+                if (_m221Server != null)
+                {
+                    _m221Server.Stop();
+                    _m221Server.Dispose();
+                    _m221Server = null;
                 }
                 if (_keyenceServer != null)
                 {
@@ -197,7 +210,7 @@ namespace NWPLC.DemoAvalonia.Controls
 
             // 2. Listener Config Panel
             string defaultPort = "5007";
-            if (_serverKey == ModbusServerKey || _serverKey == HaiwellServerKey)
+            if (_serverKey == M221ServerKey || _serverKey == ModbusServerKey || _serverKey == HaiwellServerKey)
             {
                 defaultPort = "502";
             }
@@ -304,7 +317,19 @@ namespace NWPLC.DemoAvalonia.Controls
             Button btnSet = new Button { Content = "Set", Width = 58, Height = 27, HorizontalContentAlignment = HorizontalAlignment.Center };
             btnSet.Click += BtnSet_Click;
             Button btnGet = new Button { Content = "Get", Width = 58, Height = 27, HorizontalContentAlignment = HorizontalAlignment.Center };
-            btnGet.Click += (s, e) => RefreshDump();
+            btnGet.Click += (s, e) =>
+            {
+                if (_m221Server != null)
+                {
+                    AccessM221(false);
+                    return;
+                }
+                RefreshDump();
+            };
+            if (_serverKey == M221ServerKey)
+            {
+                _txtValue.Text = "0";
+            }
 
             seedRow.Children.Add(new TextBlock { Text = "Dev:", VerticalAlignment = VerticalAlignment.Center });
             seedRow.Children.Add(_cmbDevice);
@@ -425,6 +450,10 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 _cmbDevice.ItemsSource = new[] { "D", "M", "X", "Y", "W", "R", "L" };
             }
+            else if (_serverKey == M221ServerKey)
+            {
+                _cmbDevice.ItemsSource = M221DeviceImage.Devices;
+            }
             else if (_serverKey == KeyenceServerKey)
             {
                 _cmbDevice.ItemsSource = Enum.GetNames(typeof(KeyenceDeviceType));
@@ -443,7 +472,7 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 return port;
             }
-            if (_serverKey == ModbusServerKey || _serverKey == HaiwellServerKey)
+            if (_serverKey == M221ServerKey || _serverKey == ModbusServerKey || _serverKey == HaiwellServerKey)
             {
                 return 502;
             }
@@ -544,6 +573,10 @@ namespace NWPLC.DemoAvalonia.Controls
 
         private void CreateServerInstance(string ip, int port)
         {
+            if (_m221Server != null && _m221Server.IpAddress == ip && _m221Server.Port == port)
+            {
+                return;
+            }
             CloseSession();
 
             if (_serverKey == ModbusServerKey)
@@ -617,6 +650,20 @@ namespace NWPLC.DemoAvalonia.Controls
                 _mitsubishiServer = server;
                 ReplaySeeds();
             }
+            else if (_serverKey == M221ServerKey)
+            {
+                var server = new NWSchneiderM221ServerTcp(ip, port);
+                server.RequestReceived += (s, req) => Dispatcher.UIThread.Post(() =>
+                {
+                    AppendLog("M221 [" + req.RemoteEndPoint + "] FC=0x" + req.FunctionCode.ToString("X2") +
+                              " Addr=" + req.StartAddress + " Qty=" + req.Quantity + " EX=0x" + req.ExceptionCode.ToString("X2"));
+                    RefreshDump();
+                });
+                server.ClientConnected += (s, c) => Dispatcher.UIThread.Post(() => AppendLog("[CLIENT CONNECTED] " + c.ClientId));
+                server.ClientDisconnected += (s, c) => Dispatcher.UIThread.Post(() => AppendLog("[CLIENT DISCONNECTED] " + c.ClientId));
+                M221DeviceImage.ReplaySeeds(server, _bitSeeds, _wordSeeds);
+                _m221Server = server;
+            }
             else if (_serverKey == KeyenceServerKey)
             {
                 NWKeyenceKVTCPServer server = new NWKeyenceKVTCPServer(ip, port);
@@ -673,6 +720,10 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 res = _idecServer.Start();
             }
+            else if (_m221Server != null)
+            {
+                res = _m221Server.Start();
+            }
             else if (_keyenceServer != null)
             {
                 res = _keyenceServer.Start();
@@ -716,6 +767,10 @@ namespace NWPLC.DemoAvalonia.Controls
             {
                 _idecServer.Stop();
             }
+            if (_m221Server != null)
+            {
+                _m221Server.Stop();
+            }
             if (_keyenceServer != null)
             {
                 _keyenceServer.Stop();
@@ -726,6 +781,12 @@ namespace NWPLC.DemoAvalonia.Controls
 
         private void BtnSet_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
+            if (_m221Server != null)
+            {
+                AccessM221(true);
+                return;
+            }
+
             string devName = _cmbDevice.SelectedItem?.ToString() ?? "D";
             int idx = 0;
             int.TryParse((_txtIndex.Text ?? "0").Trim(), out idx);
@@ -918,8 +979,50 @@ namespace NWPLC.DemoAvalonia.Controls
             }
         }
 
+        private void AccessM221(bool write)
+        {
+            var server = _m221Server;
+            if (server == null) return;
+            string device = _cmbDevice.SelectedItem?.ToString() ?? "I";
+            if (!M221DeviceImage.TryParse(device, _txtIndex.Text, out var point))
+            {
+                AppendLog("Enter a valid M221 address such as I0.0, Q0.0, M0 or MW0.");
+                return;
+            }
+
+            _txtIndex.Text = point.IndexText;
+            _cmbDevice.SelectedItem = point.Device;
+            if (write)
+            {
+                var result = point.Set(server, _txtValue.Text ?? "", _bitSeeds, _wordSeeds);
+                if (!result.IsSuccess)
+                {
+                    AppendLog(result.ErrorMessage);
+                    return;
+                }
+            }
+            _txtDump.Text = point.Dump(server, out string value);
+            if (!write && value.Length > 0)
+            {
+                _txtValue.Text = value;
+            }
+        }
+
         private void RefreshDump()
         {
+            if (_m221Server != null)
+            {
+                string device = _cmbDevice.SelectedItem?.ToString() ?? "I";
+                if (M221DeviceImage.TryParse(device, _txtIndex.Text, out var point))
+                {
+                    _txtDump.Text = point.Dump(_m221Server, out _);
+                }
+                else
+                {
+                    _txtDump.Text = "Invalid M221 address.";
+                }
+                return;
+            }
             string devName = _cmbDevice.SelectedItem?.ToString() ?? "D";
             int start = 0;
             int.TryParse((_txtIndex.Text ?? "0").Trim(), out start);

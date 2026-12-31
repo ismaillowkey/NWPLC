@@ -1,4 +1,5 @@
 using System;
+using NWPLC.DemoShared;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -46,6 +47,7 @@ namespace NWPLC.DemoAvalonia
             MinWidth = 1060;
             MinHeight = 740;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowState = WindowState.Maximized;
             Background = new SolidColorBrush(Color.FromRgb(245, 246, 250));
             LoadWindowIcon();
 
@@ -96,7 +98,7 @@ namespace NWPLC.DemoAvalonia
 
             TextBlock lblVersion = new TextBlock
             {
-                Text = "Version: 0.7.1",
+                Text = "Version: 0.8.1",
                 Foreground = Brushes.White,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center
@@ -213,11 +215,13 @@ namespace NWPLC.DemoAvalonia
             nodeIdec.Items.Add(CreateProtocolNode("IDEC FC6A Tcp"));
             nodeIdec.Items.Add(CreateProtocolNode("IDEC MicroSmart Tcp"));
             nodeIdec.Items.Add(CreateProtocolNode("IDEC Micro Tcp"));
+            nodeIdec.Items.Add(CreateProtocolNode("NetToIDECWindldr.Core"));
             _treeDevices.Items.Add(nodeIdec);
 
             // 6. Schneider
             TreeViewItem nodeSchneider = CreateCategoryNode("Schneider", expanded: false);
             nodeSchneider.Items.Add(CreateProtocolNode("Schneider M221 Tcp"));
+            nodeSchneider.Items.Add(CreateProtocolNode("NetToMachineExpertBasic.Core"));
             nodeSchneider.Items.Add(CreateProtocolNode("Schneider M241 Tcp"));
             nodeSchneider.Items.Add(CreateProtocolNode("Schneider M251 Tcp"));
             _treeDevices.Items.Add(nodeSchneider);
@@ -241,6 +245,11 @@ namespace NWPLC.DemoAvalonia
             nodeDelta.Items.Add(CreateProtocolNode("NWDeltaDVPEthernet"));
             _treeDevices.Items.Add(nodeDelta);
 
+            TreeViewItem nodeOpc = CreateCategoryNode("OPC", expanded: true);
+            nodeOpc.Items.Add(CreateProtocolNode(OpcClientSession.UaKey));
+            nodeOpc.Items.Add(CreateProtocolNode(OpcClientSession.DaKey));
+            _treeDevices.Items.Add(nodeOpc);
+
             // 8. Server
             TreeViewItem nodeServer = CreateCategoryNode("Server", expanded: true);
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.ModbusServerKey));
@@ -250,6 +259,7 @@ namespace NWPLC.DemoAvalonia
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.MitsubishiServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.IdecServerKey));
             nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.KeyenceServerKey));
+            nodeServer.Items.Add(CreateProtocolNode(PlcServerSessionView.M221ServerKey));
             _treeDevices.Items.Add(nodeServer);
         }
 
@@ -343,8 +353,11 @@ namespace NWPLC.DemoAvalonia
             {
                 "Modbus Tcp", "Modbus RTU over TCP", "Modbus Serial Rtu", "Haiwell Tcp", "Haiwell Serial Rtu", "NetToHaiwellHappy.Core",
                 "Omron Fins Tcp", "Omron Fins Udp", "Omron HostLink Serial", "Omron CP Usb Direct",
-                "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "Schneider M221 Tcp",
+                "Keyence Kv Tcp", "Keyence Kv Udp", "IDEC FC6A Tcp", "NetToIDECWindldr.Core", "Schneider M221 Tcp",
+                "NetToMachineExpertBasic.Core",
+                OpcClientSession.UaKey, OpcClientSession.DaKey,
                 PlcServerSessionView.ModbusServerKey, ModbusRtuTcpServerView.ProtocolKey, PlcServerSessionView.HaiwellServerKey, PlcServerSessionView.OmronServerKey, PlcServerSessionView.MitsubishiServerKey, PlcServerSessionView.IdecServerKey, PlcServerSessionView.KeyenceServerKey,
+                PlcServerSessionView.M221ServerKey,
                 "FX5U Ethernet", "FX3U Ethernet", "QJ71E71 Ethernet", "MELSEC-Q Ethernet", "NetToCXSim.Core", "NetToGXSim2.Core", "NetToGXSim3.Core",
                 "Siemens S7 Tcp", "NWDeltaDVPEthernet"
             };
@@ -386,7 +399,11 @@ namespace NWPLC.DemoAvalonia
         private void OpenProtocolTab(string protocolKey)
         {
             Control contentControl;
-            if (protocolKey == ModbusRtuTcpServerView.ProtocolKey)
+            if (protocolKey == OpcClientSession.UaKey || protocolKey == OpcClientSession.DaKey)
+            {
+                contentControl = new OpcClientView(protocolKey);
+            }
+            else if (protocolKey == ModbusRtuTcpServerView.ProtocolKey)
             {
                 contentControl = new ModbusRtuTcpServerView();
             }
@@ -442,7 +459,7 @@ namespace NWPLC.DemoAvalonia
             {
                 Button btnClose = new Button
                 {
-                    Content = "×",
+                    Content = "脳",
                     Width = 18,
                     Height = 18,
                     Padding = new Thickness(0),
@@ -546,7 +563,11 @@ namespace NWPLC.DemoAvalonia
             {
                 if (obj is TabItem tab)
                 {
-                    if (tab.Content is PlcSessionView session)
+                    if (tab.Content is OpcClientView opc)
+                    {
+                        opc.CloseSession();
+                    }
+                    else if (tab.Content is PlcSessionView session)
                     {
                         session.CloseSession();
                     }
@@ -601,7 +622,7 @@ namespace NWPLC.DemoAvalonia
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\n" +
-                "Version : 0.7.1\n" +
+                "Version : 0.8.1\n" +
                 "Runtime : " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "\n" +
                 "OS      : " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + "\n\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\n" +
@@ -612,7 +633,11 @@ namespace NWPLC.DemoAvalonia
 
         private void CloseTab(TabItem tab)
         {
-            if (tab.Content is PlcSessionView session)
+            if (tab.Content is OpcClientView opc)
+            {
+                opc.CloseSession();
+            }
+            else if (tab.Content is PlcSessionView session)
             {
                 session.CloseSession();
             }
@@ -653,7 +678,11 @@ namespace NWPLC.DemoAvalonia
             {
                 if (obj is TabItem tab)
                 {
-                    if (tab.Content is PlcSessionView session && session.IsPlcConnected)
+                    if (tab.Content is OpcClientView opc && opc.IsConnected)
+                    {
+                        connectedCount++;
+                    }
+                    else if (tab.Content is PlcSessionView session && session.IsPlcConnected)
                     {
                         connectedCount++;
                     }

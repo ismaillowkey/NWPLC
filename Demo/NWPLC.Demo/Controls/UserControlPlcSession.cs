@@ -207,9 +207,17 @@ namespace NWPLC.Demo.Controls
             {
                 BuildHaiwellSerialConnectionPanel();
             }
+            else if (_protocolKey == "NetToIDECWindldr.Core")
+            {
+                BuildLocalSimulatorConnectionPanel("Start Simulation in WindLDR on this PC, then click Connect.");
+            }
+            else if (_protocolKey == "NetToMachineExpertBasic.Core")
+            {
+                BuildLocalSimulatorConnectionPanel("Start the M221 simulator in Machine Expert - Basic, then click Connect.");
+            }
             else if (_protocolKey == "NetToHaiwellHappy.Core")
             {
-                BuildNetToHaiwellHappyConnectionPanel();
+                BuildLocalSimulatorConnectionPanel("Namespace: NetToHaiwellHappy.Core (HaiwellSimulatorEngine) - Direct local HaiwellHappy attach (No IP/Port required)");
             }
             else if (_protocolKey == "Omron Fins Tcp")
             {
@@ -710,7 +718,7 @@ namespace NWPLC.Demo.Controls
             });
         }
 
-        private void BuildNetToHaiwellHappyConnectionPanel()
+        private void BuildLocalSimulatorConnectionPanel(string infoText)
         {
             CreateConnectDisconnectButtons(12, 8);
 
@@ -725,7 +733,7 @@ namespace NWPLC.Demo.Controls
 
             Label lblInfo = new Label
             {
-                Text = "Namespace: NetToHaiwellHappy.Core (HaiwellSimulatorEngine) - Direct local HaiwellHappy attach (No IP/Port required)",
+                Text = infoText,
                 Location = new Point(12, 46),
                 AutoSize = true,
                 ForeColor = Color.DimGray
@@ -1573,6 +1581,20 @@ namespace NWPLC.Demo.Controls
                 defaultWriteAddr = "4x1";
                 supportsSlaveOverride = true;
             }
+            else if (_protocolKey == "NetToIDECWindldr.Core")
+            {
+                exampleAddr = "M0  (or I0, Q0, D0, D100.5, TP0, CC0)";
+                defaultReadAddr = "M0";
+                defaultWriteAddr = "M0";
+                supportsSlaveOverride = false;
+            }
+            else if (_protocolKey == "NetToMachineExpertBasic.Core")
+            {
+                exampleAddr = "%M0  (or I0.0, Q0.0, MW0, MW10:X3)";
+                defaultReadAddr = "%M0";
+                defaultWriteAddr = "%M0";
+                supportsSlaveOverride = false;
+            }
             else if (_protocolKey == "NetToHaiwellHappy.Core")
             {
                 exampleAddr = "M0  (or X0, Y0, V0, V10.3, AI0, TV0, 33280)";
@@ -1737,6 +1759,16 @@ namespace NWPLC.Demo.Controls
             if (_plcClient is NetToCXSim.Core.OmronSimulatorEngine sim && sim.IsConnected)
             {
                 _lblSimStatus.Text = "Status: Connected (" + sim.DetectedCpuType + ", PID: " + sim.ProcessId + ")";
+                _lblSimStatus.ForeColor = Color.ForestGreen;
+            }
+            else if (_plcClient is NWIdecWindLdrSimulator windLdr && windLdr.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (" + windLdr.DetectedCpuType + ", PID: " + windLdr.ProcessId + ")";
+                _lblSimStatus.ForeColor = Color.ForestGreen;
+            }
+            else if (_plcClient is NWMachineExpertBasicSimulator m221 && m221.IsConnected)
+            {
+                _lblSimStatus.Text = "Status: Connected (M221, PID: " + m221.ProcessId + ")";
                 _lblSimStatus.ForeColor = Color.ForestGreen;
             }
             else if (_plcClient is NetToHaiwellHappy.Core.HaiwellSimulatorEngine haiwellSim && haiwellSim.IsConnected)
@@ -1995,6 +2027,16 @@ namespace NWPLC.Demo.Controls
             else if (_protocolKey == "NetToCXSim.Core")
             {
                 client = new NetToCXSim.Core.OmronSimulatorEngine();
+                client.AutoReconnect = autoReconnect;
+            }
+            else if (_protocolKey == "NetToIDECWindldr.Core")
+            {
+                client = new NWIdecWindLdrSimulator();
+                client.AutoReconnect = autoReconnect;
+            }
+            else if (_protocolKey == "NetToMachineExpertBasic.Core")
+            {
+                client = new NWMachineExpertBasicSimulator();
                 client.AutoReconnect = autoReconnect;
             }
             else if (_protocolKey == "NetToHaiwellHappy.Core")
@@ -2504,6 +2546,28 @@ namespace NWPLC.Demo.Controls
                 strAddr = "D20";
                 hasMultiSlaveExample = false;
             }
+            else if (_protocolKey == "NetToIDECWindldr.Core")
+            {
+                className = "NWIdecWindLdrSimulator";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "M0";
+                wordAddr = "D0";
+                floatAddr = "D10";
+                strAddr = "D20";
+                hasMultiSlaveExample = false;
+            }
+            else if (_protocolKey == "NetToMachineExpertBasic.Core")
+            {
+                className = "NWMachineExpertBasicSimulator";
+                ctorArgs = "";
+                extraProps = "plc.AutoReconnect = " + autoRecStr + ";";
+                bitAddr = "%M0";
+                wordAddr = "%MW0";
+                floatAddr = "%MW10";
+                strAddr = "%MW20";
+                hasMultiSlaveExample = false;
+            }
             else if (_protocolKey == "NetToHaiwellHappy.Core")
             {
                 className = "NetToHaiwellHappy.Core.HaiwellSimulatorEngine";
@@ -2915,6 +2979,25 @@ namespace NWPLC.Demo.Controls
                 _dgvAddressList.Rows.Add("Holding Register (4x)", "4x / 40001 / D", "4x1, 40001, 100", "Word / Float / Int32 / String", "Read / Write", "FC03 Read, FC06/FC16 Write Holding Registers (RTU)");
                 _dgvAddressList.Rows.Add("Holding Register Bit (4x.b)", "4x_Bit / 4x.bit", "4x1.5, 40001.0", "Bit (Bool)", "Read / Write", "Safe Read-Modify-Write bit 0..15 in Holding Register");
                 _dgvAddressList.Rows.Add("Multi-Slave Prefix", "<slave>#<addr> / s=<slave>;<addr>", "2#4x1, s=3;4x10", "Any Bit / Word", "Read / Write", "Overrides the serial Slave ID per request");
+            }
+            else if (_protocolKey == "NetToIDECWindldr.Core")
+            {
+                _dgvAddressList.Rows.Add("Digital input", "I / X", "I0, X0", "Bit (Bool)", "Read / Write", "Simulator input relay");
+                _dgvAddressList.Rows.Add("Digital output", "Q / Y", "Q0, Y0", "Bit (Bool)", "Read / Write", "Simulator output relay");
+                _dgvAddressList.Rows.Add("Internal relay", "M / R / L", "M0, R0, L0", "Bit (Bool)", "Read / Write", "Internal, shift and link relays");
+                _dgvAddressList.Rows.Add("Timer and counter contacts", "T / C", "T0, C0", "Bit (Bool)", "Read / Write", "Contact state");
+                _dgvAddressList.Rows.Add("Data register", "D", "D0, D100", "Word", "Read / Write", "16-bit data register");
+                _dgvAddressList.Rows.Add("Register bit", "D.bit", "D100.5", "Bit (Bool)", "Read / Write", "Bit 0 to 15 in a register");
+                _dgvAddressList.Rows.Add("Timer values", "TP / TC", "TP0, TC0", "Word", "Read / Write", "Preset and current value");
+                _dgvAddressList.Rows.Add("Counter values", "CP / CC", "CP0, CC0", "Word", "Read / Write", "Preset and current value");
+            }
+            else if (_protocolKey == "NetToMachineExpertBasic.Core")
+            {
+                _dgvAddressList.Rows.Add("Digital input", "%I", "%I0.0, I0.1", "Bit (Bool)", "Read / Write", "Input channel on the simulated CPU");
+                _dgvAddressList.Rows.Add("Digital output", "%Q", "%Q0.0, Q0.1", "Bit (Bool)", "Read / Write", "Output channel on the simulated CPU");
+                _dgvAddressList.Rows.Add("Memory bit", "%M", "%M0, M10", "Bit (Bool)", "Read / Write", "Internal relay");
+                _dgvAddressList.Rows.Add("Memory word", "%MW", "%MW0, MW10", "Word", "Read / Write", "16-bit memory word");
+                _dgvAddressList.Rows.Add("Word bit", "%MW:X", "%MW10:X3", "Bit (Bool)", "Read / Write", "Bit 0 to 15 in a memory word");
             }
             else if (_protocolKey == "NetToHaiwellHappy.Core")
             {

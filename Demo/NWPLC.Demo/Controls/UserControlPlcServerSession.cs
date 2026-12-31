@@ -7,6 +7,7 @@ using NWPLC.PlcLib.Keyence;
 using NWPLC.PlcLibServer.Idec;
 using NWPLC.PlcLibServer.Keyence;
 using NWPLC.PlcLibServer.Mitsubishi;
+using NWPLC.DemoShared;
 using NWPLC.PlcLibServer.Modbus;
 using NWPLC.PlcLibServer.Omron;
 
@@ -35,6 +36,7 @@ namespace NWPLC.Demo.Controls
         /// <summary>Protocol key of the IDEC server tab.</summary>
         public const string IdecServerKey = "IDEC Tcp Server";
 
+        public const string M221ServerKey = M221DeviceImage.ProtocolKey;
         public const string KeyenceServerKey = "Keyence KV TCP Server";
 
         private readonly string _serverKey;
@@ -44,6 +46,7 @@ namespace NWPLC.Demo.Controls
         private NWOmronFinsTcpServer? _omronServer;
         private NWMitsubishiFX5UEthernetServer? _mitsubishiServer;
         private NWIdecTcpServer? _idecServer;
+        private NWSchneiderM221ServerTcp? _m221Server;
         private NWKeyenceKVTCPServer? _keyenceServer;
 
         // Multi-slave Modbus UI controls
@@ -108,6 +111,10 @@ namespace NWPLC.Demo.Controls
 
             // The text box is seeded with a valid default, so this only runs when the
             // user typed something unusable before the control finished loading.
+            if (_serverKey == M221ServerKey)
+            {
+                return 502;
+            }
             if (_serverKey == KeyenceServerKey)
             {
                 return 8501;
@@ -152,6 +159,15 @@ namespace NWPLC.Demo.Controls
                 server.RequestReceived += MitsubishiServer_RequestReceived;
                 _mitsubishiServer = server;
                 ReplayMitsubishiSeeds(server.Devices);
+            }
+            else if (_serverKey == M221ServerKey)
+            {
+                var server = new NWSchneiderM221ServerTcp(ip, port);
+                server.RequestReceived += ModbusServer_RequestReceived;
+                server.ClientConnected += (s, c) => AppendLog("[CLIENT CONNECTED] " + c.ClientId);
+                server.ClientDisconnected += (s, c) => AppendLog("[CLIENT DISCONNECTED] " + c.ClientId);
+                M221DeviceImage.ReplaySeeds(server, _bitSeeds, _wordSeeds);
+                _m221Server = server;
             }
             else if (_serverKey == KeyenceServerKey)
             {
@@ -275,6 +291,10 @@ namespace NWPLC.Demo.Controls
                 {
                     return _idecServer.IsRunning;
                 }
+                if (_m221Server != null)
+                {
+                    return _m221Server.IsRunning;
+                }
                 if (_keyenceServer != null)
                 {
                     return _keyenceServer.IsRunning;
@@ -306,7 +326,7 @@ namespace NWPLC.Demo.Controls
             {
                 return true;
             }
-            if (protocolKey == KeyenceServerKey)
+            if (protocolKey == KeyenceServerKey || protocolKey == M221ServerKey)
             {
                 return true;
             }
@@ -347,6 +367,12 @@ namespace NWPLC.Demo.Controls
                     _idecServer.Stop();
                     _idecServer.Dispose();
                     _idecServer = null;
+                }
+                if (_m221Server != null)
+                {
+                    _m221Server.Stop();
+                    _m221Server.Dispose();
+                    _m221Server = null;
                 }
                 if (_keyenceServer != null)
                 {
@@ -657,7 +683,7 @@ namespace NWPLC.Demo.Controls
 
         private string GetDefaultPortText()
         {
-            if (_serverKey == ModbusServerKey || _serverKey == HaiwellServerKey)
+            if (_serverKey == M221ServerKey || _serverKey == ModbusServerKey || _serverKey == HaiwellServerKey)
             {
                 return "502";
             }
@@ -717,6 +743,10 @@ namespace NWPLC.Demo.Controls
             else if (_mitsubishiServer != null)
             {
                 result = _mitsubishiServer.Start();
+            }
+            else if (_m221Server != null)
+            {
+                result = _m221Server.Start();
             }
             else if (_keyenceServer != null)
             {
@@ -817,6 +847,15 @@ namespace NWPLC.Demo.Controls
                 _idecServer.Dispose();
                 _idecServer = null;
             }
+            else if (_m221Server != null)
+            {
+                if (_m221Server.IpAddress == ip && _m221Server.Port == port)
+                {
+                    return;
+                }
+                _m221Server.Dispose();
+                _m221Server = null;
+            }
             else if (_keyenceServer != null)
             {
                 if (string.Equals(_keyenceServer.IpAddress, ip, StringComparison.Ordinal) &&
@@ -857,6 +896,10 @@ namespace NWPLC.Demo.Controls
             if (_idecServer != null)
             {
                 _idecServer.Stop();
+            }
+            if (_m221Server != null)
+            {
+                _m221Server.Stop();
             }
             if (_keyenceServer != null)
             {
@@ -1039,6 +1082,10 @@ namespace NWPLC.Demo.Controls
                     _cmbDevice.Items.Add(devices[i].Name);
                 }
             }
+            else if (_serverKey == M221ServerKey)
+            {
+                _cmbDevice.Items.AddRange(M221DeviceImage.Devices);
+            }
             else if (_serverKey == KeyenceServerKey)
             {
                 foreach (string name in Enum.GetNames(typeof(KeyenceDeviceType)))
@@ -1169,6 +1216,12 @@ namespace NWPLC.Demo.Controls
 
         private void BtnSet_Click(object? sender, EventArgs e)
         {
+            if (_m221Server != null)
+            {
+                AccessM221(true);
+                return;
+            }
+
             int index;
             if (!TryParseIndex(out index))
             {
@@ -1357,6 +1410,12 @@ namespace NWPLC.Demo.Controls
 
         private void BtnGet_Click(object? sender, EventArgs e)
         {
+            if (_m221Server != null)
+            {
+                AccessM221(false);
+                return;
+            }
+
             int index;
             if (!TryParseIndex(out index))
             {
@@ -1738,8 +1797,55 @@ namespace NWPLC.Demo.Controls
         // DUMP
         // =====================================================================
 
+        private void ShowM221Error(string message)
+        {
+            MessageBox.Show(message, M221ServerKey, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        private void AccessM221(bool write)
+        {
+            var server = _m221Server;
+            if (server == null) return;
+            string device = _cmbDevice.SelectedItem?.ToString() ?? "I";
+            if (!M221DeviceImage.TryParse(device, _txtIndex.Text, out var point))
+            {
+                ShowM221Error("Enter a valid M221 address such as I0.0, Q0.0, M0 or MW0.");
+                return;
+            }
+
+            _txtIndex.Text = point.IndexText;
+            _cmbDevice.SelectedItem = point.Device;
+            if (write)
+            {
+                var result = point.Set(server, _txtValue.Text ?? "", _bitSeeds, _wordSeeds);
+                if (!result.IsSuccess)
+                {
+                    ShowM221Error(result.ErrorMessage);
+                    return;
+                }
+            }
+            _txtDump.Text = point.Dump(server, out string value);
+            if (!write && value.Length > 0)
+            {
+                _txtValue.Text = value;
+            }
+        }
+
         private void RefreshDump()
         {
+            if (_m221Server != null)
+            {
+                string device = _cmbDevice.SelectedItem?.ToString() ?? "I";
+                if (M221DeviceImage.TryParse(device, _txtIndex.Text, out var point))
+                {
+                    _txtDump.Text = point.Dump(_m221Server, out _);
+                }
+                else
+                {
+                    _txtDump.Text = "Invalid M221 address.";
+                }
+                return;
+            }
             if (_txtDump == null)
             {
                 return;

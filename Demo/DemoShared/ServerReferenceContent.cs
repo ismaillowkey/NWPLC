@@ -97,6 +97,18 @@ namespace NWPLC.DemoShared
                     "Y|Y0|Bit|Read / Write", "R|R0|Bit|Read / Write", "T|T0|Contact / Value|Read / Write", "C|C0|Contact / Value|Read / Write"
                 };
             }
+            else if (protocolKey == M221DeviceImage.ProtocolKey)
+            {
+                className = "NWSchneiderM221ServerTcp";
+                constructor = "new NWSchneiderM221ServerTcp(\"0.0.0.0\", port: 502)";
+                read = "// Read the first virtual input. The % prefix is optional.\nvar result = server.ReadBool(\"%I0.0\");\nif (result.IsSuccess)\n{\n    Console.WriteLine(result.Data);\n}\nelse\n{\n    Console.WriteLine(result.ErrorMessage);\n}";
+                write = "// Set the first virtual output locally.\nvar result = server.WriteBool(\"Q0.0\", true);\nif (!result.IsSuccess)\n{\n    Console.WriteLine(result.ErrorMessage);\n}";
+                addresses = new[]
+                {
+                    "I|%I0.0|Bit|Read / Write", "Q|Q0.0|Bit|Read / Write",
+                    "M|M0|Bit|Read / Write", "MW|%MW0|Word|Read / Write"
+                };
+            }
             else if (protocolKey == "Keyence KV TCP Server")
             {
                 className = "NWKeyenceKVTCPServer";
