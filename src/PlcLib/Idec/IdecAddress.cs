@@ -174,7 +174,7 @@ namespace NWPLC.PlcLib.Idec
                 return address;
             }
 
-            // 4. Check Input Relay (I or X) - Octal format or Dot-Notation (I0.0)
+            // 4. Check Input Relay (I or X) - Byte/group + bit 0..7 notation or Dot-Notation (I0.0)
             if (raw.StartsWith("I") || raw.StartsWith("X"))
             {
                 address.DeviceType = IdecDeviceType.Input;
@@ -184,31 +184,18 @@ namespace NWPLC.PlcLib.Idec
                 string numberPart = raw.Substring(1);
                 if (numberPart.Contains("."))
                 {
-                    string[] parts = numberPart.Split('.');
-                    if (parts.Length != 2)
-                    {
-                        throw new FormatException("Invalid input relay format: " + raw + ". Use I{byte}.{bit}, for example I0.0");
-                    }
-
-                    int byteIndex = ParseInt(parts[0], raw);
-                    int bitIndex = ParseInt(parts[1], raw);
-                    if (bitIndex < 0 || bitIndex > 7)
-                    {
-                        throw new ArgumentOutOfRangeException(nameof(addressString), "The input relay bit index must be between 0 and 7. Received: " + bitIndex);
-                    }
-
-                    address.AddressNumber = (byteIndex * 8) + bitIndex;
+                    address.AddressNumber = ParseDotByteBit(numberPart, raw, "input relay", "I0.0");
                 }
                 else
                 {
-                    address.AddressNumber = ParseOctal(numberPart, raw);
+                    address.AddressNumber = ParseGroupBit(numberPart, raw);
                 }
 
                 ValidateAddressRange(address, model);
                 return address;
             }
 
-            // 5. Check Output Relay (Q or Y) - Octal format or Dot-Notation (Q0.0)
+            // 5. Check Output Relay (Q or Y) - Byte/group + bit 0..7 notation or Dot-Notation (Q0.0)
             if (raw.StartsWith("Q") || raw.StartsWith("Y"))
             {
                 address.DeviceType = IdecDeviceType.Output;
@@ -218,37 +205,34 @@ namespace NWPLC.PlcLib.Idec
                 string numberPart = raw.Substring(1);
                 if (numberPart.Contains("."))
                 {
-                    string[] parts = numberPart.Split('.');
-                    if (parts.Length != 2)
-                    {
-                        throw new FormatException("Invalid output relay format: " + raw + ". Use Q{byte}.{bit}, for example Q0.0");
-                    }
-
-                    int byteIndex = ParseInt(parts[0], raw);
-                    int bitIndex = ParseInt(parts[1], raw);
-                    if (bitIndex < 0 || bitIndex > 7)
-                    {
-                        throw new ArgumentOutOfRangeException(nameof(addressString), "The output relay bit index must be between 0 and 7. Received: " + bitIndex);
-                    }
-
-                    address.AddressNumber = (byteIndex * 8) + bitIndex;
+                    address.AddressNumber = ParseDotByteBit(numberPart, raw, "output relay", "Q0.0");
                 }
                 else
                 {
-                    address.AddressNumber = ParseOctal(numberPart, raw);
+                    address.AddressNumber = ParseGroupBit(numberPart, raw);
                 }
 
                 ValidateAddressRange(address, model);
                 return address;
             }
 
-            // 6. Cek Internal Relay (M)
+            // 6. Check Internal Relay (M) - Byte/group + bit 0..7 notation or Dot-Notation (M0.0)
             if (raw.StartsWith("M"))
             {
                 address.DeviceType = IdecDeviceType.InternalRelay;
-                address.AddressNumber = ParseInt(raw.Substring(1), raw);
                 address.IsBit = true;
                 address.ProtocolCode = "M";
+
+                string numberPart = raw.Substring(1);
+                if (numberPart.Contains("."))
+                {
+                    address.AddressNumber = ParseDotByteBit(numberPart, raw, "internal relay", "M0.0");
+                }
+                else
+                {
+                    address.AddressNumber = ParseGroupBit(numberPart, raw);
+                }
+
                 ValidateAddressRange(address, model);
                 return address;
             }
@@ -407,16 +391,68 @@ namespace NWPLC.PlcLib.Idec
             return val;
         }
 
-        private static int ParseOctal(string octalStr, string raw)
+        private static int ParseDotByteBit(string numberPart, string raw, string deviceLabel, string example)
         {
-            try
+            string[] parts = numberPart.Split('.');
+            if (parts.Length != 2)
             {
-                return Convert.ToInt32(octalStr, 8);
+                throw new FormatException("Invalid " + deviceLabel + " format: " + raw + ". Use {device}{byte}.{bit}, for example " + example);
             }
-            catch (Exception ex)
+
+            int byteIndex = ParseInt(parts[0], raw);
+            int bitIndex = ParseInt(parts[1], raw);
+            if (byteIndex < 0)
             {
-                throw new FormatException("Invalid octal address number in: " + raw + ". IDEC inputs and outputs use octal numbers (digits 0 through 7).", ex);
+                throw new ArgumentOutOfRangeException(nameof(numberPart), "The " + deviceLabel + " byte index cannot be negative. Received: " + byteIndex);
             }
+
+            if (bitIndex < 0 || bitIndex > 7)
+            {
+                throw new ArgumentOutOfRangeException(nameof(numberPart), "The " + deviceLabel + " bit index must be between 0 and 7. Received: " + bitIndex);
+            }
+
+            return (byteIndex * 8) + bitIndex;
+        }
+
+        /// <summary>
+        /// Parses an IDEC I/Q/M bit address where higher digits are a decimal byte/group index
+        /// and the last digit is the bit position (0..7 only; digits 8 and 9 do not exist).
+        /// Returns the linear 0-based bit index.
+        /// </summary>
+        private static int ParseGroupBit(string numberPart, string raw)
+        {
+            if (string.IsNullOrEmpty(numberPart))
+            {
+                throw new FormatException("Invalid IDEC bit address: " + raw + ".");
+            }
+
+            for (int i = 0; i < numberPart.Length; i++)
+            {
+                char ch = numberPart[i];
+                if (ch < '0' || ch > '9')
+                {
+                    throw new FormatException("Invalid IDEC bit address: " + raw + ". Expected digits only with the last digit between 0 and 7.");
+                }
+            }
+
+            char lastChar = numberPart[numberPart.Length - 1];
+            int bitIndex = lastChar - '0';
+            if (bitIndex < 0 || bitIndex > 7)
+            {
+                throw new FormatException("Invalid IDEC bit address: " + raw + ". Bit digit (last digit) must be between 0 and 7.");
+            }
+
+            int groupIndex = 0;
+            if (numberPart.Length > 1)
+            {
+                string groupText = numberPart.Substring(0, numberPart.Length - 1);
+                if (!int.TryParse(groupText, NumberStyles.Integer, CultureInfo.InvariantCulture, out groupIndex) || groupIndex < 0)
+                {
+                    throw new FormatException("Invalid IDEC bit group index in: " + raw + ".");
+                }
+            }
+
+            return (groupIndex * 8) + bitIndex;
         }
 
         /// <summary>

@@ -52,16 +52,16 @@ namespace NWPLC.Tests
             AssertFrameMatches(broadcastFrame, "FF0RA000002");
 
             IdecAddress tp5 = IdecAddress.Parse("TP5");
-            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, tp5, 1), "010RT000502");
+            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, tp5, 1), "010R_000501");
 
             IdecAddress tc5 = IdecAddress.Parse("TC5");
-            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, tc5, 1), "010Rt000502");
+            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, tc5, 2), "010R_000502");
 
             IdecAddress cp10 = IdecAddress.Parse("CP10");
-            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, cp10, 1), "010RC001002");
+            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, cp10, 1), "010R`001001");
 
             IdecAddress cc10 = IdecAddress.Parse("CC10");
-            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, cc10, 1), "010Rc001002");
+            AssertFrameMatches(IdecMaintenanceProtocol.BuildReadWordFrame(1, cc10, 2), "010R`001002");
         }
 
         [Fact]
@@ -70,6 +70,19 @@ namespace NWPLC.Tests
             IdecAddress d256 = IdecAddress.Parse("D256");
             byte[] frame = IdecMaintenanceProtocol.BuildWriteWordFrame(1, d256, new ushort[] { 0x1234, 0xABCD });
             AssertFrameMatches(frame, "010WA0100041234ABCD");
+
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteWordFrame(1, IdecAddress.Parse("TP5"), new ushort[] { 0x1234 }),
+                "010WT0005021234");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteWordFrame(1, IdecAddress.Parse("TC5"), new ushort[] { 0x1234 }),
+                "010Wt0005021234");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteWordFrame(1, IdecAddress.Parse("CP10"), new ushort[] { 0x1234 }),
+                "010WC0010021234");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteWordFrame(1, IdecAddress.Parse("CC10"), new ushort[] { 0x1234 }),
+                "010Wc0010021234");
         }
 
         [Fact]
@@ -78,22 +91,31 @@ namespace NWPLC.Tests
             // Single bit reads
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("I0.3"), 1),
-                "010Rx0003");
+                "010RX000301");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("I10"), 1),
+                "010RX001001");
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("Q1.2"), 1),
-                "010Ry0010");
+                "010RY001201");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("Q10"), 1),
+                "010RY001001");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("Q80"), 1),
+                "010RY008001");
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("M100"), 1),
-                "010Ra0064");
+                "010Rl006401");
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("R12"), 1),
-                "010Rr0012");
+                "010RR001201");
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("T7"), 1),
                 "010R_000701");
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildReadBitFrame(1, IdecAddress.Parse("C3"), 1),
-                "010R'000301");
+                "010R`000301");
 
             // Multi-bit packed reads
             AssertFrameMatches(
@@ -105,8 +127,23 @@ namespace NWPLC.Tests
 
             // Single bit writes
             AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("M10"), true),
+                "010Wa000A1");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("M80"), true),
+                "010Wa00501");
+            AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("M255"), true),
                 "010Wa00FF1");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("Q10"), true),
+                "010Wy00101");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("Q80"), true),
+                "010Wy00801");
+            AssertFrameMatches(
+                IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("I10"), true),
+                "010Wx00101");
             AssertFrameMatches(
                 IdecMaintenanceProtocol.BuildWriteBitFrame(1, IdecAddress.Parse("Q0.5"), false),
                 "010Wy00050");
@@ -118,6 +155,20 @@ namespace NWPLC.Tests
                 "010WC0004010");
         }
 
+        [Theory]
+        [InlineData("Q08")]
+        [InlineData("Q09")]
+        [InlineData("Q18")]
+        [InlineData("I8")]
+        [InlineData("I19")]
+        [InlineData("M8")]
+        [InlineData("M9")]
+        [InlineData("M18")]
+        public void IdecAddressParse_RejectsBitDigit8Or9ForIQM(string invalidAddress)
+        {
+            Assert.Throws<FormatException>(() => IdecAddress.Parse(invalidAddress));
+        }
+
         [Fact]
         public void ParseResponses_ValidateAckNakAndBcc()
         {
@@ -125,6 +176,28 @@ namespace NWPLC.Tests
             PlcResult<ushort[]> wordOk = IdecMaintenanceProtocol.ParseReadWordResponse(validWordAck, validWordAck.Length, 2);
             Assert.True(wordOk.IsSuccess);
             Assert.Equal(new ushort[] { 0x1234, 0xABCD }, wordOk.Data);
+
+            // Timer/Counter info reads return 10 hex chars per item: current(4 BE) + preset(4 BE) + flags(2).
+            byte[] timerCounterInfoAck = BuildAckFrame("01", "00050010800123045600");
+            PlcResult<ushort[]> tcOk = IdecMaintenanceProtocol.ParseReadWordResponse(
+                timerCounterInfoAck, timerCounterInfoAck.Length, 2, IdecDeviceType.TimerCurrent);
+            Assert.True(tcOk.IsSuccess);
+            Assert.Equal(new ushort[] { 0x0005, 0x0123 }, tcOk.Data);
+
+            PlcResult<ushort[]> tpOk = IdecMaintenanceProtocol.ParseReadWordResponse(
+                timerCounterInfoAck, timerCounterInfoAck.Length, 2, IdecDeviceType.TimerPreset);
+            Assert.True(tpOk.IsSuccess);
+            Assert.Equal(new ushort[] { 0x0010, 0x0456 }, tpOk.Data);
+
+            PlcResult<ushort[]> ccOk = IdecMaintenanceProtocol.ParseReadWordResponse(
+                timerCounterInfoAck, timerCounterInfoAck.Length, 2, IdecDeviceType.CounterCurrent);
+            Assert.True(ccOk.IsSuccess);
+            Assert.Equal(new ushort[] { 0x0005, 0x0123 }, ccOk.Data);
+
+            PlcResult<ushort[]> cpOk = IdecMaintenanceProtocol.ParseReadWordResponse(
+                timerCounterInfoAck, timerCounterInfoAck.Length, 2, IdecDeviceType.CounterPreset);
+            Assert.True(cpOk.IsSuccess);
+            Assert.Equal(new ushort[] { 0x0010, 0x0456 }, cpOk.Data);
 
             byte[] badBccWordAck = BuildAckFrame("01", "1234ABCD");
             badBccWordAck[badBccWordAck.Length - 2] = (byte)'Z';
@@ -136,6 +209,17 @@ namespace NWPLC.Tests
             PlcResult<bool> bitOk = IdecMaintenanceProtocol.ParseReadBitResponse(validBitAck, validBitAck.Length, IdecDeviceType.InternalRelay);
             Assert.True(bitOk.IsSuccess);
             Assert.True(bitOk.Data);
+
+            // Packed byte response: only bit 0 represents the requested starting bit.
+            byte[] packedBitFalseAck = BuildAckFrame("01", "02");
+            PlcResult<bool> packedBitFalse = IdecMaintenanceProtocol.ParseReadBitResponse(packedBitFalseAck, packedBitFalseAck.Length, IdecDeviceType.Output);
+            Assert.True(packedBitFalse.IsSuccess);
+            Assert.False(packedBitFalse.Data);
+
+            byte[] packedBitTrueAck = BuildAckFrame("01", "03");
+            PlcResult<bool> packedBitTrue = IdecMaintenanceProtocol.ParseReadBitResponse(packedBitTrueAck, packedBitTrueAck.Length, IdecDeviceType.Output);
+            Assert.True(packedBitTrue.IsSuccess);
+            Assert.True(packedBitTrue.Data);
 
             byte[] validTimerInfoAck = BuildAckFrame("01", "0005001080");
             PlcResult<bool> timerBitOk = IdecMaintenanceProtocol.ParseReadBitResponse(validTimerInfoAck, validTimerInfoAck.Length, IdecDeviceType.TimerContact);
@@ -278,15 +362,15 @@ namespace NWPLC.Tests
                                         reply = BuildAckFrame("01", string.Empty);
                                     }
                                 }
-                                else if (payload == "010Ra0064")
+                                else if (payload == "010Rl006401")
                                 {
                                     if (m100Value)
                                     {
-                                        reply = BuildAckFrame("01", "1");
+                                        reply = BuildAckFrame("01", "01");
                                     }
                                     else
                                     {
-                                        reply = BuildAckFrame("01", "0");
+                                        reply = BuildAckFrame("01", "00");
                                     }
                                 }
                                 else if (payload.StartsWith("010Wa0064", StringComparison.Ordinal))
@@ -417,6 +501,28 @@ namespace NWPLC.Tests
                     PlcResult<short> readD5 = client.ReadInt16("D5");
                     Assert.True(readD5.IsSuccess);
                     Assert.Equal((short)1234, readD5.Data);
+
+                    // Multi-bit ReadBool across M7 -> M10 -> M11 boundary and Q77 -> Q80 boundary.
+                    Assert.True(client.WriteBool("M10", true).IsSuccess);
+                    PlcResult<bool[]> multiM = client.ReadBool("M7", quantity: 3);
+                    Assert.True(multiM.IsSuccess);
+                    Assert.Equal(new bool[] { false, true, false }, multiM.Data);
+
+                    Assert.True(client.WriteBool("Q80", true).IsSuccess);
+                    PlcResult<bool[]> multiQ = client.ReadBool("Q77", quantity: 2);
+                    Assert.True(multiQ.IsSuccess);
+                    Assert.Equal(new bool[] { false, true }, multiQ.Data);
+
+                    // Timer/Counter info read via '_' and '`'.
+                    server.Devices.TryWriteWords(IdecServerArea.TimerWordT, 5, new ushort[] { 0x0042 });
+                    PlcResult<ushort[]> readTc = client.ReadWords("TC5", quantity: 1);
+                    Assert.True(readTc.IsSuccess);
+                    Assert.Equal(new ushort[] { 0x0042 }, readTc.Data);
+
+                    server.Devices.TryWriteWords(IdecServerArea.CounterWordC, 3, new ushort[] { 0x0077 });
+                    PlcResult<ushort[]> readCc = client.ReadWords("CC3", quantity: 1);
+                    Assert.True(readCc.IsSuccess);
+                    Assert.Equal(new ushort[] { 0x0077 }, readCc.Data);
                 }
 
                 server.Stop();

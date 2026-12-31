@@ -494,7 +494,7 @@ namespace NWPLC
                     return PlcResult.Fail<ushort[]>(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                return IdecMaintenanceProtocol.ParseReadWordResponse(netRes.Data, netRes.Data.Length, quantity);
+                return IdecMaintenanceProtocol.ParseReadWordResponse(netRes.Data, netRes.Data.Length, quantity, addr.DeviceType);
             }
         }
 
@@ -567,7 +567,7 @@ namespace NWPLC
                     return PlcResult.Fail<ushort[]>(netRes.ErrorMessage, netRes.ErrorCode);
                 }
 
-                return IdecMaintenanceProtocol.ParseReadWordResponse(netRes.Data, netRes.Data.Length, quantity);
+                return IdecMaintenanceProtocol.ParseReadWordResponse(netRes.Data, netRes.Data.Length, quantity, addr.DeviceType);
             }
         }
 
@@ -909,15 +909,7 @@ namespace NWPLC
                 bool[] results = new bool[quantity];
                 for (int i = 0; i < quantity; i++)
                 {
-                    string itemAddr;
-                    if (addr.DeviceType == IdecDeviceType.Input || addr.DeviceType == IdecDeviceType.Output)
-                    {
-                        itemAddr = addr.ProtocolCode + Convert.ToString(addr.AddressNumber + i, 8);
-                    }
-                    else
-                    {
-                        itemAddr = addr.ProtocolCode + (addr.AddressNumber + i).ToString();
-                    }
+                    string itemAddr = FormatBitAddress(addr, addr.AddressNumber + i);
 
                     PlcResult<bool> single = ReadBool(itemAddr, targetStation);
                     if (!single.IsSuccess)
@@ -1012,15 +1004,7 @@ namespace NWPLC
                 bool[] results = new bool[quantity];
                 for (int i = 0; i < quantity; i++)
                 {
-                    string itemAddr;
-                    if (addr.DeviceType == IdecDeviceType.Input || addr.DeviceType == IdecDeviceType.Output)
-                    {
-                        itemAddr = addr.ProtocolCode + Convert.ToString(addr.AddressNumber + i, 8);
-                    }
-                    else
-                    {
-                        itemAddr = addr.ProtocolCode + (addr.AddressNumber + i).ToString();
-                    }
+                    string itemAddr = FormatBitAddress(addr, addr.AddressNumber + i);
 
                     PlcResult<bool> single = await ReadBoolAsync(itemAddr, targetStation).ConfigureAwait(false);
                     if (!single.IsSuccess)
@@ -1284,6 +1268,21 @@ namespace NWPLC
         }
 
         #endregion
+
+        private static string FormatBitAddress(IdecAddress baseAddress, int linearIndex)
+        {
+            if (baseAddress.DeviceType == IdecDeviceType.Input ||
+                baseAddress.DeviceType == IdecDeviceType.Output ||
+                baseAddress.DeviceType == IdecDeviceType.InternalRelay)
+            {
+                int groupIndex = linearIndex / 8;
+                int bitIndex = linearIndex % 8;
+                int groupBitNumber = (groupIndex * 10) + bitIndex;
+                return baseAddress.ProtocolCode + groupBitNumber.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return baseAddress.ProtocolCode + linearIndex.ToString(CultureInfo.InvariantCulture);
+        }
 
         /// <inheritdoc/>
         public override void Dispose()

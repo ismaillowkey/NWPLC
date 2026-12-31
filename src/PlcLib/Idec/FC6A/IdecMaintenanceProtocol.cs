@@ -54,9 +54,27 @@ namespace NWPLC.PlcLib.Idec
             string stationText = FormatStation(station);
             char deviceCode;
             string formattedAddress;
-            GetWordDeviceCodeAndAddress(address, out deviceCode, out formattedAddress);
+            int countField;
 
-            int byteCount = wordCount * 2;
+            if (address.DeviceType == IdecDeviceType.TimerPreset || address.DeviceType == IdecDeviceType.TimerCurrent)
+            {
+                // Timer info reads use '_' with item count (10 hex chars per item: current, preset, flags).
+                deviceCode = '_';
+                formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
+                countField = wordCount;
+            }
+            else if (address.DeviceType == IdecDeviceType.CounterPreset || address.DeviceType == IdecDeviceType.CounterCurrent)
+            {
+                // Counter info reads use '`' with item count (10 hex chars per item: current, preset, flags).
+                deviceCode = '`';
+                formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
+                countField = wordCount;
+            }
+            else
+            {
+                GetWordDeviceCodeAndAddress(address, out deviceCode, out formattedAddress);
+                countField = wordCount * 2;
+            }
 
             StringBuilder sb = new StringBuilder();
             sb.Append((char)ENQ);
@@ -64,7 +82,7 @@ namespace NWPLC.PlcLib.Idec
             sb.Append("0R");
             sb.Append(deviceCode);
             sb.Append(formattedAddress);
-            sb.Append(byteCount.ToString("X2", CultureInfo.InvariantCulture));
+            sb.Append(countField.ToString("X2", CultureInfo.InvariantCulture));
 
             return AppendBccAndCr(sb.ToString());
         }
@@ -200,12 +218,65 @@ namespace NWPLC.PlcLib.Idec
         /// </summary>
         public static PlcResult<ushort[]> ParseReadWordResponse(byte[] response, int length, ushort expectedCount)
         {
+            return ParseReadWordResponse(response, length, expectedCount, IdecDeviceType.DataRegister);
+        }
+
+        /// <summary>
+        /// Validates and extracts word data response from IDEC PLC reply frame for the specified device type.
+        /// </summary>
+        public static PlcResult<ushort[]> ParseReadWordResponse(
+            byte[] response,
+            int length,
+            ushort expectedCount,
+            IdecDeviceType deviceType)
+        {
             int payloadStart;
             int payloadLength;
             PlcResult validation = ValidateAckFrame(response, length, out payloadStart, out payloadLength);
             if (!validation.IsSuccess)
             {
                 return PlcResult.Fail<ushort[]>(validation.ErrorMessage, validation.ErrorCode);
+            }
+
+            bool isTimerOrCounterInfo =
+                deviceType == IdecDeviceType.TimerCurrent ||
+                deviceType == IdecDeviceType.TimerPreset ||
+                deviceType == IdecDeviceType.CounterCurrent ||
+                deviceType == IdecDeviceType.CounterPreset;
+
+            if (isTimerOrCounterInfo)
+            {
+                int neededInfoChars = expectedCount * 10;
+                if (payloadLength < neededInfoChars)
+                {
+                    return PlcResult.Fail<ushort[]>(
+                        "The timer/counter response data is too short for " + expectedCount + " items.",
+                        PlcErrorCode.InvalidResponse);
+                }
+
+                // Each 10-char info item contains: current(4 BE) + preset(4 BE) + flags(2).
+                int fieldOffset = 0;
+                if (deviceType == IdecDeviceType.TimerPreset || deviceType == IdecDeviceType.CounterPreset)
+                {
+                    fieldOffset = 4;
+                }
+
+                ushort[] infoWords = new ushort[expectedCount];
+                for (int i = 0; i < expectedCount; i++)
+                {
+                    int charIdx = payloadStart + (i * 10) + fieldOffset;
+                    string hexWord = Encoding.ASCII.GetString(response, charIdx, 4);
+                    ushort val;
+                    if (!ushort.TryParse(hexWord, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out val))
+                    {
+                        return PlcResult.Fail<ushort[]>(
+                            "Failed to parse the hexadecimal timer/counter value at index " + i + ": " + hexWord,
+                            PlcErrorCode.InvalidResponse);
+                    }
+                    infoWords[i] = val;
+                }
+
+                return PlcResult.Ok(infoWords);
             }
 
             int neededChars = expectedCount * 4;
@@ -294,7 +365,7 @@ namespace NWPLC.PlcLib.Idec
                         PlcErrorCode.InvalidResponse);
                 }
 
-                return PlcResult.Ok(val != 0);
+                return PlcResult.Ok((val & 0x01) != 0);
             }
 
             return PlcResult.Fail<bool>(
@@ -407,17 +478,17 @@ namespace NWPLC.PlcLib.Idec
 
                 case IdecDeviceType.InternalRelay:
                     deviceCode = 'l';
-                    formattedAddress = address.AddressNumber.ToString("X4", CultureInfo.InvariantCulture);
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("X4", CultureInfo.InvariantCulture);
                     break;
 
                 case IdecDeviceType.Input:
                     deviceCode = 'X';
-                    formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("D4", CultureInfo.InvariantCulture);
                     break;
 
                 case IdecDeviceType.Output:
                     deviceCode = 'Y';
-                    formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("D4", CultureInfo.InvariantCulture);
                     break;
 
                 case IdecDeviceType.ShiftRegister:
@@ -464,27 +535,59 @@ namespace NWPLC.PlcLib.Idec
             switch (address.DeviceType)
             {
                 case IdecDeviceType.Input:
-                    deviceCode = 'x';
-                    formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
-                    includesCountField = false;
+                    if (isWrite)
+                    {
+                        deviceCode = 'x';
+                        includesCountField = false;
+                    }
+                    else
+                    {
+                        deviceCode = 'X';
+                        includesCountField = true;
+                    }
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("D4", CultureInfo.InvariantCulture);
                     break;
 
                 case IdecDeviceType.Output:
-                    deviceCode = 'y';
-                    formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
-                    includesCountField = false;
+                    if (isWrite)
+                    {
+                        deviceCode = 'y';
+                        includesCountField = false;
+                    }
+                    else
+                    {
+                        deviceCode = 'Y';
+                        includesCountField = true;
+                    }
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("D4", CultureInfo.InvariantCulture);
                     break;
 
                 case IdecDeviceType.InternalRelay:
-                    deviceCode = 'a';
-                    formattedAddress = address.AddressNumber.ToString("X4", CultureInfo.InvariantCulture);
-                    includesCountField = false;
+                    if (isWrite)
+                    {
+                        deviceCode = 'a';
+                        includesCountField = false;
+                    }
+                    else
+                    {
+                        deviceCode = 'l';
+                        includesCountField = true;
+                    }
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("X4", CultureInfo.InvariantCulture);
                     break;
 
                 case IdecDeviceType.ShiftRegister:
-                    deviceCode = 'r';
+                    if (isWrite)
+                    {
+                        deviceCode = 'r';
+                        includesCountField = false;
+                    }
+                    else
+                    {
+                        deviceCode = 'R';
+                        includesCountField = true;
+                    }
                     formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
-                    includesCountField = false;
                     break;
 
                 case IdecDeviceType.TimerContact:
@@ -507,7 +610,7 @@ namespace NWPLC.PlcLib.Idec
                     }
                     else
                     {
-                        deviceCode = '\'';
+                        deviceCode = '`';
                     }
                     formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
                     includesCountField = true;
@@ -533,19 +636,19 @@ namespace NWPLC.PlcLib.Idec
             {
                 case IdecDeviceType.Input:
                     deviceCode = 'X';
-                    formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("D4", CultureInfo.InvariantCulture);
                     countValue = packedBytes;
                     break;
 
                 case IdecDeviceType.Output:
                     deviceCode = 'Y';
-                    formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("D4", CultureInfo.InvariantCulture);
                     countValue = packedBytes;
                     break;
 
                 case IdecDeviceType.InternalRelay:
                     deviceCode = 'l';
-                    formattedAddress = address.AddressNumber.ToString("X4", CultureInfo.InvariantCulture);
+                    formattedAddress = ConvertToGroupBitValue(address.AddressNumber).ToString("X4", CultureInfo.InvariantCulture);
                     countValue = packedBytes;
                     break;
 
@@ -562,7 +665,7 @@ namespace NWPLC.PlcLib.Idec
                     break;
 
                 case IdecDeviceType.CounterContact:
-                    deviceCode = '\'';
+                    deviceCode = '`';
                     formattedAddress = address.AddressNumber.ToString("D4", CultureInfo.InvariantCulture);
                     countValue = bitCount;
                     break;
@@ -572,6 +675,17 @@ namespace NWPLC.PlcLib.Idec
                     countValue = bitCount;
                     break;
             }
+        }
+
+        /// <summary>
+        /// Converts a linear 0-based bit index to IDEC decimal-group + bit (0..7) numbering,
+        /// skipping digits 8 and 9 in the ones place (e.g. 7 -> 7, 8 -> 10, 15 -> 17, 64 -> 80).
+        /// </summary>
+        private static int ConvertToGroupBitValue(int linearBitIndex)
+        {
+            int groupIndex = linearBitIndex / 8;
+            int bitIndex = linearBitIndex % 8;
+            return (groupIndex * 10) + bitIndex;
         }
 
         private static byte[] AppendBccAndCr(string messageWithEnq)
