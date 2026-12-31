@@ -8,7 +8,7 @@
     <RootNamespace>NWPLC.DemoAvalonia</RootNamespace>
     <AssemblyName>NWPLC.DemoAvalonia</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-    <Version>0.8.1</Version>
+    <Version>0.8.2</Version>
     <ApplicationIcon>Assets\nwplc.ico</ApplicationIcon>
   </PropertyGroup>
 

@@ -68,7 +68,7 @@ namespace NWPLC.Demo
 
             Label lblVersion = new Label
             {
-                Text = "Version: 0.8.1",
+                Text = "Version: 0.8.2",
                 Location = new Point(168, 7),
                 AutoSize = true,
                 ForeColor = Color.White
@@ -575,7 +575,7 @@ namespace NWPLC.Demo
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\r\n" +
-                "Version : 0.8.1\r\n" +
+                "Version : 0.8.2\r\n" +
                 "Runtime : .NET Framework 4.7.2\r\n\r\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\r\n" +
                 "Supports Modbus, Haiwell, Omron, Keyence, IDEC, Schneider, Mitsubishi, Siemens S7comm Simulators, and Server modes.";

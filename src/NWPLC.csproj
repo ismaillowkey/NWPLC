@@ -4,7 +4,7 @@
     <TargetFrameworks>net47;net472;netstandard2.0;net6.0;net8.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <VersionPrefix>0.8.1</VersionPrefix>
+    <VersionPrefix>0.8.2</VersionPrefix>
     <Authors>Ismail Lowkey</Authors>
     <Company>NW</Company>
     <Product>NWPLC</Product>

@@ -2,7 +2,7 @@
 
 [NuGet package](https://www.nuget.org/packages/NWPLC) · [GitHub repository](https://github.com/ismaillowkey/nwplc)
 
-> **Breaking changes notice — 0.7.x (current version: 0.8.1)**
+> **Breaking changes notice — 0.7.x (current version: 0.8.2)**
 >
 > Upgrading from 0.6.x or earlier to 0.7.x requires reviewing API naming changes and deprecations. Public protocol client and server entry points now use the `NW` prefix; several legacy class names are marked `[Obsolete]` and remain available for compatibility. Replace deprecated names with the replacement indicated in each obsolete warning and use the current class names listed below. Rebuild and test your application after upgrading; builds that treat obsolete warnings as errors may require these changes before they compile.
 
@@ -19,13 +19,21 @@
 
 ## What's New
 
-### v0.8.1
+### v0.8.2
 
 - Added the `NWMachineExpertBasicSimulator` integration for Schneider Machine Expert Basic.
 - Added the `NWSchneiderM221ServerTcp` server for Schneider M221.
 - Added OPC UA and OPC DA clients with native typed read/write and browsing.
 - Fixed OPC UA monitor restoration after reconnect and added connection status events.
 - Updated IDEC error messages and demo code explanations to English.
+- Fixed IDEC FC6A `I`/`Q`/`M` group-bit addressing, counter/timer word reads, and multi-bit reads.
+- Fixed Mitsubishi FX5U MC 3E bit-write packing and added write-range validation.
+- Fixed Siemens S7 `MF` float address alias mapping.
+- Fixed Delta DVP batch chunk limits to avoid Modbus exception `0x03`.
+- Fixed Haiwell and Schneider M221/M241/M251 missing word chunking and `byteCount` overflow guards.
+- Fixed Keyence `TS`/`TC`/`CS`/`CC` formatting and added `T`/`C` contact bit parsing.
+- Fixed Omron `CNT` (`C`/`CNT`/`C_Bit`) `+0x8000` offset and added word chunking.
+- Added `exampleSchneiderM221Tcp.cs` and updated protocol test examples.
 
 ### v0.7.1
 
@@ -127,6 +135,15 @@ NWPLC/
 | **Delta DVP Ethernet** | `NWDeltaDVPEthernet` | `NWDelta` | `CDAB` |
 | **OPC UA** | `NWOpcUaClient` | None | Native values |
 | **OPC DA (Windows)** | `NWOpcDaClient` | None | Native values |
+
+### Read/write test results
+
+Both clients passed single-value and batch read/write tests. For each array of 1,001 values, the examples wrote the data in batches, read it back, and verified every value.
+
+| PLC | Protocol | Single read/write | Batch read/write | Areas tested |
+| :--- | :--- | :--- | :--- | :--- |
+| [Mitsubishi FX5U](example/exampleTest/exampleMitsubishiFX5UEthernet.cs) | MC 3E binary over TCP | Passed | Passed | `M`, `D`, `R` |
+| [Siemens S7-1200](example/exampleTest/exampleSiemensS7Tcp.cs) | S7comm over ISO-on-TCP | Passed | Passed | `M` (bits, `MW`, `MD`, `MF`) and `DB1` |
 
 ---
 

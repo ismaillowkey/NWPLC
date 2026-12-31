@@ -98,7 +98,7 @@ namespace NWPLC.DemoAvalonia
 
             TextBlock lblVersion = new TextBlock
             {
-                Text = "Version: 0.8.1",
+                Text = "Version: 0.8.2",
                 Foreground = Brushes.White,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center
@@ -622,7 +622,7 @@ namespace NWPLC.DemoAvalonia
         {
             string aboutText =
                 "NWPLC Test Tool by Ismail Lowkey\n" +
-                "Version : 0.8.1\n" +
+                "Version : 0.8.2\n" +
                 "Runtime : " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "\n" +
                 "OS      : " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + "\n\n" +
                 "Unified Industrial PLC & Modbus Tester powered by NWPLC.\n" +
