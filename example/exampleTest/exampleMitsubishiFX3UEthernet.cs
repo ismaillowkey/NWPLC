@@ -18,12 +18,11 @@ Console.WriteLine($"Mitsubishi FX3U TCP  {plcIp}:{plcPort}");
 Console.WriteLine($"Bit test: M0..M{relayCount - 1} (single and batches of {relayBatchSize})");
 Console.WriteLine($"D and R: single and {valueCount} values per type, {valuesPerBatch} values per batch.");
 Console.WriteLine("Int16, UInt16, Int32, UInt32, Int64, UInt64, Float, Double");
-Console.WriteLine("Timer/Counter word : TN0, SN0, CN0 (UInt16), LCN0 (Int32)");
-Console.WriteLine("Timer/Counter bit  : TC0, TS0, SC0, SS0, CC0, CS0, LCC0, LCS0");
-Console.WriteLine("Other word         : W0..W1F (hex), Z0 (UInt16), LZ0 (Int32)");
-Console.WriteLine("Other bit          : L0, F0, B0 (hex), S0, Y0 (octal)");
-Console.WriteLine("Read-only check    : X0 (octal), SM400, SD0, SB0 (hex), SW0 (hex)");
-Console.WriteLine($"[WARNING] This test overwrites M0..M{relayCount - 1}, clears D0..D{dWordCount - 1} and R0..R{rWordCount - 1}, and writes timer/counter, W0..W1F, Z0, LZ0, L0, F0, B0, S0, and Y0.");
+Console.WriteLine("Timer/Counter word : TN0, TV0, CN0, CV0 (UInt16), CV200 (Int32)");
+Console.WriteLine("Timer/Counter bit  : T0, TS0, C0, CS0");
+Console.WriteLine("Other bit          : S0, Y0 (octal)");
+Console.WriteLine("Read-only check    : X0 (octal), SM8000, SD8000");
+Console.WriteLine($"[WARNING] This test overwrites M0..M{relayCount - 1}, clears D0..D{dWordCount - 1} and R0..R{rWordCount - 1}, and writes timer/counter, S0, and Y0.");
 Console.Write("Continue? (Y/N): ");
 if (!string.Equals(Console.ReadLine()?.Trim(), "Y", StringComparison.OrdinalIgnoreCase))
 {
@@ -137,24 +136,26 @@ for (int i = 0; i < tests.Length; i++)
 
 // --- Timer & Counter Word Devices (Current values) ---
 Console.WriteLine();
-Console.WriteLine("[Timer/Counter Word] TN0, SN0, CN0, LCN0");
+Console.WriteLine("[Timer/Counter Word] TN0, TV0, CN0, CV0, CV200");
 bool? timerCounterWordPassed = true;
 bool? tn0Passed = RunSingleTest("WriteUInt16 TN0", () => plc.WriteUInt16("TN0", 123),
         "ReadUInt16 TN0", () => plc.ReadUInt16("TN0"), (ushort)123);
-bool? sn0Passed = RunSingleTest("WriteUInt16 SN0", () => plc.WriteUInt16("SN0", 456),
-        "ReadUInt16 SN0", () => plc.ReadUInt16("SN0"), (ushort)456);
+bool? tv0Passed = RunSingleTest("WriteUInt16 TV0", () => plc.WriteUInt16("TV0", 124),
+        "ReadUInt16 TV0", () => plc.ReadUInt16("TV0"), (ushort)124);
 bool? cn0Passed = RunSingleTest("WriteUInt16 CN0", () => plc.WriteUInt16("CN0", 789),
         "ReadUInt16 CN0", () => plc.ReadUInt16("CN0"), (ushort)789);
-bool? lcn0Passed = RunSingleTest("WriteInt32 LCN0", () => plc.WriteInt32("LCN0", 123456),
-        "ReadInt32 LCN0", () => plc.ReadInt32("LCN0"), 123456);
-timerCounterWordPassed = CombineResults(tn0Passed, sn0Passed, cn0Passed, lcn0Passed);
-PrintResult("Timer/Counter word TN0, SN0, CN0, LCN0", timerCounterWordPassed);
+bool? cv0Passed = RunSingleTest("WriteUInt16 CV0", () => plc.WriteUInt16("CV0", 790),
+        "ReadUInt16 CV0", () => plc.ReadUInt16("CV0"), (ushort)790);
+bool? cv200Passed = RunSingleTest("WriteInt32 CV200", () => plc.WriteInt32("CV200", 123456),
+        "ReadInt32 CV200", () => plc.ReadInt32("CV200"), 123456);
+timerCounterWordPassed = CombineResults(tn0Passed, tv0Passed, cn0Passed, cv0Passed, cv200Passed);
+PrintResult("Timer/Counter word TN0, TV0, CN0, CV0, CV200", timerCounterWordPassed);
 results.Add(timerCounterWordPassed);
 
-// --- Timer & Counter Bit Devices (Contact & Coil) ---
+// --- Timer & Counter Bit Devices (Contacts) ---
 Console.WriteLine();
-Console.WriteLine("[Timer/Counter Bit] TC0, TS0, SC0, SS0, CC0, CS0, LCC0, LCS0");
-string[] timerCounterBits = new[] { "TC0", "TS0", "SC0", "SS0", "CC0", "CS0", "LCC0", "LCS0" };
+Console.WriteLine("[Timer/Counter Bit] T0, TS0, C0, CS0");
+string[] timerCounterBits = new[] { "T0", "TS0", "C0", "CS0" };
 bool? timerCounterBitPassed = true;
 for (int i = 0; i < timerCounterBits.Length; i++)
 {
@@ -164,70 +165,13 @@ for (int i = 0; i < timerCounterBits.Length; i++)
         "ReadBool " + bitAddress, () => plc.ReadBool(bitAddress), writeTrue);
     timerCounterBitPassed = CombineResults(timerCounterBitPassed, bitItemPassed);
 }
-PrintResult("Timer/Counter bit TC0, TS0, SC0, SS0, CC0, CS0, LCC0, LCS0", timerCounterBitPassed);
+PrintResult("Timer/Counter bit T0, TS0, C0, CS0", timerCounterBitPassed);
 results.Add(timerCounterBitPassed);
 
-// --- Other Word Devices (W hex, Z, LZ) ---
+// --- Other Bit Devices (S, Y octal) ---
 Console.WriteLine();
-Console.WriteLine("[Other Word] W0..W1F (hex), Z0, LZ0");
-bool? wSinglePassed = RunSingleTest("WriteUInt16 W0", () => plc.WriteUInt16("W0", 0x1234),
-        "ReadUInt16 W0", () => plc.ReadUInt16("W0"), (ushort)0x1234);
-
-const ushort wBatchCount = 32;
-ushort[] wExpected = new ushort[wBatchCount];
-for (int i = 0; i < wBatchCount; i++)
-{
-    wExpected[i] = (ushort)random.Next(ushort.MaxValue + 1);
-}
-
-bool? wBatchPassed = null;
-var wWriteRes = plc.WriteUInt16("W0", wExpected);
-if (!wWriteRes.IsSuccess)
-{
-    Console.WriteLine("[SKIP] WriteUInt16 W0..W1F: " + wWriteRes.ErrorMessage);
-}
-else
-{
-    var wReadRes = plc.ReadUInt16("W0", quantity: wBatchCount);
-    if (!wReadRes.IsSuccess)
-    {
-        Console.WriteLine("[SKIP] ReadUInt16 W0..W1F: " + wReadRes.ErrorMessage);
-    }
-    else if (wReadRes.Data == null || wReadRes.Data.Length != wBatchCount)
-    {
-        Console.WriteLine("[SKIP] ReadUInt16 W0..W1F: unexpected element count.");
-    }
-    else
-    {
-        int wMismatches = 0;
-        for (int i = 0; i < wBatchCount; i++)
-        {
-            if (wReadRes.Data[i] != wExpected[i])
-            {
-                wMismatches = wMismatches + 1;
-                if (wMismatches <= 10)
-                {
-                    Console.WriteLine($"[MISMATCH] W{i:X}: wrote {wExpected[i]}, read {wReadRes.Data[i]}");
-                }
-            }
-        }
-        WriteResultLine($"W0..W{wBatchCount - 1:X}: matched {wBatchCount - wMismatches}/{wBatchCount}, mismatched {wMismatches}", wMismatches == 0);
-        wBatchPassed = wMismatches == 0;
-    }
-}
-
-bool? z0Passed = RunSingleTest("WriteUInt16 Z0", () => plc.WriteUInt16("Z0", 12),
-        "ReadUInt16 Z0", () => plc.ReadUInt16("Z0"), (ushort)12);
-bool? lz0Passed = RunSingleTest("WriteInt32 LZ0", () => plc.WriteInt32("LZ0", 654321),
-        "ReadInt32 LZ0", () => plc.ReadInt32("LZ0"), 654321);
-bool? otherWordPassed = CombineResults(wSinglePassed, wBatchPassed, z0Passed, lz0Passed);
-PrintResult("Other word W0..W1F, Z0, LZ0", otherWordPassed);
-results.Add(otherWordPassed);
-
-// --- Other Bit Devices (L, F, B hex, S, Y octal) ---
-Console.WriteLine();
-Console.WriteLine("[Other Bit] L0, F0, B0 (hex), S0, Y0 (octal)");
-string[] otherBits = new[] { "L0", "F0", "B0", "S0", "Y0" };
+Console.WriteLine("[Other Bit] S0, Y0 (octal)");
+string[] otherBits = new[] { "S0", "Y0" };
 bool? otherBitPassed = true;
 for (int i = 0; i < otherBits.Length; i++)
 {
@@ -237,18 +181,16 @@ for (int i = 0; i < otherBits.Length; i++)
         "ReadBool " + bitAddress, () => plc.ReadBool(bitAddress), writeTrue);
     otherBitPassed = CombineResults(otherBitPassed, bitItemPassed);
 }
-PrintResult("Other bit L0, F0, B0, S0, Y0", otherBitPassed);
+PrintResult("Other bit S0, Y0", otherBitPassed);
 results.Add(otherBitPassed);
 
 // --- Read-Only Check (Physical input and special system devices) ---
 Console.WriteLine();
-Console.WriteLine("[Read-Only] X0 (octal), SM400, SD0, SB0 (hex), SW0 (hex)");
+Console.WriteLine("[Read-Only] X0 (octal), SM8000, SD8000");
 // These diagnostic reads do not affect the read/write test result.
 PrintReadOnlyResult("ReadBool X0", plc.ReadBool("X0"));
-PrintReadOnlyResult("ReadBool SM400", plc.ReadBool("SM400"));
-PrintReadOnlyResult("ReadUInt16 SD0", plc.ReadUInt16("SD0"));
-PrintReadOnlyResult("ReadBool SB0", plc.ReadBool("SB0"));
-PrintReadOnlyResult("ReadUInt16 SW0", plc.ReadUInt16("SW0"));
+PrintReadOnlyResult("ReadBool SM8000", plc.ReadBool("SM8000"));
+PrintReadOnlyResult("ReadUInt16 SD8000", plc.ReadUInt16("SD8000"));
 
 Console.WriteLine();
 bool? overall = null;

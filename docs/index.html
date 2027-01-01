@@ -36,14 +36,12 @@
         <a href="#modbus-rtu-tcp">Modbus RTU over TCP</a>
         <a href="#modbus-rtu">Modbus RTU Serial</a>
         <a href="#haiwell-tcp">Haiwell TCP</a>
-        <a href="#haiwell-udp">Haiwell UDP</a>
         <a href="#haiwell-serial">Haiwell Serial RTU</a>
         <a href="#omron-tcp">Omron FINS TCP</a>
         <a href="#omron-udp">Omron FINS UDP</a>
         <a href="#omron-serial">Omron HostLink Serial</a>
         <a href="#omron-usb">Omron CP USB Direct</a>
         <a href="#keyence-tcp">Keyence KV TCP</a>
-        <a href="#keyence-udp">Keyence KV UDP</a>
         <a href="#idec-fc6a">IDEC FC6A TCP</a>
         <a href="#idec-microsmart">IDEC MicroSmart TCP</a>
         <a href="#idec-micro">IDEC Micro TCP</a>
@@ -138,9 +136,9 @@
     <thead><tr><th scope="col">Family</th><th scope="col">Drivers</th></tr></thead>
     <tbody>
       <tr><td>Modbus</td><td><a href="#modbus-tcp">Modbus TCP</a> &middot; <a href="#modbus-rtu-tcp">Modbus RTU over TCP</a> &middot; <a href="#modbus-rtu">Modbus RTU Serial</a></td></tr>
-      <tr><td>Haiwell</td><td><a href="#haiwell-tcp">Haiwell TCP</a> &middot; <a href="#haiwell-udp">Haiwell UDP</a> &middot; <a href="#haiwell-serial">Haiwell Serial RTU</a></td></tr>
+      <tr><td>Haiwell</td><td><a href="#haiwell-tcp">Haiwell TCP</a> &middot; <a href="#haiwell-serial">Haiwell Serial RTU</a></td></tr>
       <tr><td>Omron</td><td><a href="#omron-tcp">Omron FINS TCP</a> &middot; <a href="#omron-udp">Omron FINS UDP</a> &middot; <a href="#omron-serial">Omron HostLink Serial</a> &middot; <a href="#omron-usb">Omron CP USB Direct</a></td></tr>
-      <tr><td>Keyence</td><td><a href="#keyence-tcp">Keyence KV TCP</a> &middot; <a href="#keyence-udp">Keyence KV UDP</a></td></tr>
+      <tr><td>Keyence</td><td><a href="#keyence-tcp">Keyence KV TCP</a></td></tr>
       <tr><td>IDEC</td><td><a href="#idec-fc6a">IDEC FC6A TCP</a> &middot; <a href="#idec-microsmart">IDEC MicroSmart TCP</a> &middot; <a href="#idec-micro">IDEC Micro TCP</a></td></tr>
       <tr><td>Schneider</td><td><a href="#schneider-m221">Schneider M221 TCP</a> &middot; <a href="#schneider-m241">Schneider M241 TCP</a> &middot; <a href="#schneider-m251">Schneider M251 TCP</a></td></tr>
       <tr><td>Mitsubishi</td><td><a href="#fx3u">Mitsubishi FX3U Ethernet</a> &middot; <a href="#fx5u">Mitsubishi FX5U Ethernet</a> &middot; <a href="#qj71">Mitsubishi QJ71E71 Ethernet</a> &middot; <a href="#melsec-q">Mitsubishi MELSEC-Q Ethernet</a> &middot; <a href="#easy-socket">Mitsubishi MELSEC-Q EasySocket</a></td></tr>
@@ -458,16 +456,17 @@ finally
       <tr><td>Digital outputs</td><td><code>Y0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
       <tr><td>Auxiliary relays</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;12287</td><td>Read / write</td></tr>
       <tr><td>Step relays</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
-      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read / write</td></tr>
+      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read only</td></tr>
       <tr><td>Data registers</td><td><code>V100</code></td><td>Word</td><td>0&ndash;14847</td><td>Read / write</td></tr>
       <tr><td>Control registers</td><td><code>CR0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read / write</td></tr>
-      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read only</td></tr>
+      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
       <tr><td>Analog input</td><td><code>AI0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
       <tr><td>Analog output</td><td><code>AQ0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Register bit</td><td><code>V100.5</code> <code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Data register bit</td><td><code>V100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Special register bit</td><td><code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read only</td></tr>
       <tr><td>Direct Modbus</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
       <tr><td>Station override</td><td><code>2#V100</code> <code>s=2;V100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
     </tbody>
@@ -481,84 +480,6 @@ finally
 using NWPLC;
 
 using var plc = new NWHaiwellTcp("192.168.1.10", port: 502, stationId: 1);
-plc.AutoReconnect = false;
-var connection = await plc.ConnectAsync();
-if (!connection.IsSuccess)
-{
-    Console.WriteLine(connection.ErrorMessage);
-    return;
-}
-
-try
-{
-    // M0 is a bit. V100 is a 16-bit word.
-    var bit = await plc.ReadBoolAsync("M0");
-    var word = await plc.ReadInt16Async("V100");
-    if (bit.IsSuccess)
-        Console.WriteLine(bit.Data);
-    else
-        Console.WriteLine(bit.ErrorMessage);
-
-    if (word.IsSuccess)
-        Console.WriteLine(word.Data);
-    else
-        Console.WriteLine(word.ErrorMessage);
-
-    // Write to M0 and V100 only in a test project.
-    var setBit = await plc.WriteBoolAsync("M0", true);
-    if (!setBit.IsSuccess)
-        Console.WriteLine(setBit.ErrorMessage);
-
-    var setWord = await plc.WriteInt16Async("V100", 123);
-    if (!setWord.IsSuccess)
-        Console.WriteLine(setWord.ErrorMessage);
-}
-finally
-{
-    await plc.DisconnectAsync();
-}</code></pre>
-</figure>
-  <a class="next" href="#quick-start">Back to Quick Start</a>
-</article>
-
-<article id="haiwell-udp">
-  <p class="eyebrow">Address / PLC client</p>
-  <h1 tabindex="-1">Haiwell UDP</h1>
-  <p class="lead"><code>NWHaiwellUdp</code></p>
-  <p>Use TCV and CCV for current values. X and AI are inputs. Direct Modbus addresses use 1-based numbering.</p>
-  <h2>Supported addresses</h2>
-  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
-    <tbody>
-      <tr><td>Digital inputs</td><td><code>X0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read only</td></tr>
-      <tr><td>Digital outputs</td><td><code>Y0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Auxiliary relays</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;12287</td><td>Read / write</td></tr>
-      <tr><td>Step relays</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
-      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read / write</td></tr>
-      <tr><td>Data registers</td><td><code>V100</code></td><td>Word</td><td>0&ndash;14847</td><td>Read / write</td></tr>
-      <tr><td>Control registers</td><td><code>CR0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read / write</td></tr>
-      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Analog input</td><td><code>AI0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
-      <tr><td>Analog output</td><td><code>AQ0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Register bit</td><td><code>V100.5</code> <code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
-      <tr><td>Direct Modbus</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
-      <tr><td>Station override</td><td><code>2#V100</code> <code>s=2;V100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
-    </tbody>
-  </table>
-</div>
-  <h2>Connect, read and write</h2>
-  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
-  <figure>
-  <figcaption><span>C# &middot; Haiwell UDP</span><button type="button" class="copy">Copy</button></figcaption>
-  <pre><code>using System;
-using NWPLC;
-
-using var plc = new NWHaiwellUdp("192.168.1.10", port: 502, stationId: 1);
 plc.AutoReconnect = false;
 var connection = await plc.ConnectAsync();
 if (!connection.IsSuccess)
@@ -614,16 +535,17 @@ finally
       <tr><td>Digital outputs</td><td><code>Y0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
       <tr><td>Auxiliary relays</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;12287</td><td>Read / write</td></tr>
       <tr><td>Step relays</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
-      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read / write</td></tr>
+      <tr><td>Timer and counter contacts</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Special relays</td><td><code>SM0</code></td><td>Bool</td><td>0&ndash;215</td><td>Read only</td></tr>
       <tr><td>Data registers</td><td><code>V100</code></td><td>Word</td><td>0&ndash;14847</td><td>Read / write</td></tr>
       <tr><td>Control registers</td><td><code>CR0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read / write</td></tr>
-      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Special registers</td><td><code>SV0</code></td><td>Word</td><td>0&ndash;900</td><td>Read only</td></tr>
+      <tr><td>Timer value</td><td><code>TCV0</code></td><td>Word</td><td>0&ndash;1023</td><td>Read only</td></tr>
+      <tr><td>Counter value</td><td><code>CCV0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
       <tr><td>Analog input</td><td><code>AI0</code></td><td>Word</td><td>0&ndash;255</td><td>Read only</td></tr>
       <tr><td>Analog output</td><td><code>AQ0</code></td><td>Word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Register bit</td><td><code>V100.5</code> <code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Data register bit</td><td><code>V100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
+      <tr><td>Special register bit</td><td><code>SV0.12</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read only</td></tr>
       <tr><td>Direct Modbus</td><td><code>0x1</code> <code>1x1</code> <code>3x1</code> <code>4x1</code></td><td>Bit / word</td><td>By area</td><td>By area</td></tr>
       <tr><td>Station override</td><td><code>2#V100</code> <code>s=2;V100</code></td><td>Any</td><td>By station</td><td>By area</td></tr>
     </tbody>
@@ -982,8 +904,9 @@ finally
       <tr><td>Temporary memory</td><td><code>TM10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
       <tr><td>Control memory</td><td><code>CM0</code></td><td>Word</td><td>0&ndash;11999</td><td>By CPU</td></tr>
       <tr><td>Virtual memory</td><td><code>VM0</code></td><td>Word</td><td>0&ndash;59999</td><td>Read / write</td></tr>
-      <tr><td>Timer / counter status</td><td><code>TS0</code> <code>CS0</code></td><td>Bool</td><td>0&ndash;3999</td><td>Read only</td></tr>
-      <tr><td>Timer / counter value</td><td><code>TC0</code> <code>CC0</code></td><td>Word</td><td>0&ndash;3999</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter contact</td><td><code>T0</code> <code>C0</code></td><td>Bool</td><td>0&ndash;3999</td><td>Read only</td></tr>
+      <tr><td>Timer / counter preset</td><td><code>TS0</code> <code>CS0</code></td><td>32-bit word</td><td>0&ndash;3999</td><td>Read / write</td></tr>
+      <tr><td>Timer / counter current value</td><td><code>TC0</code> <code>CC0</code></td><td>32-bit word</td><td>0&ndash;3999</td><td>Read only</td></tr>
       <tr><td>High-speed counter</td><td><code>CTH0</code> <code>CTC0</code></td><td>Counter</td><td>By CPU</td><td>By CPU</td></tr>
       <tr><td>Register bit</td><td><code>DM100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
       <tr><td>Type suffixes</td><td><code>DM100.U</code> <code>DM100.S</code> <code>DM100.D</code> <code>DM100.L</code> <code>DM100.F</code> <code>DM100.DF</code> <code>DM100.H</code></td><td>Typed value</td><td>By type</td><td>By area</td></tr>
@@ -1038,83 +961,6 @@ finally
   <a class="next" href="#quick-start">Back to Quick Start</a>
 </article>
 
-<article id="keyence-udp">
-  <p class="eyebrow">Address / PLC client</p>
-  <h1 tabindex="-1">Keyence KV UDP</h1>
-  <p class="lead"><code>NWKeyenceUdp</code></p>
-  <p>Use the KV Host Link port configured on the PLC. Check relay numbering and available memory for the CPU model.</p>
-  <h2>Supported addresses</h2>
-  <p>Ranges describe the driver or device family. The controller configuration determines which points are available and writable.</p>
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
-    <tbody>
-      <tr><td>Relays</td><td><code>R000</code> <code>MR100</code> <code>LR100</code></td><td>Bool</td><td>0&ndash;99915</td><td>Read / write</td></tr>
-      <tr><td>Control relay</td><td><code>CR0</code></td><td>Bool</td><td>0&ndash;7915</td><td>By CPU</td></tr>
-      <tr><td>Link / virtual relay</td><td><code>B1A</code> <code>VB0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
-      <tr><td>Data / extended memory</td><td><code>DM100</code> <code>EM100</code></td><td>Word</td><td>0&ndash;65535</td><td>Read / write</td></tr>
-      <tr><td>File register</td><td><code>FM0</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
-      <tr><td>File bank</td><td><code>ZF0</code></td><td>Word</td><td>0&ndash;131071</td><td>Read / write</td></tr>
-      <tr><td>Link register</td><td><code>W100</code></td><td>Word</td><td>Hexadecimal</td><td>Read / write</td></tr>
-      <tr><td>Temporary memory</td><td><code>TM10</code></td><td>Word</td><td>0&ndash;511</td><td>Read / write</td></tr>
-      <tr><td>Control memory</td><td><code>CM0</code></td><td>Word</td><td>0&ndash;11999</td><td>By CPU</td></tr>
-      <tr><td>Virtual memory</td><td><code>VM0</code></td><td>Word</td><td>0&ndash;59999</td><td>Read / write</td></tr>
-      <tr><td>Timer / counter status</td><td><code>TS0</code> <code>CS0</code></td><td>Bool</td><td>0&ndash;3999</td><td>Read only</td></tr>
-      <tr><td>Timer / counter value</td><td><code>TC0</code> <code>CC0</code></td><td>Word</td><td>0&ndash;3999</td><td>Read / write</td></tr>
-      <tr><td>High-speed counter</td><td><code>CTH0</code> <code>CTC0</code></td><td>Counter</td><td>By CPU</td><td>By CPU</td></tr>
-      <tr><td>Register bit</td><td><code>DM100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
-      <tr><td>Type suffixes</td><td><code>DM100.U</code> <code>DM100.S</code> <code>DM100.D</code> <code>DM100.L</code> <code>DM100.F</code> <code>DM100.DF</code> <code>DM100.H</code></td><td>Typed value</td><td>By type</td><td>By area</td></tr>
-    </tbody>
-  </table>
-</div>
-  <h2>Connect, read and write</h2>
-  <p>Replace the connection settings and addresses with your own. Use writable test points for the two write operations.</p>
-  <figure>
-  <figcaption><span>C# &middot; Keyence KV UDP</span><button type="button" class="copy">Copy</button></figcaption>
-  <pre><code>using System;
-using NWPLC;
-
-using var plc = new NWKeyenceUdp("192.168.1.10", port: 8501);
-plc.AutoReconnect = false;
-var connection = await plc.ConnectAsync();
-if (!connection.IsSuccess)
-{
-    Console.WriteLine(connection.ErrorMessage);
-    return;
-}
-
-try
-{
-    // MR0 is a bit. DM100 is a 16-bit word.
-    var bit = await plc.ReadBoolAsync("MR0");
-    var word = await plc.ReadInt16Async("DM100");
-    if (bit.IsSuccess)
-        Console.WriteLine(bit.Data);
-    else
-        Console.WriteLine(bit.ErrorMessage);
-
-    if (word.IsSuccess)
-        Console.WriteLine(word.Data);
-    else
-        Console.WriteLine(word.ErrorMessage);
-
-    // Write to MR0 and DM100 only in a test project.
-    var setBit = await plc.WriteBoolAsync("MR0", true);
-    if (!setBit.IsSuccess)
-        Console.WriteLine(setBit.ErrorMessage);
-
-    var setWord = await plc.WriteInt16Async("DM100", 123);
-    if (!setWord.IsSuccess)
-        Console.WriteLine(setWord.ErrorMessage);
-}
-finally
-{
-    await plc.DisconnectAsync();
-}</code></pre>
-</figure>
-  <a class="next" href="#quick-start">Back to Quick Start</a>
-</article>
-
 <article id="idec-fc6a">
   <p class="eyebrow">Address / PLC client</p>
   <h1 tabindex="-1">IDEC FC6A TCP</h1>
@@ -1129,8 +975,8 @@ finally
       <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;55999</td><td>Read / write</td></tr>
       <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
       <tr><td>Internal relay</td><td><code>M10</code></td><td>Bool</td><td>0&ndash;8000</td><td>Read / write</td></tr>
-      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read only</td></tr>
-      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read / write</td></tr>
+      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Decimal group + bit 0&ndash;7, or byte.bit</td><td>Read only</td></tr>
+      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Decimal group + bit 0&ndash;7, or byte.bit</td><td>Read / write</td></tr>
       <tr><td>Shift register</td><td><code>R0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
       <tr><td>Timer contact / values</td><td><code>T0</code> <code>TP0</code> <code>TC0</code></td><td>Bit / word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
       <tr><td>Counter contact / values</td><td><code>C0</code> <code>CP0</code> <code>CC0</code></td><td>Bit / word</td><td>0&ndash;511</td><td>Read / write</td></tr>
@@ -1200,8 +1046,8 @@ finally
       <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;8199</td><td>Read / write</td></tr>
       <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
       <tr><td>Internal relay</td><td><code>M10</code></td><td>Bool</td><td>0&ndash;2047</td><td>Read / write</td></tr>
-      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read only</td></tr>
-      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read / write</td></tr>
+      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Decimal group + bit 0&ndash;7, or byte.bit</td><td>Read only</td></tr>
+      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Decimal group + bit 0&ndash;7, or byte.bit</td><td>Read / write</td></tr>
       <tr><td>Shift register</td><td><code>R0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
       <tr><td>Timer contact / values</td><td><code>T0</code> <code>TP0</code> <code>TC0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
       <tr><td>Counter contact / values</td><td><code>C0</code> <code>CP0</code> <code>CC0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
@@ -1271,8 +1117,8 @@ finally
       <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;999</td><td>Read / write</td></tr>
       <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
       <tr><td>Internal relay</td><td><code>M10</code></td><td>Bool</td><td>0&ndash;999</td><td>Read / write</td></tr>
-      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read only</td></tr>
-      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Octal or byte.bit</td><td>Read / write</td></tr>
+      <tr><td>Input relay</td><td><code>I0</code> <code>I0.0</code></td><td>Bool</td><td>Decimal group + bit 0&ndash;7, or byte.bit</td><td>Read only</td></tr>
+      <tr><td>Output relay</td><td><code>Q0</code> <code>Q0.0</code></td><td>Bool</td><td>Decimal group + bit 0&ndash;7, or byte.bit</td><td>Read / write</td></tr>
       <tr><td>Shift register</td><td><code>R0</code></td><td>Bool</td><td>By CPU</td><td>Read / write</td></tr>
       <tr><td>Timer contact / values</td><td><code>T0</code> <code>TP0</code> <code>TC0</code></td><td>Bit / word</td><td>0&ndash;99</td><td>Read / write</td></tr>
       <tr><td>Counter contact / values</td><td><code>C0</code> <code>CP0</code> <code>CC0</code></td><td>Bit / word</td><td>0&ndash;99</td><td>Read / write</td></tr>
@@ -1571,9 +1417,9 @@ finally
       <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;7999</td><td>Read / write</td></tr>
       <tr><td>Special relay</td><td><code>SM8000</code></td><td>Bool</td><td>8000&ndash;8511</td><td>By CPU</td></tr>
       <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;4095</td><td>Read / write</td></tr>
-      <tr><td>Timer contact / value</td><td><code>T0</code> <code>TV0</code> <code>TN0</code></td><td>Bit / word</td><td>0&ndash;511</td><td>Read / write</td></tr>
-      <tr><td>Counter contact</td><td><code>C0</code></td><td>Bool</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Counter value</td><td><code>CV0</code></td><td>Word</td><td>0&ndash;199</td><td>Read / write</td></tr>
+      <tr><td>Timer contact / value</td><td><code>T0</code> <code>TS0</code> <code>TV0</code> <code>TN0</code></td><td>Bit / word</td><td>0&ndash;511</td><td>Read / write</td></tr>
+      <tr><td>Counter contact</td><td><code>C0</code> <code>CS0</code></td><td>Bool</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Counter value</td><td><code>CV0</code> <code>CN0</code></td><td>Word</td><td>0&ndash;199</td><td>Read / write</td></tr>
       <tr><td>Long counter</td><td><code>CV200</code></td><td>Int32</td><td>200&ndash;255</td><td>Read / write</td></tr>
       <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;7999</td><td>Read / write</td></tr>
       <tr><td>Special register</td><td><code>SD8000</code></td><td>Word</td><td>8000&ndash;8511</td><td>By CPU</td></tr>
@@ -1648,8 +1494,12 @@ finally
       <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;7999</td><td>Read / write</td></tr>
       <tr><td>Special data</td><td><code>SD1000</code></td><td>Word</td><td>0&ndash;11999</td><td>By CPU</td></tr>
       <tr><td>File register</td><td><code>R100</code></td><td>Word</td><td>0&ndash;32767</td><td>Read / write</td></tr>
-      <tr><td>Link relays</td><td><code>B1F</code> <code>SB1F</code></td><td>Bool</td><td>0&ndash;7FFF hex</td><td>Read / write</td></tr>
-      <tr><td>Link registers</td><td><code>W1F0</code> <code>SW0</code></td><td>Word</td><td>0&ndash;7FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Link relay</td><td><code>B1F</code></td><td>Bool</td><td>0&ndash;7FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Link special relay</td><td><code>SB1F</code></td><td>Bool</td><td>0&ndash;7FFF hex</td><td>By CPU</td></tr>
+      <tr><td>Link register</td><td><code>W1F0</code></td><td>Word</td><td>0&ndash;7FFF hex</td><td>Read / write</td></tr>
+      <tr><td>Link special register</td><td><code>SW0</code></td><td>Word</td><td>0&ndash;7FFF hex</td><td>By CPU</td></tr>
+      <tr><td>Index register</td><td><code>Z0</code></td><td>Word</td><td>0&ndash;19</td><td>Read / write</td></tr>
+      <tr><td>Link register Z</td><td><code>LZ0</code></td><td>Word</td><td>0&ndash;1</td><td>Read / write</td></tr>
       <tr><td>Timer / retentive timer</td><td><code>TS0</code> <code>TC0</code> <code>TN0</code> <code>SS0</code> <code>SC0</code> <code>SN0</code></td><td>Bit / word</td><td>0&ndash;1023</td><td>Read / write</td></tr>
       <tr><td>Counter / long counter</td><td><code>CS0</code> <code>CC0</code> <code>CN0</code> <code>LCS0</code> <code>LCC0</code> <code>LCN0</code></td><td>Bit / value</td><td>0&ndash;1023</td><td>Read / write</td></tr>
       <tr><td>Register bit</td><td><code>D100.5</code> <code>W1F0.0</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
@@ -1953,7 +1803,7 @@ finally
     <thead><tr><th scope="col">Area</th><th scope="col">Example</th><th scope="col">Type</th><th scope="col">Range</th><th scope="col">Access</th></tr></thead>
     <tbody>
       <tr><td>Flags</td><td><code>M0.0</code> <code>M10.3</code></td><td>Bool</td><td>Bit 0&ndash;7</td><td>Read / write</td></tr>
-      <tr><td>Flag memory</td><td><code>MB0</code> <code>MW100</code> <code>MD200</code> <code>ML300</code></td><td>8 / 16 / 32 / 64 bits</td><td>Byte offset</td><td>Read / write</td></tr>
+      <tr><td>Flag memory</td><td><code>MB0</code> <code>MW100</code> <code>MD200</code> <code>MF200</code> <code>ML300</code></td><td>8 / 16 / 32 / 64 bits</td><td>Byte offset</td><td>Read / write</td></tr>
       <tr><td>Inputs</td><td><code>I0.0</code> <code>IB0</code> <code>IW0</code> <code>ID0</code> <code>IL0</code></td><td>Bit / bytes</td><td>Byte offset</td><td>Read only</td></tr>
       <tr><td>Outputs</td><td><code>Q0.0</code> <code>QB0</code> <code>QW0</code> <code>QD0</code> <code>QL0</code></td><td>Bit / bytes</td><td>Byte offset</td><td>Read / write</td></tr>
       <tr><td>Data block bit</td><td><code>DB1.DBX10.2</code></td><td>Bool</td><td>Bit 0&ndash;7</td><td>Read / write</td></tr>
@@ -2025,8 +1875,8 @@ finally
       <tr><td>Digital output</td><td><code>Y10</code></td><td>Bool</td><td>0&ndash;377 octal</td><td>Read / write</td></tr>
       <tr><td>Internal relay</td><td><code>M0</code></td><td>Bool</td><td>0&ndash;4095</td><td>Read / write</td></tr>
       <tr><td>Step relay</td><td><code>S0</code></td><td>Bool</td><td>0&ndash;1023</td><td>Read / write</td></tr>
-      <tr><td>Timer</td><td><code>T0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
-      <tr><td>Counter</td><td><code>C0</code></td><td>Bit / word</td><td>0&ndash;199</td><td>Read / write</td></tr>
+      <tr><td>Timer</td><td><code>T0</code> <code>T_Bit0</code></td><td>Bit / word</td><td>0&ndash;255</td><td>Read / write</td></tr>
+      <tr><td>Counter</td><td><code>C0</code> <code>C_Bit0</code></td><td>Bit / word</td><td>0&ndash;199</td><td>Read / write</td></tr>
       <tr><td>32-bit counter</td><td><code>C200</code> <code>C_32Bit200</code></td><td>Int32</td><td>200&ndash;255</td><td>Read / write</td></tr>
       <tr><td>Data register</td><td><code>D100</code></td><td>Word</td><td>0&ndash;11999</td><td>Read / write</td></tr>
       <tr><td>Register bit</td><td><code>D100.5</code></td><td>Bool</td><td>Bit 0&ndash;15</td><td>Read / write</td></tr>
@@ -3073,5 +2923,6 @@ finally
     </main>
     <aside id="toc" aria-label="On this page"></aside>
   </div>
+  <footer style="border-top: 1px solid var(--border-subtle); padding: 16px 24px; color: var(--ink-muted); font-size: 13px; text-align: center;">Last update 1 Januari 2027</footer>
 </body>
 </html>
