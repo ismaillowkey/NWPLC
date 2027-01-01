@@ -390,14 +390,21 @@ namespace NWPLC
                         return PlcResult<byte[]>.Fail("Omron USB driver is not open.", PlcErrorCode.NotConnected);
                     }
 
-                    PlcResult writeRes = _usbDriver.Write(request);
+                    byte[] wrappedRequest = WrapOmronUsb(request);
+                    PlcResult writeRes = _usbDriver.Write(wrappedRequest);
                     if (!writeRes.IsSuccess)
                     {
                         DisconnectCore();
                         return PlcResult<byte[]>.Fail(writeRes.ErrorMessage, writeRes.ErrorCode);
                     }
 
-                    return _usbDriver.Read(2048);
+                    PlcResult<byte[]> readRes = _usbDriver.Read(2048);
+                    if (!readRes.IsSuccess || readRes.Data == null)
+                    {
+                        return readRes;
+                    }
+
+                    return UnwrapOmronUsb(readRes.Data);
                 }
                 else if (TransportType == OmronTransportType.FinsUdp)
                 {
@@ -836,6 +843,75 @@ namespace NWPLC
             {
                 return PlcResult<byte[]>.Ok(response);
             }
+        }
+
+        private static byte[] WrapOmronUsb(byte[] request)
+        {
+            int payloadLength = request.Length + 2;
+            byte[] wrapped = new byte[3 + request.Length + 2];
+            wrapped[0] = 0xAB;
+            wrapped[1] = (byte)((payloadLength >> 8) & 0xFF);
+            wrapped[2] = (byte)(payloadLength & 0xFF);
+
+            Array.Copy(request, 0, wrapped, 3, request.Length);
+
+            int checksumOffset = 3 + request.Length;
+            ushort checksum = ComputeOmronUsbChecksum(wrapped, checksumOffset);
+            wrapped[checksumOffset] = (byte)((checksum >> 8) & 0xFF);
+            wrapped[checksumOffset + 1] = (byte)(checksum & 0xFF);
+
+            return wrapped;
+        }
+
+        private static PlcResult<byte[]> UnwrapOmronUsb(byte[] response)
+        {
+            // Minimum frame: 3-byte header (0xAB + 2-byte length) + 14-byte FINS response + 2-byte checksum.
+            if (response == null || response.Length < 19)
+            {
+                return PlcResult<byte[]>.Fail("Invalid Omron USB response packet: frame too short.", PlcErrorCode.InvalidResponse);
+            }
+
+            if (response[0] != 0xAB)
+            {
+                return PlcResult<byte[]>.Fail(
+                    "Invalid Omron USB response header: expected 0xAB, received 0x" + response[0].ToString("X2") + ".",
+                    PlcErrorCode.InvalidResponse);
+            }
+
+            int declaredLength = (response[1] << 8) | response[2];
+            int expectedTotalLength = 3 + declaredLength;
+            if (declaredLength < 16 || response.Length < expectedTotalLength)
+            {
+                return PlcResult<byte[]>.Fail(
+                    "Invalid Omron USB response length: declared " + declaredLength + " bytes, received " + response.Length + " total bytes.",
+                    PlcErrorCode.InvalidResponse);
+            }
+
+            int checksumOffset = expectedTotalLength - 2;
+            ushort receivedChecksum = (ushort)((response[checksumOffset] << 8) | response[checksumOffset + 1]);
+            ushort expectedChecksum = ComputeOmronUsbChecksum(response, checksumOffset);
+            if (receivedChecksum != expectedChecksum)
+            {
+                return PlcResult<byte[]>.Fail(
+                    "Omron USB checksum mismatch: expected 0x" + expectedChecksum.ToString("X4") +
+                    ", received 0x" + receivedChecksum.ToString("X4") + ".",
+                    PlcErrorCode.InvalidResponse);
+            }
+
+            int finsLength = declaredLength - 2;
+            byte[] finsPayload = new byte[finsLength];
+            Array.Copy(response, 3, finsPayload, 0, finsLength);
+            return PlcResult<byte[]>.Ok(finsPayload);
+        }
+
+        private static ushort ComputeOmronUsbChecksum(byte[] buffer, int length)
+        {
+            int sum = 0;
+            for (int i = 0; i < length; i++)
+            {
+                sum = sum + buffer[i];
+            }
+            return (ushort)(sum & 0xFFFF);
         }
 
         private static string BuildHostLinkFinsFrame(byte unitNumber, byte[] finsBinary)

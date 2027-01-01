@@ -68,7 +68,7 @@ NWPLC/
 │   │   │   ├── MicroSmart/           # NWIdecMicroSmartTcp
 │   │   │   └── Micro/                # NWIdecMicroTcp
 │   │   ├── Keyence/                  # KeyenceAddress, KeyenceEnums, KeyenceHostLinkProtocol
-│   │   │   └── Ethernet/             # NWKeyenceEthernet, NWKeyenceTcp, NWKeyenceUdp
+│   │   │   └── Ethernet/             # NWKeyenceEthernet, NWKeyenceTcp
 │   │   ├── Schneider/                # NWSchneiderBase, SchneiderAddress, SchneiderEnums, SchneiderModbusProtocol
 │   │   │   ├── M221/                 # NWSchneiderM221Tcp
 │   │   │   ├── M241/                 # NWSchneiderM241Tcp
@@ -125,7 +125,6 @@ NWPLC/
 | **IDEC MicroSmart TCP** | `NWIdecMicroSmartTcp` | `IdecMicroSmart` | `CDAB` |
 | **IDEC Micro TCP** | `NWIdecMicroTcp` | `IdecMicro` | `CDAB` |
 | **Keyence HostLink TCP** | `NWKeyenceTcp` | `NWKeyence`, `KeyenceEthernet` | `ABCD` |
-| **Keyence HostLink UDP** | `NWKeyenceUdp` | `KeyenceEthernet` | `ABCD` |
 | **Schneider M221 TCP** | `NWSchneiderM221Tcp` | `NWSchneider`, `SchneiderM221` | `CDAB` |
 | **Schneider M241 TCP** | `NWSchneiderM241Tcp` | `SchneiderM241` | `CDAB` |
 | **Schneider M251 TCP** | `NWSchneiderM251Tcp` | `SchneiderM251` | `CDAB` |
@@ -138,12 +137,17 @@ NWPLC/
 
 ### Read/write test results
 
-Both clients passed single-value and batch read/write tests. For each array of 1,001 values, the examples wrote the data in batches, read it back, and verified every value.
-
 | PLC | Protocol | Single read/write | Batch read/write | Areas tested |
 | :--- | :--- | :--- | :--- | :--- |
+| [Haiwell](example/exampleTest/exampleHaiwellTcp.cs) | Modbus TCP | Passed | Passed | `M`, `Y`, `V`, `S`; read-only: `X`, `T`, `C`, `TCV`, `CCV`, `SM`, `SV`, `AI` |
+| [Keyence KV](example/exampleTest/exampleKeyenceTcp.cs) | HostLink TCP | Passed | Passed | `MR`, `R`, `DM`, `EM`, `FM`, `W`, `B`, `LR`, `VB`; read-only: `CR`, `CM` |
+| [IDEC FC6A](example/exampleTest/exampleIdecFC6ATcp.cs) | Maintenance ASCII over TCP | Passed | Passed | `M`, `Q`, `D` |
 | [Mitsubishi FX5U](example/exampleTest/exampleMitsubishiFX5UEthernet.cs) | MC 3E binary over TCP | Passed | Passed | `M`, `D`, `R` |
+| [Omron FINS/TCP](example/exampleTest/exampleOmronFinsTcp.cs) | FINS TCP | Passed | Passed | `CIO`, `W`, `D`, `H`, `T`, `C`; read-only: `T_Bit`, `C_Bit`, `A` |
+| [Omron FINS/UDP](example/exampleTest/exampleOmronFinsUdp.cs) | FINS UDP | Passed | Passed | `CIO`, `W`, `D`, `H`, `T`, `C`; read-only: `T_Bit`, `C_Bit`, `A` |
+| [Schneider M221](example/exampleTest/exampleSchneiderM221Tcp.cs) | Modbus TCP | Passed | Passed | `%M`, `%MW`, `%MW0.5`, `%MD10`; read-only: `%I0.0`, `%Q0.0` |
 | [Siemens S7-1200](example/exampleTest/exampleSiemensS7Tcp.cs) | S7comm over ISO-on-TCP | Passed | Passed | `M` (bits, `MW`, `MD`, `MF`) and `DB1` |
+| [Delta DVP](example/exampleTest/exampleDeltaDVPEthernet.cs) | Modbus TCP | Passed | Passed | `M`, `Y`, `D`, `S`, `T`, `C`; read-only: `X` |
 
 ---
 
@@ -157,6 +161,8 @@ These clients attach to simulator processes on the same Windows machine and use 
 | HaiwellHappy | `NetToHaiwellHappy.Core.HaiwellSimulatorEngine` | `V10`, `M0`, `V10.3` |
 | Mitsubishi GX Simulator 2 | `NetToGXSim2.Core.GxSimulatorEngine` | `D100`, `M0` |
 | Mitsubishi GX Simulator 3 | `NetToGXSim3.Core.GxSimulatorEngine` | `D100`, `M0` |
+| IDEC WindLDR | `NWPLC.NWIdecWindLdrSimulator` | `D100`, `M0` |
+| Schneider Machine Expert Basic | `NWPLC.NWMachineExpertBasicSimulator` | `%MW0`, `%M0`, `%MW0:X3` |
 
 For the Haiwell simulator, start the simulator first, then connect through the local engine:
 
@@ -182,60 +188,6 @@ if (connection.IsSuccess)
 else
 {
     Console.WriteLine(connection.ErrorMessage);
-}
-```
-
-## TCP Servers
-
-Server sessions have their own `Start()` and `Stop()` lifecycle. The WinForms and Avalonia demos show them under **Server**.
-
-| Server class | Protocol | Default port |
-| :--- | :--- | ---: |
-| `NWModbusTCPServer` | Modbus TCP | 502 |
-| `NWModbusRTUOverTCPServer` | Modbus RTU frames over TCP | 502 |
-| `NWHaiwellTCPServer` | Haiwell Modbus TCP | 502 |
-| `NWOmronFinsTcpServer` | Omron FINS TCP | 9600 |
-| `NWMitsubishiFX5UEthernetServer` | Mitsubishi MC 3E TCP (UDP when `IsUDP = true`) | 5007 |
-| `NWIdecTcpServer` | IDEC TCP | 2101 |
-| `NWKeyenceKVTCPServer` | Keyence KV Upper Link TCP | 8501 |
-
-`NWModbusRTUOverTCPServer` is in the `NWPLC.PlcLibServer.Modbus` namespace.
-
-For a local Keyence test, seed the server memory before connecting a `NWKeyenceTcp` client:
-
-```csharp
-using NWPLC;
-using NWPLC.PlcLib.Keyence;
-
-using var server = new NWKeyenceKVTCPServer("127.0.0.1", port: 8501);
-server.Devices.TryWriteWords(KeyenceDeviceType.DM, 100, new ushort[] { 1234 });
-var started = server.Start();
-if (started.IsSuccess)
-{
-    using var plc = new NWKeyenceTcp("127.0.0.1", port: 8501);
-    plc.AutoReconnect = false;
-    var connected = await plc.ConnectAsync();
-    if (connected.IsSuccess)
-    {
-        var value = await plc.ReadUInt16Async("DM100");
-        if (value.IsSuccess)
-        {
-            Console.WriteLine(value.Data);
-        }
-        else
-        {
-            Console.WriteLine(value.ErrorMessage);
-        }
-    }
-    else
-    {
-        Console.WriteLine(connected.ErrorMessage);
-    }
-    server.Stop();
-}
-else
-{
-    Console.WriteLine(started.ErrorMessage);
 }
 ```
 
@@ -462,7 +414,6 @@ await plc.DisconnectAsync();
 Other Haiwell transports:
 
 ```csharp
-using var udp = new NWHaiwellUdp("192.168.1.111", 502, stationId: 1);
 using var serial = new NWHaiwellSerial("COM3", 19200, stationId: 1);
 ```
 
@@ -568,12 +519,6 @@ else
 }
 
 await plc.DisconnectAsync();
-```
-
-UDP transport:
-
-```csharp
-using var udp = new NWKeyenceUdp("192.168.0.10", 8501);
 ```
 
 ### 3.5 IDEC
@@ -1641,3 +1586,59 @@ Rules of thumb for `NWSiemensS7Tcp`:
 - CPU-wide access requires **"Permit access with PUT/GET communication from remote partner"**; otherwise expect class `0x87`.
 - `ReadString` returns `-202` when the text exceeds the STRING capacity and `-301` when the header is malformed (`actual > max` or truncated payload).
 - `M`/`MW`/`I`/`Q` are absolute by design; only DB addresses depend on the optimization setting.
+
+---
+
+## TCP Servers
+
+Server sessions have their own `Start()` and `Stop()` lifecycle. The WinForms and Avalonia demos show them under **Server**.
+
+| Server class | Protocol | Default port |
+| :--- | :--- | ---: |
+| `NWModbusTCPServer` | Modbus TCP | 502 |
+| `NWModbusRTUOverTCPServer` | Modbus RTU frames over TCP | 502 |
+| `NWHaiwellTCPServer` | Haiwell Modbus TCP | 502 |
+| `NWOmronFinsTcpServer` | Omron FINS TCP | 9600 |
+| `NWMitsubishiFX5UEthernetServer` | Mitsubishi MC 3E TCP (UDP when `IsUDP = true`) | 5007 |
+| `NWIdecTcpServer` | IDEC TCP | 2101 |
+| `NWKeyenceKVTCPServer` | Keyence KV Upper Link TCP | 8501 |
+
+`NWModbusRTUOverTCPServer` is in the `NWPLC.PlcLibServer.Modbus` namespace.
+
+For a local Keyence test, seed the server memory before connecting a `NWKeyenceTcp` client:
+
+```csharp
+using NWPLC;
+using NWPLC.PlcLib.Keyence;
+
+using var server = new NWKeyenceKVTCPServer("127.0.0.1", port: 8501);
+server.Devices.TryWriteWords(KeyenceDeviceType.DM, 100, new ushort[] { 1234 });
+var started = server.Start();
+if (started.IsSuccess)
+{
+    using var plc = new NWKeyenceTcp("127.0.0.1", port: 8501);
+    plc.AutoReconnect = false;
+    var connected = await plc.ConnectAsync();
+    if (connected.IsSuccess)
+    {
+        var value = await plc.ReadUInt16Async("DM100");
+        if (value.IsSuccess)
+        {
+            Console.WriteLine(value.Data);
+        }
+        else
+        {
+            Console.WriteLine(value.ErrorMessage);
+        }
+    }
+    else
+    {
+        Console.WriteLine(connected.ErrorMessage);
+    }
+    server.Stop();
+}
+else
+{
+    Console.WriteLine(started.ErrorMessage);
+}
+```

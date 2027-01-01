@@ -10,9 +10,10 @@ using NWPLC.PlcLib.Keyence;
 namespace NWPLC
 {
     /// <summary>
-    /// Ethernet communication client (TCP and UDP) for Keyence KV-Series PLC (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
+    /// Backward-compatible Ethernet communication client (TCP and UDP) for Keyence KV-Series PLC (KV-5000, KV-3000, KV-7000, KV-8000, KV-Nano).
     /// Implements Keyence Host Link ASCII protocol on default Port 8501.
     /// </summary>
+    [Obsolete("Use NWKeyenceTcp instead.", false)]
     public class NWKeyenceEthernet : PlcClientBase
     {
         private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
@@ -1489,7 +1490,9 @@ namespace NWPLC
     /// Keyence KV-Series PLC communication client using Host Link protocol over TCP (Default Port: 8501).
     /// Supports KV-5000/3000/7000/8000/Nano.
     /// </summary>
+#pragma warning disable CS0618
     public class NWKeyenceTcp : NWKeyenceEthernet
+#pragma warning restore CS0618
     {
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceTcp"/>.
@@ -1504,7 +1507,9 @@ namespace NWPLC
     /// Keyence KV-Series PLC communication client using Host Link protocol over UDP (Default Port: 8501).
     /// Supports KV-5000/3000/7000/8000/Nano.
     /// </summary>
+#pragma warning disable CS0618
     public class NWKeyenceUdp : NWKeyenceEthernet
+#pragma warning restore CS0618
     {
         /// <summary>
         /// Initializes a new instance of <see cref="NWKeyenceUdp"/>.
@@ -1516,10 +1521,12 @@ namespace NWPLC
     }
 
     /// <summary>
-    /// Backward-compatible alias class for <see cref="NWKeyenceEthernet"/>.
+    /// Backward-compatible alias class for <see cref="NWKeyenceTcp"/>.
     /// </summary>
-    [Obsolete("Use NWKeyenceEthernet instead.", false)]
+    [Obsolete("Use NWKeyenceTcp instead.", false)]
+#pragma warning disable CS0618
     public class KeyenceEthernet : NWKeyenceEthernet
+#pragma warning restore CS0618
     {
         /// <summary>
         /// Initializes a new instance of <see cref="KeyenceEthernet"/>.
